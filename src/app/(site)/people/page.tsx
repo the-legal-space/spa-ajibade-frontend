@@ -6,6 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 import { readString } from "@/lib/utils";
 import { PageHero } from "@/components/sections/page-hero";
 import { PageEnd } from "@/components/sections/page-end";
+import { PageSections } from "@/components/library/page-sections";
 import { PersonCard } from "@/components/sections/cards";
 import { getCardDetails } from "@/lib/person-card";
 import { Eyebrow, Heading, Section } from "@/components/ui/primitives";
@@ -48,56 +49,67 @@ export default async function PeoplePage({ searchParams }: Props) {
     practiceArea ? content.practiceAreaFilters.find((f) => f.value === practiceArea)?.label : undefined,
   ].filter((v): v is string => !!v);
 
+  // Sections by layout key, rendered in the editor's order with library sections placed among them (A1).
+  const blocks = {
+    hero: (
+      <>
+        <PageHero hero={content.hero} />
+      </>
+    ),
+    directorySection: (
+      <>
+        <Section tone="mist" labelledBy="directory-heading" id="directory">
+          {content.directorySection.eyebrow ? <Eyebrow>{content.directorySection.eyebrow}</Eyebrow> : null}
+          <Heading className="mt-1 max-w-3xl md:mt-2">
+            <span id="directory-heading">{content.directorySection.title}</span>
+          </Heading>
+
+          <Reveal className="relative z-[35] mt-2 md:mt-8 flex flex-col gap-2 md:gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <FilterTabs options={content.roleFilters} param="role" base="/people" current={current} label="Filter people by role" />
+            <PeopleSortMenu
+              practiceAreas={[{ value: "", label: "All Practice Areas" }, ...content.practiceAreaFilters]}
+              sorts={[...SORTS]}
+              defaultSort="seniority"
+              base="/people"
+              current={current}
+            />
+          </Reveal>
+
+          <ListingResults>
+          {people.data.length > 0 ? (
+            <MotionList key={`${role}|${practiceArea}|${sort}`} className="mt-2 md:mt-8 grid grid-cols-1 gap-2 md:gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {people.data.map((p) => (
+                <MotionListItem key={p.id}>
+                  <PersonCard person={p} details={cardDetails[p.slug]} options={content.directoryCard} />
+                </MotionListItem>
+              ))}
+            </MotionList>
+          ) : (
+            <Reveal className="mt-10 flex flex-col items-center rounded-[var(--radius-card)] bg-white px-6 py-16 text-center">
+              <Users className="size-10 text-stone" strokeWidth={1.2} aria-hidden />
+              <p className="mt-4 font-serif text-2xl">No one matches these filters</p>
+              <p className="mt-2 max-w-md text-sm leading-6 text-stone">
+                {activeFilters.length > 0
+                  ? `We don't have anyone listed under ${activeFilters.join(" in ")} yet. ${practiceArea ? "Try a different combination." : "Please check back soon."}`
+                  : "No one is listed here yet. Please check back soon."}
+              </p>
+              {activeFilters.length > 0 || sort !== "seniority" ? (
+                <Link href="/people" scroll={false} className={buttonClass("outline", "mt-6")}>
+                  Clear filters
+                </Link>
+              ) : null}
+            </Reveal>
+          )}
+
+          </ListingResults>
+        </Section>
+      </>
+    ),
+  };
+
   return (
     <>
-      <PageHero hero={content.hero} />
-
-      <Section tone="mist" labelledBy="directory-heading" id="directory">
-        {content.directorySection.eyebrow ? <Eyebrow>{content.directorySection.eyebrow}</Eyebrow> : null}
-        <Heading className="mt-1 max-w-3xl md:mt-2">
-          <span id="directory-heading">{content.directorySection.title}</span>
-        </Heading>
-
-        <Reveal className="relative z-[35] mt-2 md:mt-8 flex flex-col gap-2 md:gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <FilterTabs options={content.roleFilters} param="role" base="/people" current={current} label="Filter people by role" />
-          <PeopleSortMenu
-            practiceAreas={[{ value: "", label: "All Practice Areas" }, ...content.practiceAreaFilters]}
-            sorts={[...SORTS]}
-            defaultSort="seniority"
-            base="/people"
-            current={current}
-          />
-        </Reveal>
-
-        <ListingResults>
-        {people.data.length > 0 ? (
-          <MotionList key={`${role}|${practiceArea}|${sort}`} className="mt-2 md:mt-8 grid grid-cols-1 gap-2 md:gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {people.data.map((p) => (
-              <MotionListItem key={p.id}>
-                <PersonCard person={p} details={cardDetails[p.slug]} />
-              </MotionListItem>
-            ))}
-          </MotionList>
-        ) : (
-          <Reveal className="mt-10 flex flex-col items-center rounded-[var(--radius-card)] bg-white px-6 py-16 text-center">
-            <Users className="size-10 text-stone" strokeWidth={1.2} aria-hidden />
-            <p className="mt-4 font-serif text-2xl">No one matches these filters</p>
-            <p className="mt-2 max-w-md text-sm leading-6 text-stone">
-              {activeFilters.length > 0
-                ? `We don't have anyone listed under ${activeFilters.join(" in ")} yet. ${practiceArea ? "Try a different combination." : "Please check back soon."}`
-                : "No one is listed here yet. Please check back soon."}
-            </p>
-            {activeFilters.length > 0 || sort !== "seniority" ? (
-              <Link href="/people" scroll={false} className={buttonClass("outline", "mt-6")}>
-                Clear filters
-              </Link>
-            ) : null}
-          </Reveal>
-        )}
-
-        </ListingResults>
-      </Section>
-
+      <PageSections layout={content.layout} sections={content.sections} blocks={blocks} />
       <PageEnd place="people" />
     </>
   );

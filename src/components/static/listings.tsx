@@ -14,7 +14,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Users } from "lucide-react";
 import type { FilterOption, InsightCard as Insight, PersonSummary } from "@/lib/api/schemas";
 import type { PersonCardDetails } from "@/lib/person-card";
-import { InsightCard, PersonCard } from "@/components/sections/cards";
+import { InsightCard, PersonCard, type PersonCardOptions } from "@/components/sections/cards";
 import { Heading } from "@/components/ui/primitives";
 import { FilterMenu, FilterTabs, ListingResults, Pagination, usePendingFlag } from "@/components/ui/listing-controls";
 import { PeopleSortMenu } from "@/components/ui/people-sort-menu";
@@ -103,6 +103,8 @@ type PeopleProps = {
   practiceAreaFilters: FilterOption[];
   /** The default view (first tab, seniority), rendered into the page at build time. */
   initial: { people: PersonSummary[]; details: Record<string, PersonCardDetails> };
+  /** What the cards show (the People page's `directoryCard`). */
+  cardOptions?: PersonCardOptions | null;
 };
 
 export function StaticPeopleListing(props: PeopleProps) {
@@ -117,7 +119,7 @@ function PeopleFromUrl(props: PeopleProps) {
   return <PeopleView {...props} params={useSearchParams()} />;
 }
 
-function PeopleView({ roleFilters, practiceAreaFilters, initial, params }: PeopleProps & { params: Params }) {
+function PeopleView({ roleFilters, practiceAreaFilters, initial, cardOptions, params }: PeopleProps & { params: Params }) {
   const defaultRole = roleFilters[0]?.value || undefined;
   const requestedRole = params?.get("role")?.match(/^[a-z_]+$/)?.[0];
   const role = requestedRole && roleFilters.some((f) => f.value === requestedRole) ? requestedRole : defaultRole;
@@ -166,9 +168,9 @@ function PeopleView({ roleFilters, practiceAreaFilters, initial, params }: Peopl
           <LoadFailed />
         ) : !showing ? (
           // Until the data file arrives, keep the default list on screen (dimmed by the pending flag).
-          <PeopleGrid people={initial.people} details={initial.details} listKey="loading" />
+          <PeopleGrid people={initial.people} details={initial.details} options={cardOptions} listKey="loading" />
         ) : people.length > 0 ? (
-          <PeopleGrid people={people} details={details} listKey={`${role}|${practiceArea}|${sort}`} />
+          <PeopleGrid people={people} details={details} options={cardOptions} listKey={`${role}|${practiceArea}|${sort}`} />
         ) : (
           <Reveal className="mt-10 flex flex-col items-center rounded-[var(--radius-card)] bg-white px-6 py-16 text-center">
             <Users className="size-10 text-stone" strokeWidth={1.2} aria-hidden />
@@ -189,12 +191,22 @@ function PeopleView({ roleFilters, practiceAreaFilters, initial, params }: Peopl
   );
 }
 
-function PeopleGrid({ people, details, listKey }: { people: PersonSummary[]; details: Record<string, PersonCardDetails>; listKey: string }) {
+function PeopleGrid({
+  people,
+  details,
+  options,
+  listKey,
+}: {
+  people: PersonSummary[];
+  details: Record<string, PersonCardDetails>;
+  options?: PersonCardOptions | null;
+  listKey: string;
+}) {
   return (
     <MotionList key={listKey} className="mt-2 md:mt-8 grid grid-cols-1 gap-2 md:gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {people.map((p) => (
         <MotionListItem key={p.id}>
-          <PersonCard person={p} details={details[p.slug]} />
+          <PersonCard person={p} details={details[p.slug]} options={options} />
         </MotionListItem>
       ))}
     </MotionList>

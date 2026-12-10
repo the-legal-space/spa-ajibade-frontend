@@ -75,17 +75,29 @@ export function PersonDetailsAccordion({
       content: (
         <ul className="mt-3 space-y-1">
           {publications.map((publication, index) => {
-            const meta = [publication.date, publication.label].filter(Boolean).join(" · ");
+            // Publisher and year (A6) join the date and label when the CMS has them.
+            const meta = [publication.publisher, publication.date ?? (publication.year ? String(publication.year) : null), publication.label]
+              .filter(Boolean)
+              .join(" · ");
             return (
               <li key={`${publication.title}-${index}`} className="bg-mist px-4 py-3 text-sm">
                 {publication.insightSlug ? (
                   <Link href={`/insights/${publication.insightSlug}`} className="hover:underline">
                     {publication.title}
                   </Link>
+                ) : publication.url ? (
+                  <a href={publication.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                    {publication.title}
+                  </a>
                 ) : (
                   <span>{publication.title}</span>
                 )}
                 {meta ? <span className="mt-1 block text-xs text-stone">{meta}</span> : null}
+                {publication.document ? (
+                  <a href={publication.document.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs underline underline-offset-2 hover:text-ink">
+                    Download PDF
+                  </a>
+                ) : null}
               </li>
             );
           })}

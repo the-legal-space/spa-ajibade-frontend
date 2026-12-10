@@ -186,6 +186,20 @@ export default async function PersonPage({ params }: Props) {
               memberships={p.memberships ?? []}
               publications={p.publications ?? []}
             />
+            {/* What the directories say about the attorney (A6). */}
+            {p.recognition && p.recognition.length > 0 ? (
+              <div className="mt-8 flex flex-col gap-4">
+                {p.recognition.map((r, i) => (
+                  <figure key={i} className="border-l-2 border-ink pl-4">
+                    <blockquote className="font-serif text-lg italic leading-8 text-ink">“{r.quote}”</blockquote>
+                    <figcaption className="mt-1 text-sm text-stone">
+                      {r.source}
+                      {r.year ? `, ${r.year}` : ""}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : null}
             {mandate ? (
               <SmartLink
                 link={mandate}

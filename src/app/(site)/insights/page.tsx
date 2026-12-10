@@ -3,11 +3,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getInsights, getPage, getPerson } from "@/lib/api/endpoints";
-import { InsightCategory } from "@/lib/api/schemas";
 import { pageMetadata } from "@/lib/seo";
 import { readPage, readString } from "@/lib/utils";
 import { PageHero } from "@/components/sections/page-hero";
 import { PageEnd } from "@/components/sections/page-end";
+import { PageSections } from "@/components/library/page-sections";
 import { InsightCard } from "@/components/sections/cards";
 import { FeaturedInsights } from "@/components/sections/featured-insights";
 import { Heading, Section } from "@/components/ui/primitives";
@@ -25,8 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function InsightsPage({ searchParams }: Props) {
   const sp = await searchParams;
-  const catParsed = InsightCategory.safeParse(readString(sp.category));
-  const category = catParsed.success ? catParsed.data : undefined;
+  // Categories are the firm's own (A7): any well-formed key goes to the API, and an unknown one lists nothing.
+  const category = readString(sp.category)?.match(/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/)?.[0];
   const practiceArea = readString(sp.practiceArea)?.match(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)?.[0];
   const sort = readString(sp.sort) === "oldest" ? "oldest" : "newest";
   const page = readPage(sp.page);
@@ -34,10 +34,12 @@ export default async function InsightsPage({ searchParams }: Props) {
   // "View all" on a profile lands here filtered to that attorney; an unknown slug just shows everything.
   const author = authorSlug ? await getPerson(authorSlug).catch(() => null) : null;
 
-  const [content, list] = await Promise.all([
-    getPage("insights"),
-    getInsights({ category, practiceArea, sort, page, pageSize: 15, author: author?.slug }),
-  ]);
+  const content = await getPage("insights");
+  // Page size and which filters show are the editor's choice (A7); the site's own until set.
+  const listing = content.listing;
+  const showCategories = listing?.filters.category ?? true;
+  const showPracticeAreas = listing?.filters.practiceArea ?? true;
+  const list = await getInsights({ category, practiceArea, sort, page, pageSize: listing?.pageSize ?? 15, author: author?.slug });
   const current = { category, practiceArea, sort: sort === "newest" ? undefined : sort, author: author?.slug };
   const meta = list.meta ?? { page, totalPages: 1 };
   const featuredInsights = content.featured.filter(
@@ -47,13 +49,13 @@ export default async function InsightsPage({ searchParams }: Props) {
     (insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG,
   );
 
-  return (
-    <>
-      {/* An attorney's "View more" list shows only their publications: no hero or featured block. */}
-      {!author && content.hero ? <PageHero hero={content.hero} /> : null}
-      {!author && !content.hero && featuredInsights.length > 0 ? <FeaturedInsights items={featuredInsights} /> : null}
-      {author || (!content.hero && featuredInsights.length === 0) ? <div className="-mt-[var(--header-h)] h-[var(--header-h)] bg-ink" aria-hidden /> : null}
-
+  // An attorney's "View more" list shows only their publications: no hero, featured block or library sections.
+  const top = author ? null : content.hero ? (
+    <PageHero hero={content.hero} />
+  ) : featuredInsights.length > 0 ? (
+    <FeaturedInsights items={featuredInsights} />
+  ) : null;
+  const listingSection = (
       <Section tone="mist" labelledBy="listing-heading" id="listing">
         {author ? (
           <Link href={`/people/${author.slug}`} className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-stone hover:text-ink">
@@ -63,18 +65,26 @@ export default async function InsightsPage({ searchParams }: Props) {
         <Heading as="h1" reveal={false}>
           <span id="listing-heading">{author ? `Publications by ${author.displayName}` : content.listingSection.title}</span>
         </Heading>
-        <Reveal className="relative z-[35] mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <FilterTabs options={content.categoryFilters} param="category" base="/insights" current={current} label="Filter by category" />
-          <Suspense fallback={null}>
-            <FilterMenu
-              options={content.practiceAreaFilters}
-              param="practiceArea"
-              base="/insights"
-              current={current}
-              label="Practice Area"
-            />
-          </Suspense>
-        </Reveal>
+        {showCategories || showPracticeAreas ? (
+          <Reveal className="relative z-[35] mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            {showCategories ? (
+              <FilterTabs options={content.categoryFilters} param="category" base="/insights" current={current} label="Filter by category" />
+            ) : (
+              <span />
+            )}
+            {showPracticeAreas ? (
+              <Suspense fallback={null}>
+                <FilterMenu
+                  options={content.practiceAreaFilters}
+                  param="practiceArea"
+                  base="/insights"
+                  current={current}
+                  label="Practice Area"
+                />
+              </Suspense>
+            ) : null}
+          </Reveal>
+        ) : null}
 
         <ListingResults>
         {listedInsights.length > 0 ? (
@@ -92,7 +102,19 @@ export default async function InsightsPage({ searchParams }: Props) {
         <Pagination page={meta.page} totalPages={meta.totalPages} base="/insights" current={current} />
         </ListingResults>
       </Section>
+  );
 
+  return (
+    <>
+      {/* Without a dark hero on top, a dark strip sits under the translucent header. */}
+      {top && (!content.layout?.length || content.layout.includes("hero")) ? null : (
+        <div className="-mt-[var(--header-h)] h-[var(--header-h)] bg-ink" aria-hidden />
+      )}
+      {author ? (
+        listingSection
+      ) : (
+        <PageSections layout={content.layout} sections={content.sections} blocks={{ hero: top, listingSection }} />
+      )}
       <PageEnd place="insights" />
     </>
   );

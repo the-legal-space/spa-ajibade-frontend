@@ -178,7 +178,6 @@ export function LibrarySection({ section, first = false }: { section: Block; fir
               const img = (
                 <span className="relative block h-16">
                   {logo.image ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- logos keep their own proportions
                     <img src={logo.image.url} alt={logo.image.alt || logo.name || ""} className="size-full object-contain" loading="lazy" />
                   ) : (
                     <span className="grid size-full place-items-center text-sm text-stone">{logo.name}</span>

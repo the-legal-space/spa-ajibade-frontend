@@ -47,7 +47,7 @@ export default async function InsightsPage() {
         />
       </Section>
 
-      <PageEnd />
+      <PageEnd place="insights" />
     </>
   );
 }

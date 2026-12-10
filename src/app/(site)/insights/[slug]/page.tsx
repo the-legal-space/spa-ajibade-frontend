@@ -18,6 +18,7 @@ import { Media } from "@/components/ui/media";
 import { AuthorAvatar, authorView } from "@/components/ui/author";
 import { ReadingProgress } from "@/components/ui/reading-progress";
 import { VideoEmbed } from "@/components/sections/video-embed";
+import { PostGallery, PostTypeDetails } from "@/components/sections/post-type-details";
 import { insightCover } from "@/lib/figma-assets";
 import { getInsightChipHref } from "@/lib/insight-links";
 import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
@@ -37,22 +38,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) notFound();
   const i = await load(slug);
+  // The post's own head metadata when the editor set it (A7), else its title, excerpt and cover.
   const meta = pageMetadata(undefined, {
-    title: i.title,
-    description: i.excerpt,
+    title: i.seo?.title || i.title,
+    description: i.seo?.description || i.excerpt,
     path: `/insights/${slug}`,
   });
+  const ogImage = i.seo?.ogImage ?? i.coverImage;
   return {
     ...meta,
     openGraph: {
       ...meta.openGraph,
       type: "article",
       publishedTime: i.publishedAt ?? undefined,
-      images: i.coverImage
+      images: ogImage
         ? [
             {
-              url: i.coverImage.sizes?.lg ?? i.coverImage.url,
-              alt: i.coverImage.alt,
+              url: ogImage.sizes?.lg ?? ogImage.url,
+              alt: ogImage.alt,
             },
           ]
         : undefined,
@@ -138,7 +141,7 @@ export default async function InsightPage({ params }: Props) {
           </h1>
 
           <div className="mt-8">
-            {i.format === "video" && i.videoUrl ? (
+            {(i.format === "video" || i.type === "video") && i.videoUrl ? (
               <VideoEmbed
                 url={i.videoUrl}
                 title={i.title}
@@ -155,6 +158,8 @@ export default async function InsightPage({ params }: Props) {
             )}
           </div>
 
+          <PostTypeDetails insight={i} />
+
           {i.excerpt && !body ? (
             <p className="mt-8 text-[15px] leading-8 text-ink-800">
               {i.excerpt}
@@ -166,6 +171,7 @@ export default async function InsightPage({ params }: Props) {
               dangerouslySetInnerHTML={{ __html: body }}
             />
           ) : null}
+          <PostGallery insight={i} />
           {readMore ? (
             <a
               href={readMore.url}

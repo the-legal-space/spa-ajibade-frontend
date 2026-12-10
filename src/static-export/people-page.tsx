@@ -35,10 +35,11 @@ export default async function PeoplePage() {
           roleFilters={content.roleFilters}
           practiceAreaFilters={content.practiceAreaFilters}
           initial={{ people: people.data, details }}
+          cardOptions={content.directoryCard}
         />
       </Section>
 
-      <PageEnd />
+      <PageEnd place="people" />
     </>
   );
 }
