@@ -132,10 +132,21 @@ export async function adminFetch(
   path: string,
   init: RequestInit & { query?: Record<string, string | number | undefined | null> } = {},
 ): Promise<Response> {
+  const write = (init.method ?? "GET").toUpperCase() !== "GET";
+  if (write) clearAdminCache(path);
+  try {
+    return await sendWithRefresh(path, init);
+  } finally {
+    if (write) clearAdminCache(path);
+  }
+}
+
+async function sendWithRefresh(path: string, init: RequestInit & { query?: Record<string, string | number | undefined | null> }) {
   let res = await send(path, init);
   if (res.status === 401) {
     const renewed = await refreshSession();
     if (!renewed) {
+      clearAdminCache();
       listeners.forEach((fn) => fn(null));
       throw await toError(res);
     }
@@ -145,12 +156,61 @@ export async function adminFetch(
   return res;
 }
 
+// --- Read cache ---------------------------------------------------------------------------------------------
+//
+// Admin reads are kept in memory for a minute, so moving between screens is instant and the API isn't asked
+// for the same list twice. Identical reads in flight share one request. Any write (PUT, POST, PATCH, DELETE),
+// successful or not, drops the cached reads of what it touched, so a save, a publish or a "someone else saved
+// first" reload always fetches fresh. Signing in or out empties it. Nothing is stored on disk.
+
+const CACHE_MS = 60_000;
+const cache = new Map<string, { at: number; data: unknown }>();
+const inflight = new Map<string, Promise<unknown>>();
+/** Bumped on every clear, so a read that started before a write can't put stale data back. */
+let generation = 0;
+
+/** "/admin/pages/home/publish" → "/admin/pages"; "/admin/content/people/1" → "/admin/content/people". */
+function cacheRoot(path: string) {
+  const parts = path.split("?")[0]!.split("/").filter(Boolean);
+  return `/${parts.slice(0, parts[1] === "content" ? 3 : 2).join("/")}`;
+}
+/** Drops cached reads under a path's area (all of them with no path). */
+export function clearAdminCache(path?: string) {
+  generation++;
+  if (!path) return void (cache.clear(), inflight.clear());
+  const root = `${API_BASE_URL}${cacheRoot(path)}`;
+  const under = (k: string) => k === root || k.startsWith(`${root}/`) || k.startsWith(`${root}?`);
+  for (const k of [...cache.keys()]) if (under(k)) cache.delete(k);
+  for (const k of [...inflight.keys()]) if (under(k)) inflight.delete(k);
+}
+
 export async function adminJson<T>(
   path: string,
-  init: RequestInit & { query?: Record<string, string | number | undefined | null> } = {},
+  init: RequestInit & { query?: Record<string, string | number | undefined | null>; fresh?: boolean } = {},
 ): Promise<T> {
-  const res = await adminFetch(path, init);
-  return (await res.json()) as T;
+  const { fresh, ...rest } = init;
+  const method = (rest.method ?? "GET").toUpperCase();
+  if (method !== "GET" || path.startsWith("/admin/auth")) {
+    const res = await adminFetch(path, rest);
+    return (await res.json()) as T;
+  }
+  const key = url(path, rest.query);
+  const hit = cache.get(key);
+  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return structuredClone(hit.data) as T;
+  let pending = inflight.get(key);
+  if (!pending) {
+    const gen = generation;
+    const p: Promise<unknown> = adminFetch(path, rest)
+      .then((res) => res.json())
+      .then((data) => {
+        if (gen === generation) cache.set(key, { at: Date.now(), data });
+        return data;
+      })
+      .finally(() => inflight.get(key) === p && inflight.delete(key));
+    pending = p;
+    inflight.set(key, p);
+  }
+  return structuredClone(await pending) as T;
 }
 
 /**
@@ -174,6 +234,7 @@ export async function login(
   if (!res.ok) throw await toError(res);
   const { data } = (await res.json()) as { data: LoginResult | LoginChallenge };
   if ("challengeToken" in data) return { challenge: data };
+  clearAdminCache();
   accessToken = data.accessToken;
   return { user: data.user };
 }
@@ -188,6 +249,7 @@ export async function verifyLogin(input: { challengeToken: string; code?: string
   });
   if (!res.ok) throw await toError(res);
   const { data } = (await res.json()) as { data: LoginResult & { backupCodes: string[] | null } };
+  clearAdminCache();
   accessToken = data.accessToken;
   return { user: data.user, backupCodes: data.backupCodes };
 }
@@ -202,6 +264,7 @@ export async function logout() {
     await send("/admin/auth/logout", { method: "POST" });
   } finally {
     accessToken = null;
+    clearAdminCache();
     listeners.forEach((fn) => fn(null));
   }
 }
