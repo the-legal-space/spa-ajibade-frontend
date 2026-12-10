@@ -59,7 +59,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { label: "Bookings", href: "/admin/bookings/", icon: Calendar, ready: true, badge: "bookings" },
       { label: "Messages", href: "/admin/messages/", icon: Mail, ready: true, badge: "messages" },
-      { label: "AI chats", href: "/admin/ai-chats/", icon: Sparkles },
+      { label: "AI chats", href: "/admin/chats/", icon: Sparkles, ready: true },
       { label: "Subscribers", href: "/admin/subscribers/", icon: Inbox, ready: true },
     ],
   },
@@ -67,7 +67,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: "Library",
     items: [
       { label: "Media", href: "/admin/media/", icon: ImageIcon, ready: true },
-      { label: "Shared blocks", href: "/admin/blocks/", icon: Layers },
+      { label: "Shared blocks", href: "/admin/blocks/", icon: Layers, ready: true },
     ],
   },
   {

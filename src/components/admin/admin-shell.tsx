@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronRight, Loader2, LogOut, Menu, Search, X } from "lucide-react";
+import { Bell, ChevronRight, Loader2, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AdminAuthProvider, useAdminAuth } from "@/components/admin/auth";
 import { LoginScreen } from "@/components/admin/login-screen";
 import { ADMIN_NAV, findNav } from "@/components/admin/nav";
 import { inboxCounts } from "@/lib/admin/data";
+import { GlobalSearch } from "@/components/admin/global-search";
 import { DEMO } from "@/lib/admin/demo";
 
 /** The admin frame from the design: grouped sidebar, top bar with breadcrumb, and a sign-in gate. */
@@ -130,9 +131,7 @@ function Frame({ children }: { children: React.ReactNode }) {
                 Demo data
               </span>
             )}
-            <IconButton label="Search (coming soon)">
-              <Search className="size-[18px]" />
-            </IconButton>
+            <GlobalSearch />
             <IconButton label="Notifications (coming soon)">
               <Bell className="size-[18px]" />
             </IconButton>

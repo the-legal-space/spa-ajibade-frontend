@@ -1,0 +1,439 @@
+import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
+import { LAWYERS, NotConnectedError, OFFICES, demo, listBookings, listMessages, type Office } from "@/lib/admin/data";
+
+/**
+ * Sample data for AI chats, shared blocks, site settings and global search, shaped after part 2 of the admin
+ * design. Same rule as data.ts: demo mode serves this, otherwise NotConnectedError until the API is wired.
+ */
+
+// --- AI chats (SPAACO AI, "Chat with us") ------------------------------------------------------------------
+
+export type ChatTurn = { from: "visitor" | "ai"; text: string; unanswered?: boolean; source?: string };
+export type Chat = {
+  id: string;
+  firstQuestion: string;
+  startedOn: string;
+  at: string;
+  result: "answered" | "unanswered";
+  handedOver: boolean;
+  reviewed: boolean;
+  visitor: string;
+  turns: ChatTurn[];
+};
+
+const CHATS: Chat[] = [
+  {
+    id: "c1",
+    firstQuestion: "How much do you charge for a tax consultation?",
+    startedOn: "/practice-areas/tax/",
+    at: daysAgo(0, 10, 31),
+    result: "unanswered",
+    handedOver: true,
+    reviewed: false,
+    visitor: "Lagos · desktop",
+    turns: [
+      { from: "visitor", text: "Hello, how much do you charge for a tax consultation?" },
+      { from: "ai", text: "I can't answer that from our FAQs. Fees depend on the matter, so the quickest way is to book a short call with our tax team.", unanswered: true },
+      { from: "visitor", text: "Is the first meeting free?" },
+      { from: "ai", text: "I'm not sure. A member of the team can tell you when you book.", unanswered: true },
+      { from: "visitor", text: "Ok. Which partner handles VAT?" },
+      { from: "ai", text: "Dr. John Onyido leads our Tax practice. You can book him through Discuss a Mandate.", source: "From the Tax practice area page" },
+    ],
+  },
+  {
+    id: "c2",
+    firstQuestion: "Where is your Abuja office?",
+    startedOn: "/our-people/",
+    at: daysAgo(0, 9, 2),
+    result: "answered",
+    handedOver: false,
+    reviewed: false,
+    visitor: "Abuja · phone",
+    turns: [
+      { from: "visitor", text: "Where is your Abuja office?" },
+      { from: "ai", text: "Our Abuja office is on the 2nd Floor, Left Wing, Commercial Plaza, Gudu.", source: "From Our Offices" },
+      { from: "visitor", text: "What are the opening hours?" },
+      { from: "ai", text: "Monday to Friday, 8:30 to 17:30.", source: "From Our Offices" },
+    ],
+  },
+  {
+    id: "c3",
+    firstQuestion: "Do you handle divorce cases?",
+    startedOn: "/practice-areas/",
+    at: daysAgo(1, 15, 12),
+    result: "answered",
+    handedOver: false,
+    reviewed: true,
+    visitor: "Lagos · phone",
+    turns: [
+      { from: "visitor", text: "Do you handle divorce cases?" },
+      { from: "ai", text: "Yes. Our Family and Matrimonial Causes team advises on divorce, custody and settlements.", source: "From the Practice Areas page" },
+    ],
+  },
+  {
+    id: "c4",
+    firstQuestion: "Can I book a meeting on a Saturday?",
+    startedOn: "/discuss-a-mandate/",
+    at: daysAgo(1, 11, 40),
+    result: "unanswered",
+    handedOver: true,
+    reviewed: false,
+    visitor: "Ibadan · desktop",
+    turns: [
+      { from: "visitor", text: "Can I book a meeting on a Saturday?" },
+      { from: "ai", text: "I can't answer that from our FAQs. You can see the times on offer when you book.", unanswered: true },
+    ],
+  },
+  {
+    id: "c5",
+    firstQuestion: "What is the NDPC registration deadline?",
+    startedOn: "/insights/explainer/",
+    at: daysAgo(12, 14, 5),
+    result: "answered",
+    handedOver: false,
+    reviewed: true,
+    visitor: "Lagos · desktop",
+    turns: [
+      { from: "visitor", text: "What is the NDPC registration deadline?" },
+      { from: "ai", text: "Our explainer covers the registration rules and deadlines for data controllers.", source: "From Insights & News" },
+    ],
+  },
+];
+
+export type Unanswered = { id: string; topic: string; example: string; similar: number; asked: number; lastAsked: string };
+let UNANSWERED: Unanswered[] = [
+  { id: "u1", topic: "Fees for a first consultation", example: "How much do you charge for a tax consultation?", similar: 5, asked: 6, lastAsked: daysAgo(0, 10, 31) },
+  { id: "u2", topic: "Meetings at the weekend", example: "Can I book a meeting on a Saturday?", similar: 2, asked: 3, lastAsked: daysAgo(1, 11, 40) },
+  { id: "u3", topic: "Legal aid or free cases", example: "Do you take legal aid cases?", similar: 1, asked: 2, lastAsked: daysAgo(14, 12) },
+  { id: "u4", topic: "Same-day notarisation", example: "Can you notarise a document today?", similar: 0, asked: 1, lastAsked: daysAgo(15, 16) },
+];
+
+export const listChats = () => demo("AI chats", () => ({ chats: CHATS, unanswered: UNANSWERED }));
+export const getChat = (id: string) => demo("This chat", () => CHATS.find((c) => c.id === id) ?? null);
+export const markChatReviewed = (id: string) =>
+  demo("Marking chats", () => {
+    const c = CHATS.find((x) => x.id === id);
+    if (c) c.reviewed = true;
+    return c ?? null;
+  });
+export const dismissUnanswered = (id: string) =>
+  demo("The unanswered queue", () => {
+    UNANSWERED = UNANSWERED.filter((u) => u.id !== id);
+    return UNANSWERED;
+  });
+
+// --- FAQs (a shared block; SPAACO AI answers from these) ---------------------------------------------------
+
+export const FAQ_PLACES = ["Home", "Discuss a Mandate", "Careers", "Practice area pages", "Our Offices", "Privacy"] as const;
+export type FaqPlace = (typeof FAQ_PLACES)[number];
+export type Faq = { id: string; question: string; answer: string; shownOn: FaqPlace[]; live: boolean };
+
+let FAQS: Faq[] = [
+  { id: "f1", question: "How do I book a consultation?", answer: "Use Discuss a Mandate on any page. Pick a lawyer and a time, and we confirm by email.", shownOn: ["Home", "Discuss a Mandate"], live: true },
+  { id: "f2", question: "Which practice areas do you cover?", answer: "Over twenty, from Banking and Finance to Tax and Dispute Resolution. See Practice Areas.", shownOn: ["Home", "Practice area pages"], live: true },
+  { id: "f3", question: "Where are your offices?", answer: "Lagos, Abuja and Ibadan. Addresses are on Our Offices.", shownOn: ["Home", "Our Offices"], live: true },
+  { id: "f4", question: "Do you work with clients outside Nigeria?", answer: "Yes. We act for foreign investors and companies doing business in Nigeria.", shownOn: ["Home"], live: true },
+  { id: "f5", question: "How do you protect my information?", answer: "We follow the Nigeria Data Protection Act 2023. Our Privacy Policy explains how.", shownOn: ["Discuss a Mandate", "Privacy"], live: true },
+];
+
+export const listFaqs = () => demo("FAQs", () => FAQS);
+export function saveFaq(input: Omit<Faq, "id" | "live"> & { id?: string }, opts?: { answersUnanswered?: string }) {
+  return demo("Saving FAQs", () => {
+    const existing = input.id ? FAQS.find((f) => f.id === input.id) : undefined;
+    const faq: Faq = existing ? { ...existing, ...input, id: existing.id } : { ...input, id: demoId(), live: true };
+    FAQS = existing ? FAQS.map((f) => (f.id === faq.id ? faq : f)) : [...FAQS, faq];
+    if (opts?.answersUnanswered) UNANSWERED = UNANSWERED.filter((u) => u.id !== opts.answersUnanswered);
+    return faq;
+  });
+}
+export const deleteFaq = (id: string) => demo("Deleting FAQs", () => void (FAQS = FAQS.filter((f) => f.id !== id)));
+
+// --- Shared blocks --------------------------------------------------------------------------------------
+
+export type BlockSummary = { slug: string; title: string; text: string; meta: string; state: "live" | "hidden" };
+
+export const BLOCKS: BlockSummary[] = [
+  { slug: "top-bar", title: "Top bar", text: "Phone, email and social links above the menu", meta: "Every page", state: "live" },
+  { slug: "menu", title: "Header and menu", text: "Logo, menu with dropdowns, Discuss a Mandate button", meta: "7 items · 9 dropdown items", state: "live" },
+  { slug: "announcement", title: "Announcement bar", text: "A thin strip across the site for closures or events", meta: "Off", state: "hidden" },
+  { slug: "search", title: "Site search", text: "Helper text and what can be searched", meta: "Pages, people, posts", state: "live" },
+  { slug: "newsletter", title: "Newsletter signup", text: "Headline, privacy line, where subscribers go", meta: "Menu panel and Insights", state: "live" },
+  { slug: "faqs", title: "FAQs", text: "Questions and answers, and which pages show them", meta: "“Still have questions?” box", state: "live" },
+  { slug: "closing-banner", title: "Closing banner", text: "“Start With A Conversation, Not A Form.”", meta: "Bottom of every page", state: "live" },
+  { slug: "footer", title: "Footer and offices", text: "Quick Links, practice areas, 3 offices, legal links", meta: "Every page", state: "live" },
+  { slug: "assistant", title: "SPAACO AI assistant", text: "Greeting, suggested questions, what it answers from", meta: "“Chat with us” on every page", state: "live" },
+  { slug: "booking", title: "Discuss a Mandate booking", text: "Form, bookable lawyers, hours, meeting rules, emails", meta: "spaajibade.com/discuss", state: "live" },
+];
+
+/** Simple blocks edited as a list of text fields. */
+export type SimpleBlock = { slug: string; fields: { key: string; label: string; value: string; long?: boolean; hint?: string }[] };
+const SIMPLE: Record<string, SimpleBlock> = {
+  "top-bar": {
+    slug: "top-bar",
+    fields: [
+      { key: "phone", label: "Phone", value: "+234 806 437 3384" },
+      { key: "email", label: "Email", value: "lagosoffice@spaajibade.com" },
+      { key: "linkedin", label: "LinkedIn", value: "https://www.linkedin.com/company/spaajibade" },
+      { key: "x", label: "X (Twitter)", value: "https://x.com/spaajibade" },
+    ],
+  },
+  search: {
+    slug: "search",
+    fields: [
+      { key: "placeholder", label: "Helper text", value: "Search people, practice areas and insights" },
+      { key: "empty", label: "When nothing is found", value: "Nothing matched. Try a name or a practice area.", long: true },
+      { key: "scope", label: "What can be searched", value: "Pages, people, posts", hint: "Pages, people and posts are searched today." },
+    ],
+  },
+  newsletter: {
+    slug: "newsletter",
+    fields: [
+      { key: "headline", label: "Headline", value: "Get our insights in your inbox" },
+      { key: "privacy", label: "Privacy line", value: "We email about once a month. Unsubscribe any time. See our Privacy Policy.", long: true },
+      { key: "button", label: "Button", value: "Subscribe" },
+      { key: "list", label: "Subscribers go to", value: "Subscribers (Inbox)", hint: "Exports from Inbox › Subscribers." },
+    ],
+  },
+  "closing-banner": {
+    slug: "closing-banner",
+    fields: [
+      { key: "headline", label: "Headline", value: "Start With A Conversation, Not A Form." },
+      { key: "text", label: "Text", value: "Tell us what you need and a partner will get back to you within one working day.", long: true },
+      { key: "button", label: "Button", value: "Discuss a Mandate" },
+    ],
+  },
+};
+export const getSimpleBlock = (slug: string) => demo("This block", () => SIMPLE[slug] ?? null);
+export const saveSimpleBlock = (block: SimpleBlock) => demo("Saving blocks", () => ((SIMPLE[block.slug] = block), block));
+
+export type MenuItem = { id: string; label: string; href: string; button?: boolean; children: MenuItem[] };
+const sub = (label: string, href: string): MenuItem => ({ id: demoId(), label, href, children: [] });
+let MENU: MenuItem[] = [
+  sub("Home", "/"),
+  { ...sub("About Us", "/about-us/"), children: [sub("Who We Are", "/about-us/#"), sub("Our Story", "/about-us/#"), sub("Mission and Values", "/about-us/#"), sub("Recognition", "/about-us/#")] },
+  sub("Practice Areas", "/practice-areas/"),
+  sub("Our People", "/our-people/"),
+  { ...sub("Insights & News", "/insights/"), children: [sub("Insights", "/insights/#"), sub("News", "/insights/#"), sub("Newsletters", "/insights/#"), sub("Events", "/insights/#"), sub("Client alerts", "/insights/#")] },
+  sub("Careers", "/careers/"),
+  { ...sub("Discuss a Mandate", "/discuss/"), button: true },
+];
+export const getMenu = () => demo("The menu", () => MENU);
+export const saveMenu = (items: MenuItem[]) => demo("Saving the menu", () => (MENU = items));
+
+export type OfficeEntry = { id: string; name: string; address: string; email: string; phone: string; map: string };
+let FOOTER_OFFICES: OfficeEntry[] = [
+  { id: "o1", name: "Lagos", address: "Suite 201, SPAACO House, 27A Macarthy Street, Onikan", email: "lagosoffice@spaajibade.com", phone: "+234 806 437 3384", map: "" },
+  { id: "o2", name: "Abuja", address: "2nd Floor, Left Wing, Commercial Plaza, Gudu", email: "abujaoffice@spaajibade.com", phone: "+234 909 487 9809", map: "" },
+  { id: "o3", name: "Ibadan", address: "Top Floor Suite, SPAACO House, 13B Liberty Stadium Road", email: "ibadanoffice@spaajibade.com", phone: "+234 811 389 8219", map: "" },
+];
+export const getFooterOffices = () => demo("Footer and offices", () => FOOTER_OFFICES);
+export const saveFooterOffices = (list: OfficeEntry[]) => demo("Saving offices", () => (FOOTER_OFFICES = list));
+
+export type Assistant = { enabled: boolean; greeting: string; suggestions: string[]; sources: { label: string; on: boolean }[] };
+let ASSISTANT: Assistant = {
+  enabled: true,
+  greeting: "Hello, I'm SPAACO AI. I can answer questions about the firm from our FAQs.",
+  suggestions: ["How do I book a consultation?", "Where are your offices?", "Which practice areas do you cover?"],
+  sources: [
+    { label: "FAQs", on: true },
+    { label: "Practice area pages", on: true },
+    { label: "Our Offices", on: true },
+    { label: "Insights & News", on: false },
+  ],
+};
+export const getAssistant = () => demo("The assistant", () => ASSISTANT);
+export const saveAssistant = (a: Assistant) => demo("Saving the assistant", () => (ASSISTANT = a));
+
+export type Announcement = { text: string; linkLabel: string; linkTo: string; enabled: boolean; starts: string; ends: string; colour: "black" | "slate"; dismissible: boolean };
+let ANNOUNCEMENT: Announcement = {
+  text: "Our offices are closed from 24 December to 1 January. You can still book a meeting online.",
+  linkLabel: "Book a meeting",
+  linkTo: "/discuss/",
+  enabled: false,
+  starts: "2026-12-23T17:00",
+  ends: "2027-01-02T08:00",
+  colour: "black",
+  dismissible: true,
+};
+export const getAnnouncement = () => demo("The announcement bar", () => ANNOUNCEMENT);
+export const saveAnnouncement = (a: Announcement) =>
+  demo("Saving the announcement bar", () => {
+    ANNOUNCEMENT = a;
+    const b = BLOCKS.find((x) => x.slug === "announcement")!;
+    b.state = a.enabled ? "live" : "hidden";
+    b.meta = a.enabled ? "Scheduled · ends itself" : "Off";
+    return a;
+  });
+export const listBlocks = () => demo("Shared blocks", () => BLOCKS);
+
+// --- Discuss a Mandate booking settings ---------------------------------------------------------------
+
+export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as const;
+export type Hours = { day: (typeof WEEKDAYS)[number]; from: string; to: string; off: boolean };
+export type TimeOff = { id: string; from: string; to: string; type: "Leave" | "Court" | "Other" };
+export type Bookable = {
+  id: string;
+  name: string;
+  role: string;
+  office: Office;
+  hours: Hours[];
+  timeOff: TimeOff[];
+  teams: boolean;
+  inPerson: boolean;
+  bookable: boolean;
+};
+const week = (from: string, to: string, off: string[] = []): Hours[] => WEEKDAYS.map((day) => ({ day, from, to, off: off.includes(day) }));
+let BOOKABLE: Bookable[] = [
+  { id: "l-ajibade", name: "Dr. Babatunde Ajibade, SAN", role: "Managing Partner", office: "Lagos", hours: week("10:00", "13:00", ["Tuesday", "Thursday", "Friday"]), timeOff: [], teams: true, inPerson: true, bookable: true },
+  { id: "l-onyido", name: "Dr. John Onyido", role: "Partner · Tax", office: "Lagos", hours: week("10:00", "16:00", ["Friday"]), timeOff: [], teams: true, inPerson: true, bookable: true },
+  { id: "l-mayomi", name: "Kolawole Mayomi", role: "Partner", office: "Abuja", hours: week("09:00", "15:00"), timeOff: [], teams: true, inPerson: true, bookable: true },
+  { id: "l-olalere", name: "Peter Olalere", role: "Partner", office: "Ibadan", hours: week("10:00", "15:00", ["Monday"]), timeOff: [], teams: true, inPerson: false, bookable: true },
+];
+export type MeetingRules = { minutes: 30 | 45 | 60; gap: number; weeksAhead: number; earliest: string };
+let RULES: MeetingRules = { minutes: 30, gap: 15, weeksAhead: 6, earliest: "Next working day" };
+export type EmailTemplate = { id: string; name: string; when: string; subject: string; body: string; ics?: boolean };
+let EMAILS: EmailTemplate[] = [
+  { id: "e0", name: "On-screen confirmation", when: "“Thank you. Your request has been sent.”", subject: "", body: "Thank you. Your request has been sent. We'll email you when a lawyer confirms." },
+  { id: "e1", name: "Client: booking received", when: "Sent at once", subject: "We've got your request", body: "Dear [first name],\n\nThanks for booking with S.P.A. Ajibade & Co. [lawyer] will confirm your meeting shortly.\n\nS.P.A. Ajibade & Co." },
+  { id: "e2", name: "Client: booking confirmed", when: "Sent when you confirm", subject: "Your meeting with [lawyer] is confirmed", body: "Dear [first name],\n\nYour meeting with [lawyer] is confirmed for [date and time] (Lagos time).\n\nJoin on Microsoft Teams: [meeting link]\n\nWe will remind you the day before.\n\nS.P.A. Ajibade & Co.", ics: true },
+  { id: "e3", name: "Lawyer: new booking", when: "Sent at once", subject: "New booking: [client name], [date and time]", body: "[client name] booked a meeting with you for [date and time].\n\nTheir brief: [brief]" },
+  { id: "e4", name: "Client: reminder", when: "The day before, 09:00", subject: "Reminder: your meeting with [lawyer] tomorrow", body: "Dear [first name], a reminder of your meeting tomorrow, [date and time] (Lagos time).\nJoin on Microsoft Teams: [meeting link]\nNeed to change it? Reply to this email." },
+];
+export type Reminders = { teams: boolean; zoom: boolean; sms: boolean; whatsapp: boolean };
+let REMINDERS: Reminders = { teams: true, zoom: false, sms: false, whatsapp: false };
+export type BookingForm = { steps: string[]; fields: { label: string; required: boolean }[] };
+const FORM: BookingForm = {
+  steps: ["Your Info", "Select Staff", "Book Time"],
+  fields: [
+    { label: "Full name", required: true },
+    { label: "Company", required: false },
+    { label: "Email", required: true },
+    { label: "Phone", required: true },
+    { label: "Office", required: true },
+    { label: "Brief description of the matter", required: true },
+  ],
+};
+export const getBookingSettings = () =>
+  demo("Booking settings", () => ({ lawyers: BOOKABLE, rules: RULES, emails: EMAILS, reminders: REMINDERS, form: FORM }));
+export const saveBookable = (l: Bookable) =>
+  demo("Saving lawyers", () => ((BOOKABLE = BOOKABLE.some((x) => x.id === l.id) ? BOOKABLE.map((x) => (x.id === l.id ? l : x)) : [...BOOKABLE, l]), l));
+export const saveRules = (r: MeetingRules) => demo("Saving meeting rules", () => (RULES = r));
+export const saveEmail = (e: EmailTemplate) => demo("Saving emails", () => ((EMAILS = EMAILS.map((x) => (x.id === e.id ? e : x))), e));
+export const saveReminders = (r: Reminders) => demo("Saving reminders", () => (REMINDERS = r));
+/** Bookings that fall inside a lawyer's time off, so they can be moved. */
+export async function bookingsClashing(lawyerId: string, from: string, to: string) {
+  const { bookings } = await listBookings();
+  const a = new Date(from).getTime();
+  const b = new Date(to).getTime() + 86_400_000;
+  return bookings.filter((x) => x.lawyerId === lawyerId && ["new", "confirmed"].includes(x.status) && +new Date(x.start) >= a && +new Date(x.start) < b);
+}
+
+// --- Site settings ----------------------------------------------------------------------------------------
+
+export type Notify = { office: Office; bookings: string[]; messages: string[] };
+let NOTIFY: Notify[] = OFFICES.map((o) => ({
+  office: o,
+  bookings: [`${o.toLowerCase()}office@spaajibade.com`],
+  messages: [`${o.toLowerCase()}office@spaajibade.com`],
+}));
+export const getNotifications = () => demo("Notifications", () => NOTIFY);
+export const saveNotifications = (n: Notify[]) => demo("Saving notifications", () => (NOTIFY = n));
+
+export type Redirect = { id: string; from: string; to: string; hits: number; addedAt: string };
+let REDIRECTS: Redirect[] = [
+  { id: "r1", from: "/book/", to: "/discuss/", hits: 412, addedAt: daysAgo(3) },
+  { id: "r2", from: "/wp-content/uploads/2023/05/Firm-Profile.pdf", to: "/documents/firm-profile-2026.pdf", hits: 96, addedAt: daysAgo(40) },
+  { id: "r3", from: "/our-team/", to: "/our-people/", hits: 1288, addedAt: daysAgo(60) },
+];
+export const listRedirects = () => demo("Redirects", () => REDIRECTS);
+export function addRedirect(from: string, to: string) {
+  return demo("Saving redirects", () => {
+    const clean = (p: string) => (p.startsWith("http") ? p : `/${p.replace(/^\/+/, "")}`);
+    if (REDIRECTS.some((r) => r.from === clean(from))) throw new Error(`${clean(from)} already redirects somewhere.`);
+    const r = { id: demoId(), from: clean(from), to: clean(to), hits: 0, addedAt: new Date().toISOString() };
+    REDIRECTS = [r, ...REDIRECTS];
+    return r;
+  });
+}
+export const deleteRedirect = (id: string) => demo("Deleting redirects", () => void (REDIRECTS = REDIRECTS.filter((r) => r.id !== id)));
+
+export type Integration = { id: string; name: string; text: string; connected: boolean; account?: string };
+let INTEGRATIONS: Integration[] = [
+  { id: "cloudinary", name: "Cloudinary", text: "Stores and resizes images", connected: true, account: "spaajibade" },
+  { id: "email", name: "Email platform", text: "Sends newsletters to subscribers", connected: true, account: "Mailchimp · SPA Ajibade" },
+  { id: "calendar", name: "Microsoft 365 calendar", text: "Puts bookings in lawyers' calendars and adds Teams links", connected: false },
+  { id: "analytics", name: "Analytics", text: "Counts visits and popular pages", connected: false },
+];
+export const listIntegrations = () => demo("Integrations", () => INTEGRATIONS);
+export const setIntegration = (id: string, connected: boolean, account?: string) =>
+  demo("Integrations", () => (INTEGRATIONS = INTEGRATIONS.map((i) => (i.id === id ? { ...i, connected, account: connected ? account : undefined } : i))));
+
+/** "Find, export or erase one person's data" (NDPA 2023). */
+export async function findPersonData(email: string) {
+  const q = email.trim().toLowerCase();
+  const [{ bookings }, messages] = await Promise.all([listBookings(), listMessages()]);
+  return demo("Privacy and data", () => {
+    const places: { where: string; detail: string; count: number }[] = [];
+    const b = bookings.filter((x) => x.email.toLowerCase() === q);
+    const m = messages.filter((x) => x.email.toLowerCase() === q);
+    if (b.length) places.push({ where: "Bookings", detail: b.map((x) => x.clientName).join(", "), count: b.length });
+    if (m.length) places.push({ where: "Messages", detail: m.map((x) => x.subject).join(", "), count: m.length });
+    if (q.endsWith("@example.com")) {
+      places.push({ where: "Subscribers", detail: "Newsletter, with consent record", count: 1 });
+      places.push({ where: "AI chats", detail: "Left their email in a chat", count: 1 });
+    }
+    return { email: q, places, bookings: b, messages: m };
+  });
+}
+export const erasePersonData = (email: string) => demo("Erasing data", () => ({ email, erasedAt: new Date().toISOString() }));
+
+export type TrashItem = { id: string; label: string; deletedBy: string; deletedAt: string; daysLeft: number };
+let TRASH: TrashItem[] = [
+  { id: "t1", label: "About Us › Recognition section", deletedBy: "you", deletedAt: daysAgo(0, 9), daysLeft: 30 },
+  { id: "t2", label: "Practice area: Aviation and Aircraft Financing", deletedBy: "Ada", deletedAt: daysAgo(20), daysLeft: 10 },
+  { id: "t3", label: "Media: luncheon-2024-hall.jpg", deletedBy: "Ada", deletedAt: daysAgo(26), daysLeft: 4 },
+];
+export const listTrash = () => demo("Trash", () => TRASH);
+export const restoreTrash = (id: string) => demo("Restoring", () => void (TRASH = TRASH.filter((t) => t.id !== id)));
+export const purgeTrash = (id: string) => demo("Deleting for good", () => void (TRASH = TRASH.filter((t) => t.id !== id)));
+
+export type General = { siteName: string; tagline: string; titleTemplate: string; description: string };
+let GENERAL: General = {
+  siteName: "S.P.A. Ajibade & Co.",
+  tagline: "Legal practitioners, arbitrators and notaries public since 1965",
+  titleTemplate: "%s | S.P.A. Ajibade & Co.",
+  description: "A full-service Nigerian law firm with offices in Lagos, Abuja and Ibadan.",
+};
+export const getGeneral = () => demo("General settings", () => GENERAL);
+export const saveGeneral = (g: General) => demo("Saving settings", () => (GENERAL = g));
+
+// --- Global search (top bar) ------------------------------------------------------------------------------
+
+export type SearchHit = { group: "People" | "Bookings" | "Messages" | "AI chats" | "Shared blocks" | "Settings"; label: string; detail: string; href: string };
+export async function searchAdmin(q: string): Promise<SearchHit[]> {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return [];
+  if (!DEMO) throw new NotConnectedError("Search");
+  const [{ bookings }, messages, { chats }] = await Promise.all([listBookings(), listMessages(), listChats()]);
+  const has = (...v: (string | null | undefined)[]) => v.some((x) => x?.toLowerCase().includes(needle));
+  const hits: SearchHit[] = [
+    ...LAWYERS.filter((l) => has(l.name)).map((l) => ({ group: "People" as const, label: l.name, detail: `${l.office} · Discuss a Mandate`, href: "/admin/blocks/booking/" })),
+    ...bookings.filter((b) => has(b.clientName, b.company, b.brief)).map((b) => ({ group: "Bookings" as const, label: b.clientName, detail: b.company ?? b.office, href: `/admin/bookings/view/?id=${b.id}` })),
+    ...messages.filter((m) => has(m.name, m.subject, m.body)).map((m) => ({ group: "Messages" as const, label: m.subject, detail: m.name, href: `/admin/messages/view/?id=${m.id}` })),
+    ...chats.filter((c) => has(c.firstQuestion)).map((c) => ({ group: "AI chats" as const, label: c.firstQuestion, detail: c.startedOn, href: `/admin/chats/view/?id=${c.id}` })),
+    ...BLOCKS.filter((b) => has(b.title, b.text)).map((b) => ({ group: "Shared blocks" as const, label: b.title, detail: b.text, href: `/admin/blocks/${b.slug}/` })),
+    ...SETTINGS_AREAS.filter((s) => has(s.title, s.text)).map((s) => ({ group: "Settings" as const, label: s.title, detail: s.text, href: s.href })),
+  ];
+  return hits.slice(0, 20);
+}
+export const SETTINGS_AREAS = [
+  { slug: "general", title: "General", text: "Site name, logo, favicon, default share image", href: "/admin/settings/general/" },
+  { slug: "search", title: "Search defaults", text: "Default page title and description", href: "/admin/settings/general/" },
+  { slug: "notifications", title: "Notifications", text: "Who hears about bookings, messages and reviews", href: "/admin/settings/notifications/" },
+  { slug: "redirects", title: "Redirects", text: "Old link to new link, including old /wp-content/ PDFs", href: "/admin/settings/redirects/" },
+  { slug: "legal", title: "Legal pages", text: "Terms of Service and Privacy Policy", href: "/admin/settings/legal/" },
+  { slug: "integrations", title: "Integrations", text: "Cloudinary, email platform, calendar, analytics", href: "/admin/settings/integrations/" },
+  { slug: "export", title: "Export and backup", text: "Download all content", href: "/admin/settings/export/" },
+  { slug: "privacy", title: "Privacy and data", text: "Consent log, retention, find, export or erase one person's data", href: "/admin/settings/privacy/" },
+  { slug: "trash", title: "Trash", text: "Deleted items, kept for 30 days", href: "/admin/settings/trash/" },
+] as const;

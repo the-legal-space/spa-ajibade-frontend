@@ -14,7 +14,7 @@ export class NotConnectedError extends Error {
   }
 }
 
-async function demo<T>(what: string, fn: () => T): Promise<T> {
+export async function demo<T>(what: string, fn: () => T): Promise<T> {
   if (!DEMO) throw new NotConnectedError(what);
   await demoDelay();
   return structuredClone(fn());

@@ -87,9 +87,9 @@ export function BookingsView() {
             <Button onClick={exportCsv} disabled={!data}>
               <FileDown className="size-4" aria-hidden /> Export
             </Button>
-            <Button onClick={() => showToast("Booking settings are on the way.")}>
+            <Link href="/admin/blocks/booking/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-4 text-[15px] font-medium hover:border-black/30">
               <SlidersHorizontal className="size-4" aria-hidden /> Booking settings
-            </Button>
+            </Link>
           </>
         }
       />

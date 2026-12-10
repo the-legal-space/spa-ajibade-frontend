@@ -390,3 +390,88 @@ export function fmtBytes(n: number) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(n / 1000))} KB`;
 }
+
+/** An on/off switch with its label, as a row inside a card. */
+export function ToggleRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-[15px]">
+      <span>
+        {label}
+        {hint && <span className="block text-xs text-stone">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
+      <span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full bg-black/15 transition-colors peer-checked:bg-card-blue peer-focus-visible:ring-2 peer-focus-visible:ring-ink after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4" />
+    </label>
+  );
+}
+
+/** A checkbox with its label, as a row inside a card. */
+export function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px]">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#526d80]" />
+      {label}
+    </label>
+  );
+}
+
+/** A white card of rows, with an optional heading and note underneath. */
+export function Card({ title, note, children, className }: { title?: string; note?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={className}>
+      {title && <h2 className="mb-2 text-sm font-semibold">{title}</h2>}
+      <div className="divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">{children}</div>
+      {note && <p className="mt-2 text-xs text-stone">{note}</p>}
+    </section>
+  );
+}
+
+/** "Publish the change?" confirm, listing what will change. */
+export function ConfirmPublish({
+  title,
+  text,
+  changes,
+  busy,
+  action = "Publish",
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  text: string;
+  changes: [string, string][];
+  busy?: boolean;
+  action?: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={onConfirm}>
+            {action}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-stone">{text}</p>
+      {changes.length > 0 && (
+        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+          {changes.map(([k, v], i) => (
+            <div key={i} className="px-4 py-2.5 text-sm">
+              <span className="block font-medium">{k}</span>
+              <span className="text-stone">{v}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+export const textareaClass = "w-full rounded-lg border border-black/15 bg-white p-3 text-[15px] leading-6 outline-none focus:border-ink";
