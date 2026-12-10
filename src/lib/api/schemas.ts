@@ -114,7 +114,8 @@ export const PersonRole = z.enum([
 ]);
 export type PersonRole = z.infer<typeof PersonRole>;
 
-export const InsightCategory = z.enum([
+/** The firm's own insight categories. Known keys are listed for reference; any other key the firm adds is accepted. */
+export const KNOWN_INSIGHT_CATEGORIES = [
   "firm_news",
   "articles",
   "insights",
@@ -126,8 +127,9 @@ export const InsightCategory = z.enum([
   "events",
   // "Pro Bono & Community Commitment": the stories behind the Responsible Business page.
   "pro_bono",
-]);
-export type InsightCategory = z.infer<typeof InsightCategory>;
+] as const;
+export const InsightCategory = z.string();
+export type InsightCategory = string;
 
 export const PracticeAreaRef = z.object({
   /**
@@ -169,7 +171,12 @@ export const OfficeRef = z.object({
 });
 export type OfficeRef = z.infer<typeof OfficeRef>;
 export const FooterOffice = z.object({ id: ObjectId, slug: Slug, name: z.string(), address: z.string(), phone: nullableString, email: nullableString });
-export const SiteNewsletter = z.object({ title: z.string(), note: z.string(), enabled: z.boolean().optional().default(true) });
+export const SiteNewsletter = z.object({
+  title: z.string(),
+  note: z.string(),
+  enabled: z.boolean().optional().default(true),
+  successMessage: nullableString.optional(),
+});
 
 export const InsightAuthor = z.discriminatedUnion("type", [
   // An attorney with a profile on the site.
@@ -181,12 +188,46 @@ export const InsightAuthor = z.discriminatedUnion("type", [
 ]);
 export type InsightAuthor = z.infer<typeof InsightAuthor>;
 
+export const InsightType = z
+  .enum(["article", "announcement", "regulatory_update", "event", "gallery", "newsletter", "external_publication", "video", "essay"])
+  .or(z.string());
+export const InsightEvent = z.object({
+  startsAt: nullableString,
+  endsAt: nullableString,
+  venue: nullableString,
+  registrationUrl: nullableString,
+  isPast: z.boolean(),
+});
+export type InsightEvent = z.infer<typeof InsightEvent>;
+
+export const DocumentSchema = z.object({ url: z.string(), title: z.string(), bytes: z.number(), mimeType: z.string() });
+export type ApiDocument = z.infer<typeof DocumentSchema>;
+
+export const VideoFileSchema = z.object({
+  url: z.string(),
+  posterUrl: nullableString,
+  alt: z.string(),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+  mimeType: z.string(),
+});
+export type ApiVideoFile = z.infer<typeof VideoFileSchema>;
+
+export const GalleryItem = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("image"), image: ImageSchema }),
+  z.object({ type: z.literal("video"), video: VideoFileSchema }),
+]);
+export type GalleryItem = z.infer<typeof GalleryItem>;
+
 export const InsightCard = z.object({
   id: z.string(),
   slug: z.string(),
   title: z.string(),
   excerpt: nullableString,
   format: z.enum(["article", "video"]),
+  /** Post type (A7). Older payloads have none. */
+  type: InsightType.optional(),
+  event: InsightEvent.nullable().optional(),
   categories: z.array(InsightCategory),
   categoryLabels: z.array(z.string()),
   practiceAreas: z.array(PracticeAreaRef),
@@ -207,6 +248,11 @@ export const InsightDetail = InsightCard.extend({
   related: z.array(InsightCard),
   // Co-authors, in display order (only on the detail response; cards show the main author alone).
   coAuthors: z.array(InsightAuthor).default([]),
+  /** Type blocks (A7): gallery and video posts use `gallery` and `videoUrl`. */
+  gallery: z.array(GalleryItem).optional(),
+  newsletter: z.object({ issue: nullableString, contents: z.array(z.string()) }).nullable().optional(),
+  publication: z.object({ publisher: nullableString, url: nullableString, document: DocumentSchema.nullable() }).nullable().optional(),
+  seo: SeoSchema.optional(),
 });
 export type InsightDetail = z.infer<typeof InsightDetail>;
 
@@ -217,12 +263,14 @@ export const PracticeAreaDetail = PracticeAreaCard.extend({
   /** The API replaced `keyServices: string[]` with titled `coreServices[{ title, description }]`. */
   coreServices: z
     .array(
-      z.object({ title: z.string(), description: nullableString.optional() }),
+      z.object({ title: z.string(), description: nullableString.optional(), icon: nullableString.optional() }),
     )
     .optional(),
   keyServices: z.array(z.string()).optional(),
   /** A single lead contact replaces the old `contacts` list. */
   lead: PersonSummary.nullable().optional(),
+  /** Key contacts in the firm's order; the first is also `lead` (A5). */
+  keyContacts: z.array(PersonSummary).optional(),
   contacts: z.array(PersonSummary).optional(),
   /** The API now names this list `recentPublications`. */
   recentPublications: z.array(InsightCard).optional(),
@@ -250,9 +298,22 @@ export const PersonDetail = PersonSummaryBase.extend({
   memberships: z.array(z.string()).optional(),
   /** Listed publications for the profile accordion, in display order; `insightSlug` links the title when set. */
   publications: z
-    .array(z.object({ title: z.string(), date: nullableString, label: nullableString, insightSlug: nullableString }))
+    .array(
+      z.object({
+        title: z.string(),
+        date: nullableString,
+        label: nullableString,
+        insightSlug: nullableString,
+        publisher: nullableString.optional(),
+        url: nullableString.optional(),
+        year: z.number().nullable().optional(),
+        document: DocumentSchema.nullable().optional(),
+      }),
+    )
     .optional(),
   office: OfficeRef.nullable(),
+  /** Quotes about the attorney from the directories (A6). */
+  recognition: z.array(z.object({ quote: z.string(), source: z.string(), year: z.number().nullable() })).optional(),
   /** The API now names this list `recentPublications`; both keys are accepted. */
   insights: z.array(InsightCard).optional(),
   recentPublications: z.array(InsightCard).optional(),
@@ -269,6 +330,7 @@ export const OfficeSchema = z.object({
   email: nullableString,
   coordinates: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   directionsUrl: nullableString,
+  photo: NullableImage.optional(),
 });
 export type Office = z.infer<typeof OfficeSchema>;
 
@@ -322,7 +384,21 @@ export const FaqSchema = z.object({
   id: z.string(),
   question: z.string(),
   answer: z.string(),
+  /** The pages this FAQ shows on; null (or absent) means everywhere. */
+  showOn: z.array(z.string()).nullable().optional(),
 });
+/** Where a FAQ block can show (`showOn` values). */
+export type FaqPlace =
+  | "home"
+  | "about"
+  | "practice-areas"
+  | "people"
+  | "insights"
+  | "careers"
+  | "offices"
+  | "faq"
+  | "discuss-a-mandate"
+  | "privacy";
 export type Faq = z.infer<typeof FaqSchema>;
 
 export const JobSchema = z.object({
@@ -339,6 +415,12 @@ export const JobSchema = z.object({
   office: OfficeRef.nullable(),
   closingDate: nullableString,
   chips: z.array(z.string()),
+  /** HTML (A8). */
+  requirements: nullableString.optional(),
+  apply: z
+    .object({ by: z.enum(["email", "form"]), email: nullableString, subject: nullableString, url: nullableString })
+    .nullable()
+    .optional(),
 });
 export type Job = z.infer<typeof JobSchema>;
 
@@ -354,7 +436,42 @@ export type Socials = z.infer<typeof Socials>;
 export const NavItem = LinkSchema.extend({ children: z.array(LinkSchema) });
 export type NavItem = z.infer<typeof NavItem>;
 
+export const Announcement = z.object({
+  text: z.string(),
+  link: NullableLink.optional(),
+  colour: z.string().optional(),
+  dismissible: z.boolean().optional().default(false),
+  endsAt: nullableString.optional(),
+});
+export type Announcement = z.infer<typeof Announcement>;
+
+/** Editable text for the 404, unsubscribe, search and Discuss a Mandate screens. Each is null until set. */
+export const SystemPages = z.object({
+  notFound: z.object({ heading: z.string(), text: z.string(), links: z.array(LinkSchema) }).nullable().optional(),
+  unsubscribe: z
+    .object({ heading: z.string(), text: z.string(), fieldLabel: z.string(), buttonLabel: z.string(), successMessage: z.string() })
+    .nullable()
+    .optional(),
+  search: z.object({ helperText: z.string(), noResultsMessage: z.string(), links: z.array(LinkSchema) }).nullable().optional(),
+  mandate: z
+    .object({
+      stepNames: z.array(z.string()),
+      fieldLabels: z.record(z.string(), nullableString.optional()),
+      consentText: z.string(),
+      confirmationTitle: z.string(),
+      confirmationText: z.string(),
+    })
+    .nullable()
+    .optional(),
+});
+export type SystemPages = z.infer<typeof SystemPages>;
+export type MandateText = NonNullable<SystemPages["mandate"]>;
+
 export const SiteSchema = z.object({
+  topBarLinks: z.array(LinkSchema).optional().default([]),
+  menuButton: NullableLink.optional(),
+  announcement: Announcement.nullable().optional(),
+  systemPages: SystemPages.optional().default({}),
   settings: z.object({
     firmName: z.string(),
     legalDescriptor: z.string(),
@@ -395,14 +512,114 @@ export const SiteSchema = z.object({
 });
 export type Site = z.infer<typeof SiteSchema>;
 
+/* ---------- Library sections (A1) ---------- */
+
+const after = { after: nullableString.optional().default(null) };
+const PersonSummaryLoose = z.lazy(() => PersonSummary);
+export const LibrarySectionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("hero"), ...after, title: z.string(), text: nullableString, image: NullableImage, primaryButton: NullableLink, secondaryButton: NullableLink }),
+  z.object({ type: z.literal("text"), ...after, heading: nullableString, body: z.string() }),
+  z.object({ type: z.literal("imageText"), ...after, heading: nullableString, body: z.string(), image: NullableImage, imageSide: z.enum(["left", "right"]).catch("left") }),
+  z.object({
+    type: z.literal("eventDetails"),
+    ...after,
+    startsAt: nullableString,
+    endsAt: nullableString,
+    venue: nullableString,
+    dressCode: nullableString,
+    button: NullableLink,
+  }),
+  z.object({ type: z.literal("agenda"), ...after, heading: nullableString, items: z.array(z.object({ time: z.string(), title: z.string(), text: nullableString })) }),
+  z.object({
+    type: z.literal("speakers"),
+    ...after,
+    heading: nullableString,
+    speakers: z.array(z.object({ person: PersonSummaryLoose.nullable(), name: nullableString, role: nullableString, photo: NullableImage })),
+  }),
+  z.object({ type: z.literal("gallery"), ...after, heading: nullableString, text: nullableString, items: z.array(GalleryItem) }),
+  z.object({
+    type: z.literal("video"),
+    ...after,
+    title: nullableString,
+    text: nullableString,
+    videoUrl: nullableString,
+    video: VideoFileSchema.nullable(),
+    poster: NullableImage,
+  }),
+  z.object({ type: z.literal("faqs"), ...after, heading: nullableString, faqs: z.array(FaqSchema) }),
+  z.object({ type: z.literal("cta"), ...after, title: z.string(), text: nullableString, button: NullableLink }),
+  z.object({
+    type: z.literal("logos"),
+    ...after,
+    heading: nullableString,
+    logos: z.array(z.object({ image: NullableImage, name: nullableString, url: nullableString })),
+  }),
+  z.object({ type: z.literal("form"), ...after, kind: z.string(), heading: nullableString, text: nullableString }),
+]);
+export type LibrarySection = z.infer<typeof LibrarySectionSchema>;
+
+/** Library sections: one the site can't read (a new type, a changed shape) is left out rather than failing the page. */
+export const LibrarySections = z
+  .array(z.unknown())
+  .optional()
+  .default([])
+  .transform((items) =>
+    items.flatMap((item) => {
+      const parsed = LibrarySectionSchema.safeParse(item);
+      if (!parsed.success) console.warn("[api] Skipping a library section the site can't read", (item as { type?: unknown })?.type);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
+
 /* ---------- Composed pages ---------- */
 
-const seo = { seo: SeoSchema.optional() };
+const seo = {
+  seo: SeoSchema.optional(),
+  /** The page's sections in order (A1); hidden sections are left out. Absent on older payloads. */
+  layout: z.array(z.string()).optional(),
+  sections: LibrarySections,
+};
+
+export const ButtonLink = LinkSchema.extend({ style: z.enum(["solid", "outline"]).catch("solid").optional() });
+export type ButtonLink = z.infer<typeof ButtonLink>;
+
+export const HeroSlide = z.object({
+  image: NullableImage,
+  headline: z.string(),
+  paragraph: nullableString,
+  primaryButton: ButtonLink.nullable(),
+  secondaryButton: ButtonLink.nullable(),
+});
+export type HeroSlide = z.infer<typeof HeroSlide>;
+
+export const HeroCarousel = z.object({
+  autoplay: z.boolean(),
+  intervalSeconds: z.number(),
+  pauseOnHover: z.boolean(),
+  showArrows: z.boolean(),
+  showDots: z.boolean(),
+});
+export type HeroCarousel = z.infer<typeof HeroCarousel>;
+
+export const EventFeature = z.object({
+  flyer: NullableImage,
+  label: nullableString,
+  title: z.string(),
+  caption: nullableString,
+  cta: NullableLink,
+});
+export type EventFeature = z.infer<typeof EventFeature>;
 
 export const HomePage = z.object({
   key: z.literal("home"),
-  hero: HeroSchema,
+  hero: HeroSchema.extend({
+    /** The slides to show now, already filtered by the API (A2). Empty: use title, subtitle and images. */
+    slides: z.array(HeroSlide).optional().default([]),
+    carousel: HeroCarousel.nullable().optional(),
+  }),
+  eventFeature: EventFeature.nullable().optional(),
   aboutFirm: z.object({
+    eyebrow: nullableString.optional(),
     title: z.string(),
     paragraphs: z.array(z.string()),
     cta: NullableLink,
@@ -472,6 +689,7 @@ export const AboutPage = z.object({
   awardsList: z.object({
     eyebrow: nullableString,
     title: z.string(),
+    paragraph: nullableString.optional(),
     image: NullableImage,
     items: z.array(
       z.object({
@@ -511,6 +729,8 @@ export const PeoplePage = z.object({
   directorySection: SectionHeader,
   roleFilters: z.array(FilterOption),
   practiceAreaFilters: z.array(FilterOption),
+  /** What the directory cards show (A6). */
+  directoryCard: z.object({ showTitle: z.boolean(), showPracticeAreas: z.boolean() }).nullable().optional(),
   ...seo,
 });
 export type PeoplePage = z.infer<typeof PeoplePage>;
@@ -522,6 +742,14 @@ export const InsightsPage = z.object({
   categoryFilters: z.array(FilterOption),
   practiceAreaFilters: z.array(FilterOption),
   listingSection: SectionHeader,
+  /** Listing options (A7): page size and which filters show. */
+  listing: z
+    .object({
+      pageSize: z.number().int().min(1),
+      filters: z.object({ category: z.boolean(), practiceArea: z.boolean(), search: z.boolean() }).partial(),
+    })
+    .nullable()
+    .optional(),
   ...seo,
 });
 export type InsightsPage = z.infer<typeof InsightsPage>;
@@ -533,7 +761,7 @@ export const CareersPage = z.object({
     eyebrow: nullableString.optional(),
     title: z.string(),
     cta: NullableLink.optional(),
-    emptyState: z.object({ title: z.string(), body: z.string(), ctaLabel: z.string() }).nullable().optional(),
+    emptyState: z.object({ title: z.string(), body: z.string(), ctaLabel: z.string(), email: nullableString.optional() }).nullable().optional(),
   }),
   jobs: z.array(JobSchema),
   ...seo,
@@ -551,6 +779,12 @@ export const OfficesPage = z.object({
   key: z.literal("offices"),
   hero: HeroSchema,
   offices: z.array(OfficeSchema),
+  /** Display options for the offices list (A9). */
+  officesSection: z
+    .object({ layout: z.enum(["cards", "list"]).catch("cards"), showMap: z.boolean(), showHours: z.boolean(), showPhoto: z.boolean() })
+    .nullable()
+    .optional(),
+  generalContacts: z.array(z.object({ key: z.string(), label: z.string(), email: nullableString, phone: nullableString })).optional().default([]),
   ...seo,
 });
 export type OfficesPage = z.infer<typeof OfficesPage>;
@@ -608,3 +842,68 @@ export const ApiErrorBody = z.object({
 export type ApiErrorBody = z.infer<typeof ApiErrorBody>;
 
 export const SubmissionReceipt = z.object({ reference: z.string() });
+
+/* ---------- Custom pages, legal pages, redirects (A10 to A12) ---------- */
+
+export const CustomPage = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  template: z.string(),
+  sections: LibrarySections,
+  seo: SeoSchema.optional(),
+});
+export type CustomPage = z.infer<typeof CustomPage>;
+
+const LegalInline = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("paragraph"), html: z.string() }),
+  z.object({ type: z.literal("bullets"), items: z.array(z.string()) }),
+]);
+export const LegalBlock = z.union([
+  LegalInline,
+  z.object({ type: z.literal("table"), columns: z.array(z.string()), rows: z.array(z.array(z.string())) }),
+  z.object({
+    type: z.literal("clause"),
+    id: z.string(),
+    number: z.string(),
+    anchor: z.string(),
+    heading: nullableString,
+    blocks: z.array(LegalInline),
+  }),
+]);
+export type LegalBlock = z.infer<typeof LegalBlock>;
+
+export const LegalPageSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  body: z.string(),
+  sections: z
+    .array(z.object({ id: z.string(), number: z.string(), anchor: z.string(), heading: z.string(), blocks: z.array(LegalBlock) }))
+    .optional()
+    .default([]),
+  noindex: z.boolean().optional().default(true),
+  updatedAt: nullableString.optional(),
+});
+export type LegalPage = z.infer<typeof LegalPageSchema>;
+
+export const RedirectTarget = z.object({ to: z.string(), type: z.union([z.literal(301), z.literal(302)]) });
+export type RedirectTarget = z.infer<typeof RedirectTarget>;
+
+/* ---------- Bookings (A13) ---------- */
+
+export const BookableLawyer = z.object({
+  id: z.string(),
+  person: PersonSummaryBase,
+  office: OfficeRef.nullable(),
+  meetingModes: z.array(z.string()),
+});
+export type BookableLawyer = z.infer<typeof BookableLawyer>;
+
+export const BookingSlots = z.object({
+  lawyer: z.string(),
+  meetingMinutes: z.number(),
+  slots: z.array(z.object({ start: z.string(), end: z.string() })),
+});
+export type BookingSlots = z.infer<typeof BookingSlots>;
+
+export const BookingReceipt = z.object({ reference: z.string(), confirmationMessage: z.string().optional() });

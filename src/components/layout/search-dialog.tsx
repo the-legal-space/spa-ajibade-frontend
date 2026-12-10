@@ -11,6 +11,9 @@ import {
   type SearchResults as Results,
 } from "@/lib/api/schemas";
 import { Logo } from "@/components/ui/logo";
+import { SmartLink } from "@/components/ui/smart-link";
+import { buttonClass } from "@/components/ui/button";
+import type { ApiLink, SystemPages } from "@/lib/api/schemas";
 import { InsightCard, PersonCard, PracticeAreaCard, type PersonCardDetails } from "@/components/sections/cards";
 import { MotionList, MotionListItem } from "@/components/ui/motion-primitives";
 import { INTERACTION, TRANSITIONS } from "@/lib/motion";
@@ -37,7 +40,20 @@ function matchesPersonName(query: string, name: string) {
  * search field in the header row, an empty state, then result cards.
  * Calls the public /search endpoint from the browser, debounced (60 requests/minute limit).
  */
-export function SearchDialog({ open, onClose, firmName, descriptor }: { open: boolean; onClose: () => void; firmName: string; descriptor: string }) {
+export function SearchDialog({
+  open,
+  onClose,
+  firmName,
+  descriptor,
+  text,
+}: {
+  open: boolean;
+  onClose: () => void;
+  firmName: string;
+  descriptor: string;
+  /** The firm's own helper text, no-results message and suggested links (A3); null keeps the site's copy. */
+  text?: SystemPages["search"];
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
@@ -200,7 +216,12 @@ export function SearchDialog({ open, onClose, firmName, descriptor }: { open: bo
 
       <div className="container-site py-10" aria-live="polite">
         {state.status === "idle" || state.status === "loading" ? (
-          <EmptyState title="Search The Firm's Site" text="Find practice areas, attorneys and insights. Type at least two characters." />
+          <EmptyState
+            title="Search The Firm's Site"
+            text={text?.helperText || "Find practice areas, attorneys and insights. Type at least two characters."}
+            links={text?.links}
+            onLink={close}
+          />
         ) : null}
         {state.status === "error" ? <EmptyState title="Search is unavailable" text={state.message} /> : null}
         {state.status === "done" && state.warning ? (
@@ -208,7 +229,14 @@ export function SearchDialog({ open, onClose, firmName, descriptor }: { open: bo
             {state.warning}
           </p>
         ) : null}
-        {r && total === 0 ? <EmptyState title={`No results for “${q.trim()}”`} text="Try a different word, such as a practice area or an attorney's name." /> : null}
+        {r && total === 0 ? (
+          <EmptyState
+            title={`No results for “${q.trim()}”`}
+            text={text?.noResultsMessage || "Try a different word, such as a practice area or an attorney's name."}
+            links={text?.links}
+            onLink={close}
+          />
+        ) : null}
 
         {r && total > 0 ? (
           <div className="space-y-12" onClick={(e) => (e.target as HTMLElement).closest("a") && close()}>
@@ -246,7 +274,7 @@ export function SearchDialog({ open, onClose, firmName, descriptor }: { open: bo
   );
 }
 
-function EmptyState({ title, text }: { title: string; text: string }) {
+function EmptyState({ title, text, links, onLink }: { title: string; text: string; links?: ApiLink[]; onLink?: () => void }) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
@@ -259,6 +287,17 @@ function EmptyState({ title, text }: { title: string; text: string }) {
       </span>
       <p className="mt-4 font-serif text-2xl">{title}</p>
       <p className="mt-1 max-w-sm text-sm text-stone">{text}</p>
+      {links && links.length > 0 ? (
+        <ul className="mt-6 flex flex-wrap justify-center gap-2">
+          {links.map((link) => (
+            <li key={link.href}>
+              <span onClick={onLink}>
+                <SmartLink link={link} className={buttonClass("pill")} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </motion.div>
   );
 }

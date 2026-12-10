@@ -5,7 +5,16 @@ import { Check, Loader2 } from "lucide-react";
 import { submitForm } from "@/lib/submit";
 
 /** POST /newsletter/unsubscribe. The API answers the same whether or not the address was on the list. */
-export function UnsubscribeForm() {
+/** Labels and confirmation come from the CMS's system page text when set (A3). */
+export function UnsubscribeForm({
+  fieldLabel = "Email address",
+  buttonLabel = "Unsubscribe",
+  successMessage = "You've been unsubscribed.",
+}: {
+  fieldLabel?: string;
+  buttonLabel?: string;
+  successMessage?: string;
+}) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -41,7 +50,7 @@ export function UnsubscribeForm() {
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink text-white">
           <Check className="size-4" strokeWidth={2.5} aria-hidden />
         </span>
-        You&apos;ve been unsubscribed.
+        {successMessage}
       </div>
     );
   }
@@ -49,7 +58,7 @@ export function UnsubscribeForm() {
   return (
     <form onSubmit={submit} noValidate className="mt-8">
       <label htmlFor="unsubscribe-email" className="block text-sm text-ink-800">
-        Email address
+        {fieldLabel}
       </label>
       <input
         id="unsubscribe-email"
@@ -75,7 +84,7 @@ export function UnsubscribeForm() {
         className="mt-5 inline-flex h-12 items-center justify-center gap-2 rounded-[4px] bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-700 disabled:opacity-60 max-md:w-full"
       >
         {sending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-        Unsubscribe
+        {buttonLabel}
       </button>
     </form>
   );

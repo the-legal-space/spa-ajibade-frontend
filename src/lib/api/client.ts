@@ -104,12 +104,13 @@ async function requestOnce(path: string, tags: string[], bypassCache: boolean): 
 export async function apiGet<T extends z.ZodTypeAny>(
   path: string,
   schema: T,
-  opts: { query?: Query; tags?: string[] } = {},
+  /** `noStore`: skip the data cache (answers that must be fresh, such as redirects). */
+  opts: { query?: Query; tags?: string[]; noStore?: boolean } = {},
 ): Promise<z.infer<T>> {
   const fullPath = buildPath(path, opts.query);
   const responseSchema = z.object({ data: schema });
   const tags = opts.tags ?? [];
-  let parsed = responseSchema.safeParse(await request(fullPath, tags));
+  let parsed = responseSchema.safeParse(await request(fullPath, tags, opts.noStore));
   if (!parsed.success) {
     parsed = responseSchema.safeParse(await request(fullPath, tags, true));
   }

@@ -93,7 +93,7 @@ export default async function InsightsPage({ searchParams }: Props) {
         </ListingResults>
       </Section>
 
-      <PageEnd />
+      <PageEnd place="insights" />
     </>
   );
 }

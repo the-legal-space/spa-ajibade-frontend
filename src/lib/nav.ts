@@ -1,13 +1,13 @@
 import type { NavItem } from "@/lib/api/schemas";
 
 /**
- * Dropdowns from the Figma main navigation. The CMS nav only carries a
- * Practice Areas submenu, while the design has none there and puts the
- * dropdowns on About Us and Insights & News instead.
+ * Dropdowns from the Figma main navigation, used only while the CMS sends none for that item. Editors now
+ * control the menu (A3): the About Us dropdown links to the page's section anchors and the Insights one
+ * lists the firm's own categories, so the CMS's children win whenever there are any.
  */
 const DROPDOWNS: Record<string, NavItem["children"]> = {
   "/about": [
-    { label: "Our Story", href: "/about#our-story", kind: "internal" },
+    { label: "Our Story", href: "/about#story", kind: "internal" },
     { label: "Mission, Vision & Values", href: "/about#mission", kind: "internal" },
     { label: "Our Principles", href: "/about#principles", kind: "internal" },
     { label: "Recognition", href: "/about#recognition", kind: "internal" },
@@ -26,5 +26,13 @@ const HIDDEN = new Set(["/faq", "/offices"]);
 export function designNav(nav: NavItem[]): NavItem[] {
   return nav
     .filter((item) => !HIDDEN.has(item.href))
-    .map((item) => ({ ...item, children: DROPDOWNS[item.href] ?? [] }));
+    .map((item) => ({
+      ...item,
+      children: item.children.length > 0 ? item.children.map(withListingAnchor) : (DROPDOWNS[item.href] ?? []),
+    }));
+}
+
+/** Category links open the Insights page scrolled to the filtered list, as the design's dropdown does. */
+function withListingAnchor(link: NavItem["children"][number]) {
+  return /^\/insights\?[^#]*$/.test(link.href) ? { ...link, href: `${link.href}#listing` } : link;
 }

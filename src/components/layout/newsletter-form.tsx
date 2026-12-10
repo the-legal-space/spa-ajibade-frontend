@@ -12,7 +12,8 @@ import { useTurnstile } from "@/components/forms/turnstile";
  * the address is on the list as soon as it returns (nothing is emailed). Subscribing an address that is
  * already on the list succeeds with the same response.
  */
-export function NewsletterForm() {
+/** `successMessage`: the firm's own confirmation from the CMS (A3), else "You're subscribed." */
+export function NewsletterForm({ successMessage }: { successMessage?: string | null }) {
   const [email, setEmail] = useState("");
   const [website, setWebsite] = useState(""); // honeypot
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export function NewsletterForm() {
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-white text-black">
           <Check className="size-4" strokeWidth={2.5} aria-hidden />
         </span>
-        You&apos;re subscribed.
+        {successMessage || "You're subscribed."}
       </div>
     );
   }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { getJob } from "@/lib/api/endpoints";
 import { ApiNotFoundError } from "@/lib/api/client";
 import { cleanHtml } from "@/lib/sanitize";
@@ -15,11 +15,11 @@ import { ApplicationForm } from "@/components/forms/application-form";
 type Props = { params: Promise<{ id: string }> };
 
 async function load(id: string) {
-  if (!/^[0-9a-f]{24}$/.test(id)) notFound();
+  if (!/^[0-9a-f]{24}$/.test(id)) await notFoundUnlessRedirected(`/careers/${id}`);
   try {
     return await getJob(id);
   } catch (e) {
-    if (e instanceof ApiNotFoundError) notFound();
+    if (e instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/careers/${id}`);
     throw e;
   }
 }

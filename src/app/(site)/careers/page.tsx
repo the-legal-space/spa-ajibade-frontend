@@ -105,7 +105,7 @@ export default async function CareersPage() {
         )}
       </Section>
 
-      <PageEnd />
+      <PageEnd place="careers" />
     </>
   );
 }

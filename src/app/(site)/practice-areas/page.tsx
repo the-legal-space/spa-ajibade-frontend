@@ -102,7 +102,7 @@ export default async function PracticeAreasPage() {
         </section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="practice-areas" />
     </>
   );
 }

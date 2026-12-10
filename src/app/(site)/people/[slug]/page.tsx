@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, Mail } from "lucide-react";
 import { getPage, getPerson, getProfilePublications, getSite } from "@/lib/api/endpoints";
 import { personPhoto } from "@/lib/figma-assets";
@@ -26,7 +26,7 @@ async function load(slug: string) {
   try {
     return await getPerson(slug);
   } catch (e) {
-    if (e instanceof ApiNotFoundError) notFound();
+    if (e instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/people/${slug}`);
     throw e;
   }
 }
@@ -238,7 +238,7 @@ export default async function PersonPage({ params }: Props) {
         </Section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="people" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

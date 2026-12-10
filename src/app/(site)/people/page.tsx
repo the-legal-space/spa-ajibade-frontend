@@ -98,7 +98,7 @@ export default async function PeoplePage({ searchParams }: Props) {
         </ListingResults>
       </Section>
 
-      <PageEnd />
+      <PageEnd place="people" />
     </>
   );
 }

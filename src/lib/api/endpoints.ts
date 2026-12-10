@@ -1,14 +1,18 @@
 import "server-only";
 import { cache } from "react";
 import { z } from "zod";
-import { apiGet, apiList } from "./client";
+import { apiGet, apiList, ApiNotFoundError } from "./client";
 import { CURATED_PUBLICATIONS } from "@/lib/curated-publications";
 import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 import { withAwardOverrides } from "@/lib/award-overrides";
 import {
   InsightCard,
+  BookableLawyer,
+  CustomPage,
   InsightCategory,
   InsightDetail,
+  LegalPageSchema,
+  RedirectTarget,
   JobSchema,
   OfficeSchema,
   PageSchemas,
@@ -186,3 +190,36 @@ export const getRecognitionDirectory = cache((slug: string) =>
     tags: ["recognitions", `recognition:${slug}`],
   }).then(withAwardOverrides),
 );
+
+/** An editor-built page at /{slug} (A11), or null when there is none. */
+export const getCustomPage = cache((slug: string) =>
+  apiGet(`/custom-pages/${encodeURIComponent(slug)}`, CustomPage, { tags: ["custom-pages", `custom-page:${slug}`] }).catch(orNull),
+);
+
+/** A legal page by key (A10), or null when there is none. */
+export const getLegalPage = cache((key: string) =>
+  apiGet(`/legal/${encodeURIComponent(key)}`, LegalPageSchema, { tags: ["legal", `legal:${key}`] }).catch(orNull),
+);
+
+/**
+ * Where an unknown path should go (A12), or null. Never cached: a new redirect works at once. Any failure
+ * (the API down, a rate limit) counts as "no redirect", so the visitor still gets the 404 page.
+ */
+export const resolveRedirect = cache((path: string) =>
+  apiGet("/redirects/resolve", RedirectTarget, { query: { path }, noStore: true }).catch(() => null),
+);
+
+/** Lawyers who can be booked through Discuss a Mandate (A13). Empty when none are set up, or on any failure. */
+export const getBookableLawyers = cache(() =>
+  apiList("/bookings/lawyers", BookableLawyer, { tags: ["bookings"] })
+    .then((r) => r.data)
+    .catch((error) => {
+      console.error("[api] Could not load bookable lawyers", error);
+      return [];
+    }),
+);
+
+function orNull(error: unknown): null {
+  if (error instanceof ApiNotFoundError) return null;
+  throw error;
+}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, Mail } from "lucide-react";
 import {
   getPage,
@@ -31,7 +31,7 @@ async function load(slug: string) {
   try {
     return await getPracticeArea(slug);
   } catch (e) {
-    if (e instanceof ApiNotFoundError) notFound();
+    if (e instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/practice-areas/${slug}`);
     throw e;
   }
 }
@@ -239,7 +239,7 @@ export default async function PracticeAreaPage({ params }: Props) {
         </Section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="practice-areas" />
     </>
   );
 }

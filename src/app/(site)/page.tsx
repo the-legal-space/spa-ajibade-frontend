@@ -272,7 +272,7 @@ export default async function HomePage() {
         </Section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="home" />
     </>
   );
 }

@@ -1,9 +1,10 @@
-import type { Site } from "@/lib/api/schemas";
+import type { ApiLink, Site } from "@/lib/api/schemas";
+import { SmartLink } from "@/components/ui/smart-link";
 import { telHref } from "@/lib/utils";
 import { SocialLinks } from "@/components/ui/social-icons";
 
 /** Figma "Background" utility bar: 61px, black, Inter Display Medium 14, five 24px social icons. */
-export function TopBar({ settings, email }: { settings: Site["settings"]; email?: string | null }) {
+export function TopBar({ settings, email, links = [] }: { settings: Site["settings"]; email?: string | null; links?: ApiLink[] }) {
   const tel = telHref(settings.phone);
   // The Lagos office address (the one in the footer) when known; the general settings email otherwise.
   const shownEmail = email || settings.email;
@@ -19,7 +20,19 @@ export function TopBar({ settings, email }: { settings: Site["settings"]; email?
             </a>
           ) : null}
         </p>
-        <SocialLinks socials={settings.socials} always className="text-[#e4e7ec] sm:gap-6" iconClassName="sm:size-6" />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          {/* The firm's own top-bar links (A3), before the social icons. */}
+          {links.length > 0 ? (
+            <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              {links.map((link) => (
+                <li key={link.href}>
+                  <SmartLink link={link} className="hover:underline" />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <SocialLinks socials={settings.socials} always className="text-[#e4e7ec] sm:gap-6" iconClassName="sm:size-6" />
+        </div>
       </div>
     </div>
   );

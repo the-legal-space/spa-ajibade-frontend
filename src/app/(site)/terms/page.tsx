@@ -2,15 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageEnd } from "@/components/sections/page-end";
+import { LegalDocument, legalUpdated } from "@/components/sections/legal-document";
+import { getLegalPage } from "@/lib/api/endpoints";
 import { LegalHero } from "@/components/sections/legal-hero";
 import { LegalTableOfContents, type TocItem } from "@/components/sections/privacy-toc";
 
-export const metadata: Metadata = {
+const staticMetadata: Metadata = {
   title: "Terms of Use",
   description: "The terms that govern your use of the S. P. A. Ajibade & Co. website.",
   alternates: { canonical: "/terms" },
-  robots: { index: false },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const legal = await getLegalPage("terms").catch(() => null);
+  // Hidden from search engines unless the firm unticks "noindex" in the CMS (A10).
+  return { ...staticMetadata, ...(legal ? { title: legal.title } : {}), robots: { index: !(legal?.noindex ?? true) } };
+}
 
 // The clause numbers below are the ones in the firm's document: the text refers to them
 // ("clause 3", "clause 7"), so they are written out rather than generated.
@@ -80,7 +87,11 @@ function Bullets({ items, indent = false }: { items: ReactNode[]; indent?: boole
   );
 }
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const legal = await getLegalPage("terms").catch(() => null);
+  // The CMS version once it has numbered sections (A10); until then the approved text below, with the CMS's date.
+  if (legal && legal.sections.length > 0) return <LegalDocument page={legal} />;
+  const updated = legalUpdated(legal?.updatedAt);
   return (
     <>
       <LegalHero title="Terms of Use" />
@@ -89,7 +100,7 @@ export default function TermsPage() {
           <LegalTableOfContents contents={contents} label="Terms of use contents" />
 
           <div className="min-w-0 text-[15px] leading-8 text-ink-800 md:text-base md:leading-8">
-            <p className="mb-8 text-sm text-stone">Last updated: 5th November, 2026.</p>
+            <p className="mb-8 text-sm text-stone">Last updated: {updated ?? "5th November, 2026"}.</p>
 
             <Clause id="about-these-terms" n={1} title="About These Terms" first>
               <P first>

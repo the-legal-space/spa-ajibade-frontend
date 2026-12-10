@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getInsight, getInsights, getSite } from "@/lib/api/endpoints";
 import { ApiNotFoundError } from "@/lib/api/client";
@@ -27,7 +28,7 @@ async function load(slug: string) {
   try {
     return await getInsight(slug);
   } catch (e) {
-    if (e instanceof ApiNotFoundError) notFound();
+    if (e instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/insights/${slug}`);
     throw e;
   }
 }
@@ -232,7 +233,7 @@ export default async function InsightPage({ params }: Props) {
         </section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="insights" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

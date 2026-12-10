@@ -42,7 +42,7 @@ export function Footer({ site, offices }: { site: Site; offices: Office[] }) {
                 visitor's mail app addressed to the firm, so there is nothing to switch on behind it. */}
             <div className="flex max-w-[414px] flex-col gap-6">
               <h2 className="font-serif text-xl font-light leading-7 text-[#e2e2e2]">{footer.newsletter.title || "Subscribe for legal insights"}</h2>
-              <NewsletterForm />
+              <NewsletterForm successMessage={footer.newsletter.successMessage} />
               <p className="text-sm leading-7 text-[#e2e2e2]">
                 {footer.newsletter.note || "Your information is kept confidential"}
                 <span aria-hidden> &middot; </span>
@@ -140,9 +140,10 @@ function rank(name: string) {
   return i === -1 ? OFFICE_ORDER.length : i;
 }
 
+/** Legal pages live at /{key} (A10); the CMS links them as /legal/{key}. */
 function legalHref(href: string) {
-  const key = href.split("/").at(-1);
-  return key === "terms" || key === "privacy" ? `/${key}` : href;
+  const m = /^\/legal\/([^/?#]+)\/?$/.exec(href);
+  return m ? `/${m[1]}` : href;
 }
 
 function FooterColumn({ title, children, gap = "gap-2", className = "" }: { title: string; children: React.ReactNode; gap?: string; className?: string }) {

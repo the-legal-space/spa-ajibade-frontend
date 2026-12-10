@@ -38,6 +38,7 @@ inject "src/app/(site)/practice-areas/[slug]/page.tsx" practiceAreas
 inject "src/app/(site)/careers/[id]/page.tsx" careers
 inject "src/app/(site)/recognitions/[slug]/page.tsx" recognitions
 inject "src/app/(site)/responsible-business/[slug]/page.tsx" responsibleBusiness
+inject "src/app/(site)/[...slug]/page.tsx" extraPages
 
 cp src/static-export/people-page.tsx "src/app/(site)/people/page.tsx"
 cp src/static-export/insights-page.tsx "src/app/(site)/insights/page.tsx"
