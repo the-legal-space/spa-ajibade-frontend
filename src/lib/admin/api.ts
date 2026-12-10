@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "@/lib/env";
+import { DEMO, daysAgo, demoDelay } from "@/lib/admin/demo";
 
 /**
  * Browser-side client for the CMS admin API (/api/v1/admin/*).
@@ -79,6 +80,7 @@ async function send(path: string, init: RequestInit & { query?: Record<string, s
 
 /** Exchanges the refresh cookie for a new access token. Concurrent callers share one request. */
 export function refreshSession(): Promise<LoginResult | null> {
+  if (DEMO) return demoDelay().then(() => demoSession);
   refreshing ??= (async () => {
     try {
       const res = await fetch(url("/admin/auth/refresh"), { method: "POST", credentials: "include" });
@@ -125,6 +127,7 @@ export async function adminJson<T>(
 }
 
 export async function login(username: string, password: string, totp?: string): Promise<AdminUser> {
+  if (DEMO) return demoDelay().then(() => (demoSession = demoLogin()).user);
   const res = await fetch(url("/admin/auth/login"), {
     method: "POST",
     credentials: "include",
@@ -138,6 +141,11 @@ export async function login(username: string, password: string, totp?: string): 
 }
 
 export async function logout() {
+  if (DEMO) {
+    demoSession = null;
+    listeners.forEach((fn) => fn(null));
+    return;
+  }
   try {
     await send("/admin/auth/logout", { method: "POST" });
   } finally {
@@ -155,16 +163,55 @@ export type Subscriber = {
   subscribedAt: string;
 };
 
-export function listSubscribers(query: { q?: string; page?: number; pageSize?: number }) {
+export async function listSubscribers(query: { q?: string; page?: number; pageSize?: number }): Promise<Page<Subscriber>> {
+  if (DEMO) {
+    await demoDelay();
+    const q = query.q?.toLowerCase() ?? "";
+    const all = demoSubscribers.filter((s) => s.email.includes(q));
+    const pageSize = query.pageSize ?? 9;
+    const page = query.page ?? 1;
+    return {
+      data: all.slice((page - 1) * pageSize, page * pageSize),
+      meta: { page, pageSize, total: all.length, totalPages: Math.ceil(all.length / pageSize) },
+    };
+  }
   return adminJson<Page<Subscriber>>("/admin/newsletter/subscribers", { query });
 }
 
 /** The whole list as CSV (email, subscribedAt), oldest first. Each export is audit-logged by the API. */
 export async function exportSubscribers(): Promise<Blob> {
+  if (DEMO) {
+    const rows = [...demoSubscribers].reverse().map((s) => `${s.email},${s.subscribedAt}`);
+    return new Blob([["email,subscribedAt", ...rows].join("\n")], { type: "text/csv" });
+  }
   const res = await adminFetch("/admin/newsletter/subscribers/export");
   return res.blob();
 }
 
-export function removeSubscriber(id: string) {
+export async function removeSubscriber(id: string) {
+  if (DEMO) {
+    await demoDelay();
+    demoSubscribers = demoSubscribers.filter((s) => s.id !== id);
+    return new Response(null, { status: 204 });
+  }
   return adminFetch(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
+
+// --- Demo mode (see lib/admin/demo.ts) --------------------------------------------------------------------
+
+function demoLogin(): LoginResult {
+  return {
+    accessToken: "demo",
+    expiresIn: 900,
+    user: { id: "demo", username: "admin", name: "Demo Admin", email: "demo@spaajibade.com", roles: ["admin"], isActive: true, lastLoginAt: new Date().toISOString() },
+  };
+}
+
+/** Demo mode starts signed in, so the screens open straight away; Sign out shows the login screen. */
+let demoSession: LoginResult | null = DEMO ? demoLogin() : null;
+
+const DEMO_NAMES = ["ada.okafor", "m.bello", "t.adewale", "k.nnamdi", "o.ade", "j.peters", "f.balogun", "c.eze", "s.danjuma", "b.oyelaran", "h.musa", "r.ogunleye", "e.chukwu", "a.lawal", "d.ibe", "p.agbaje", "y.sani", "n.okonkwo", "g.adeleke", "i.etim", "z.abubakar", "l.adebayo", "u.okafor", "w.james"];
+let demoSubscribers: Subscriber[] = DEMO_NAMES.map((n, i) => {
+  const at = daysAgo(i * 3 + 1, 10);
+  return { id: `s${i}`, email: `${n}@example.com`, consent: { given: true, textVersion: "2026-10", at }, subscribedAt: at };
+});

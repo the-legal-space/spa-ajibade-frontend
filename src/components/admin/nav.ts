@@ -26,6 +26,8 @@ export type AdminNavItem = {
   icon: LucideIcon;
   /** Built and reachable. Items still to come show in the sidebar but can't be opened yet. */
   ready?: boolean;
+  /** Which inbox count to show as a badge. */
+  badge?: "bookings" | "messages";
 };
 
 export type AdminNavGroup = { label: string; items: AdminNavItem[] };
@@ -55,8 +57,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     label: "Inbox",
     items: [
-      { label: "Bookings", href: "/admin/bookings/", icon: Calendar },
-      { label: "Messages", href: "/admin/messages/", icon: Mail },
+      { label: "Bookings", href: "/admin/bookings/", icon: Calendar, ready: true, badge: "bookings" },
+      { label: "Messages", href: "/admin/messages/", icon: Mail, ready: true, badge: "messages" },
       { label: "AI chats", href: "/admin/ai-chats/", icon: Sparkles },
       { label: "Subscribers", href: "/admin/subscribers/", icon: Inbox, ready: true },
     ],
@@ -64,15 +66,15 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     label: "Library",
     items: [
-      { label: "Media", href: "/admin/media/", icon: ImageIcon },
+      { label: "Media", href: "/admin/media/", icon: ImageIcon, ready: true },
       { label: "Shared blocks", href: "/admin/blocks/", icon: Layers },
     ],
   },
   {
     label: "Admin",
     items: [
-      { label: "Users & roles", href: "/admin/users/", icon: UserRound },
-      { label: "Site settings", href: "/admin/settings/", icon: Settings2 },
+      { label: "Users & roles", href: "/admin/users/", icon: UserRound, ready: true },
+      { label: "Site settings", href: "/admin/settings/", icon: Settings2, ready: true },
     ],
   },
 ];

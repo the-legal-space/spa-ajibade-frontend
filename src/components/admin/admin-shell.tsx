@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { AdminAuthProvider, useAdminAuth } from "@/components/admin/auth";
 import { LoginScreen } from "@/components/admin/login-screen";
 import { ADMIN_NAV, findNav } from "@/components/admin/nav";
+import { inboxCounts } from "@/lib/admin/data";
+import { DEMO } from "@/lib/admin/demo";
 
 /** The admin frame from the design: grouped sidebar, top bar with breadcrumb, and a sign-in gate. */
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -35,8 +37,13 @@ function Frame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const here = findNav(pathname);
+  const [counts, setCounts] = useState<{ bookings: number; messages: number } | null>(null);
 
   useEffect(() => setNavOpen(false), [pathname]);
+  // Inbox badges; refreshed on every navigation so they drop as things are handled.
+  useEffect(() => {
+    inboxCounts().then(setCounts, () => setCounts(null));
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh bg-[#f9f8f5] font-sans text-ink lg:grid lg:grid-cols-[256px_1fr]">
@@ -69,6 +76,11 @@ function Frame({ children }: { children: React.ReactNode }) {
                       <Icon className="size-[17px] shrink-0" strokeWidth={1.6} aria-hidden />
                       <span className="truncate">{item.label}</span>
                       {!item.ready && <span className="ml-auto text-[11px] text-stone-400">Soon</span>}
+                      {item.badge && !!counts?.[item.badge] && (
+                        <span className={cn("ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-medium", active ? "bg-white text-ink" : "bg-ink text-white")}>
+                          {counts[item.badge]}
+                        </span>
+                      )}
                     </>
                   );
                   const cls = cn(
@@ -113,6 +125,11 @@ function Frame({ children }: { children: React.ReactNode }) {
             )}
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            {DEMO && (
+              <span className="mr-1 rounded-full bg-[#fdf1dc] px-2.5 py-1 text-xs font-medium text-[#8a5a00]" title="Sample data. Nothing here is real, and changes reset on reload.">
+                Demo data
+              </span>
+            )}
             <IconButton label="Search (coming soon)">
               <Search className="size-[18px]" />
             </IconButton>

@@ -1,0 +1,339 @@
+import { DEMO, daysAgo, demoDelay, demoId, weekAt } from "@/lib/admin/demo";
+
+/**
+ * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
+ * the admin design. In demo mode it comes from the sample data below; otherwise each call fails with
+ * NotConnectedError until the screen is wired to the admin API document. Swap the bodies of these functions
+ * for API calls then; the screens don't change.
+ */
+
+export class NotConnectedError extends Error {
+  constructor(what: string) {
+    super(`${what} isn't connected to the admin API yet.`);
+    this.name = "NotConnectedError";
+  }
+}
+
+async function demo<T>(what: string, fn: () => T): Promise<T> {
+  if (!DEMO) throw new NotConnectedError(what);
+  await demoDelay();
+  return structuredClone(fn());
+}
+
+export const OFFICES = ["Lagos", "Abuja", "Ibadan"] as const;
+export type Office = (typeof OFFICES)[number];
+
+export type Lawyer = { id: string; name: string; initials: string; office: Office };
+export const LAWYERS: Lawyer[] = [
+  { id: "l-onyido", name: "Dr. John Onyido", initials: "JO", office: "Lagos" },
+  { id: "l-ajibade", name: "Dr. Babatunde Ajibade, SAN", initials: "BA", office: "Lagos" },
+  { id: "l-mayomi", name: "Kolawole Mayomi", initials: "KM", office: "Abuja" },
+  { id: "l-olalere", name: "Peter Olalere", initials: "PO", office: "Ibadan" },
+];
+export const lawyerById = (id: string) => LAWYERS.find((l) => l.id === id);
+
+// --- Bookings (Discuss a Mandate) -------------------------------------------------------------------------
+
+export const BOOKING_STATUSES = ["new", "confirmed", "met", "engaged", "declined", "cancelled"] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
+  new: "New",
+  confirmed: "Confirmed",
+  met: "Met",
+  engaged: "Engaged",
+  declined: "Declined",
+  cancelled: "Cancelled",
+};
+
+export type Booking = {
+  id: string;
+  clientName: string;
+  company: string | null;
+  email: string;
+  phone: string;
+  brief: string;
+  lawyerId: string;
+  office: Office;
+  start: string;
+  minutes: number;
+  where: string;
+  status: BookingStatus;
+  conflict: { state: "not_run" | "clear" | "flagged"; at: string | null; note?: string };
+  source: string;
+  notes: { text: string; by: string; at: string }[];
+  history: { at: string; text: string }[];
+};
+
+/** Time the lawyer is busy (court, out of office), shown hatched in the calendar. */
+export type Block = { id: string; lawyerId: string; label: string; start: string; minutes: number };
+
+function booking(b: Omit<Booking, "notes" | "history" | "minutes" | "where" | "source"> & Partial<Booking>): Booking {
+  return {
+    minutes: 30,
+    where: "Microsoft Teams",
+    source: "/practice-areas/",
+    notes: [],
+    history: [{ at: b.conflict.at ?? daysAgo(2, 8, 14), text: "Booked through Discuss a Mandate" }],
+    ...b,
+  };
+}
+
+const bookings: Booking[] = [
+  booking({ id: "b1", clientName: "Chiamaka Obi", company: "Obi Foods Ltd", email: "chiamaka.obi@example.com", phone: "+234 803 000 0101", brief: "VAT on services we export to Ghana. We were assessed last month and want advice before we reply.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(1, 10), status: "new", conflict: { state: "clear", at: daysAgo(0, 8, 15) }, source: "/practice-areas/tax/", notes: [{ text: "Client previously wrote to us about VAT in 2025.", by: "Ada", at: daysAgo(0, 8, 30) }] }),
+  booking({ id: "b2", clientName: "Ibrahim Danladi", company: null, email: "i.danladi@example.com", phone: "+234 803 000 0102", brief: "Shareholder dispute in a family company. Two directors have stopped attending board meetings.", lawyerId: "l-mayomi", office: "Abuja", start: weekAt(0, 14), status: "confirmed", conflict: { state: "clear", at: daysAgo(3) } }),
+  booking({ id: "b3", clientName: "Folake Adeyemi", company: "Adeyemi Holdings", email: "folake@example.com", phone: "+234 803 000 0103", brief: "Acquiring a minority stake in a fintech. Need due diligence and the SPA reviewed.", lawyerId: "l-ajibade", office: "Lagos", start: weekAt(2, 11), status: "new", conflict: { state: "not_run", at: null } }),
+  booking({ id: "b4", clientName: "Kunle Ajayi", company: "Ajayi Pay", email: "kunle@example.com", phone: "+234 803 000 0104", brief: "CBN licence application for a payment service provider.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(3, 15), status: "confirmed", conflict: { state: "clear", at: daysAgo(4) } }),
+  booking({ id: "b5", clientName: "Halima Yusuf", company: "Yusuf Logistics", email: "halima@example.com", phone: "+234 803 000 0105", brief: "Employment contracts for 40 drivers moving to a new entity.", lawyerId: "l-mayomi", office: "Abuja", start: weekAt(4, 9, 30), status: "new", conflict: { state: "not_run", at: null } }),
+  booking({ id: "b6", clientName: "Ngozi Eze", company: null, email: "ngozi.eze@example.com", phone: "+234 803 000 0106", brief: "Probate for my late father's estate.", lawyerId: "l-olalere", office: "Ibadan", start: weekAt(-3, 12), status: "met", conflict: { state: "clear", at: daysAgo(8) } }),
+  booking({ id: "b7", clientName: "Seun Oladipo", company: "Oladipo Tech", email: "seun@example.com", phone: "+234 803 000 0107", brief: "Data protection compliance audit before our Series A.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(-4, 10), status: "engaged", conflict: { state: "clear", at: daysAgo(9) } }),
+  booking({ id: "b8", clientName: "Bola Martins", company: "Martins Estates", email: "bola@example.com", phone: "+234 803 000 0108", brief: "Dispute with a contractor over a stalled building project.", lawyerId: "l-ajibade", office: "Lagos", start: weekAt(-2, 16), status: "declined", conflict: { state: "flagged", at: daysAgo(6), note: "The firm acts for the contractor." } }),
+];
+
+const blocks: Block[] = [
+  { id: "k1", lawyerId: "l-onyido", label: "Court · Onyido", start: weekAt(0, 9), minutes: 60 },
+  { id: "k2", lawyerId: "l-ajibade", label: "Court · Ajibade", start: weekAt(1, 15), minutes: 60 },
+  { id: "k3", lawyerId: "l-mayomi", label: "Out · Mayomi", start: weekAt(2, 14), minutes: 90 },
+  { id: "k4", lawyerId: "l-onyido", label: "Partners meeting", start: weekAt(3, 10), minutes: 60 },
+];
+
+export function listBookings() {
+  return demo("Bookings", () => ({ bookings, blocks }));
+}
+
+export function getBooking(id: string) {
+  return demo("Bookings", () => bookings.find((b) => b.id === id) ?? null);
+}
+
+export type BookingChange =
+  | { type: "status"; status: BookingStatus; message?: string }
+  | { type: "reschedule"; start: string }
+  | { type: "reassign"; lawyerId: string }
+  | { type: "conflict" }
+  | { type: "note"; text: string };
+
+const STATUS_HISTORY: Partial<Record<BookingStatus, string>> = {
+  confirmed: "Confirmed, and the client was emailed",
+  met: "Marked as met",
+  engaged: "Moved to Engaged",
+  declined: "Declined, with a message to the client",
+  cancelled: "Cancelled, and the client was told",
+};
+
+export function updateBooking(id: string, change: BookingChange) {
+  return demo("Bookings", () => {
+    const b = bookings.find((x) => x.id === id);
+    if (!b) throw new Error("That booking no longer exists.");
+    const now = new Date().toISOString();
+    if (change.type === "status") {
+      b.status = change.status;
+      b.history.push({ at: now, text: STATUS_HISTORY[change.status] ?? `Status: ${BOOKING_STATUS_LABEL[change.status]}` });
+    } else if (change.type === "reschedule") {
+      b.start = change.start;
+      b.history.push({ at: now, text: `Moved to ${new Date(change.start).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, and the client was told` });
+    } else if (change.type === "reassign") {
+      b.lawyerId = change.lawyerId;
+      b.history.push({ at: now, text: `Reassigned to ${lawyerById(change.lawyerId)?.name}` });
+    } else if (change.type === "conflict") {
+      b.conflict = { state: "clear", at: now };
+      b.history.push({ at: now, text: "Conflict check run: clear" });
+    } else {
+      b.notes.push({ text: change.text, by: "You", at: now });
+    }
+    return b;
+  });
+}
+
+// --- Messages ("Message the firm") ------------------------------------------------------------------------
+
+export const MESSAGE_STATUSES = ["new", "replied", "forwarded", "handled"] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export const MESSAGE_STATUS_LABEL: Record<MessageStatus, string> = {
+  new: "New",
+  replied: "Replied",
+  forwarded: "Forwarded",
+  handled: "Handled",
+};
+
+export type FirmMessage = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  subject: string;
+  body: string;
+  office: Office;
+  receivedAt: string;
+  status: MessageStatus;
+  source: string;
+  replies: { at: string; text: string }[];
+};
+
+const messages: FirmMessage[] = [
+  { id: "m1", name: "Adebola Martins", email: "adebola@example.com", phone: "+234 803 000 0201", subject: "Registering a company with a foreign shareholder", body: "What documents do we need, and how long does it take?", office: "Lagos", receivedAt: daysAgo(0, 9, 12), status: "new", source: "/practice-areas/ · FAQ block", replies: [] },
+  { id: "m2", name: "Musa Ibrahim", email: "musa.ibrahim@example.com", phone: null, subject: "Land in Abuja", body: "I am buying land in Lugbe and want the title checked before I pay.", office: "Lagos", receivedAt: daysAgo(0, 8, 40), status: "new", source: "/faq/", replies: [] },
+  { id: "m3", name: "Grace Okoro", email: "grace.okoro@example.com", phone: null, subject: "Internship for law students", body: "Do you take interns in the long vacation?", office: "Lagos", receivedAt: daysAgo(1, 16, 5), status: "new", source: "/careers/", replies: [] },
+  { id: "m4", name: "Tunde Bakare", email: "tunde@example.com", phone: "+234 803 000 0204", subject: "Speaking invitation", body: "We would like a partner to speak at our fintech conference in March.", office: "Lagos", receivedAt: daysAgo(1, 11, 30), status: "new", source: "/about/", replies: [] },
+  { id: "m5", name: "Amaka Nwosu", email: "amaka@example.com", phone: null, subject: "Question about a newsletter article", body: "Your article on the NDPC framework mentions a filing deadline. Does it apply to small firms?", office: "Ibadan", receivedAt: daysAgo(3, 14, 0), status: "new", source: "/insights/", replies: [] },
+  { id: "m6", name: "Tobi Afolabi", email: "tobi.afolabi@example.com", phone: null, subject: "Probate question", body: "How do we start probate for my mother's estate?", office: "Ibadan", receivedAt: daysAgo(4, 10, 0), status: "replied", source: "/faq/", replies: [{ at: daysAgo(3, 12, 0), text: "Thank you for writing. Our Ibadan office will call you to explain the steps." }] },
+];
+
+export function listMessages() {
+  return demo("Messages", () => messages);
+}
+
+export function getMessage(id: string) {
+  return demo("Messages", () => messages.find((m) => m.id === id) ?? null);
+}
+
+export type MessageChange = { type: "handled" } | { type: "forward"; office: Office } | { type: "reply"; text: string };
+
+export function updateMessage(id: string, change: MessageChange) {
+  return demo("Messages", () => {
+    const m = messages.find((x) => x.id === id);
+    if (!m) throw new Error("That message no longer exists.");
+    if (change.type === "handled") m.status = "handled";
+    else if (change.type === "forward") {
+      m.office = change.office;
+      m.status = "forwarded";
+    } else {
+      m.replies.push({ at: new Date().toISOString(), text: change.text });
+      m.status = "replied";
+    }
+    return m;
+  });
+}
+
+/** Sidebar badges: new bookings and new messages. */
+export function inboxCounts() {
+  return demo("Inbox", () => ({
+    bookings: bookings.filter((b) => b.status === "new").length,
+    messages: messages.filter((m) => m.status === "new").length,
+  }));
+}
+
+// --- Media library ----------------------------------------------------------------------------------------
+
+export const MEDIA_FOLDERS = ["Events", "People portraits", "Insights covers", "Newsletters", "Practice areas", "Recognition badges", "Responsible Business"] as const;
+export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
+
+export type MediaItem = {
+  id: string;
+  name: string;
+  kind: "image" | "pdf" | "video";
+  folder: MediaFolder | null;
+  bytes: number;
+  url: string | null;
+  alt: string;
+  usedBy: string[];
+  uploadedAt: string;
+};
+
+const media: MediaItem[] = [
+  { id: "f1", name: "spaaco-house-onikan.jpg", kind: "image", folder: "Events", bytes: 2_100_000, url: "/figma/home-hero-second-slide.jpg", alt: "SPA Ajibade & Co. offices", usedBy: ["Home · hero"], uploadedAt: daysAgo(30) },
+  { id: "f2", name: "dr-babatunde-ajibade.jpg", kind: "image", folder: "People portraits", bytes: 640_000, url: null, alt: "Dr. Babatunde Ajibade, SAN", usedBy: ["Our People · Dr. Babatunde Ajibade"], uploadedAt: daysAgo(60) },
+  { id: "f3", name: "newsletter-november-2026.pdf", kind: "pdf", folder: "Newsletters", bytes: 2_400_000, url: null, alt: "", usedBy: ["Insights · November newsletter"], uploadedAt: daysAgo(12) },
+  { id: "f4", name: "luncheon-2025-hall.jpg", kind: "image", folder: "Events", bytes: 3_000_000, url: null, alt: "Annual business luncheon 2025", usedBy: [], uploadedAt: daysAgo(90) },
+  { id: "f5", name: "tax-practice-side.jpg", kind: "image", folder: "Practice areas", bytes: 1_200_000, url: null, alt: "Tax practice", usedBy: ["Practice Areas · Tax"], uploadedAt: daysAgo(45) },
+  { id: "f6", name: "chambers-2026-badge.png", kind: "image", folder: "Recognition badges", bytes: 40_000, url: "/awards/chambers/firm-2026.jpg", alt: "Chambers Global 2026", usedBy: ["About Us · rankings"], uploadedAt: daysAgo(20) },
+  { id: "f7", name: "lagos-food-bank-outreach.jpg", kind: "image", folder: "Responsible Business", bytes: 2_600_000, url: "/figma/csr-lagos-food-bank.jpg", alt: "Lagos Food Bank outreach", usedBy: ["Responsible Business · Lagos Food Bank"], uploadedAt: daysAgo(15) },
+  { id: "f8", name: "firm-profile-2026.pdf", kind: "pdf", folder: null, bytes: 5_100_000, url: null, alt: "", usedBy: ["Footer · firm profile"], uploadedAt: daysAgo(40) },
+  { id: "f9", name: "privacy-week-banner.jpg", kind: "image", folder: "Insights covers", bytes: 900_000, url: null, alt: "Privacy week", usedBy: [], uploadedAt: daysAgo(7) },
+  { id: "f10", name: "abuja-office-gudu.jpg", kind: "image", folder: "Events", bytes: 1_600_000, url: null, alt: "Abuja office", usedBy: ["Our Offices · Abuja"], uploadedAt: daysAgo(100) },
+];
+
+export function listMedia() {
+  return demo("Media", () => media);
+}
+
+export function addMedia(files: { name: string; type: string; size: number; url: string | null }[], folder: MediaFolder | null) {
+  return demo("Media", () => {
+    const added = files.map<MediaItem>((f) => ({
+      id: demoId(),
+      name: f.name,
+      kind: f.type === "application/pdf" ? "pdf" : f.type.startsWith("video/") ? "video" : "image",
+      folder,
+      bytes: f.size,
+      url: f.url,
+      alt: "",
+      usedBy: [],
+      uploadedAt: new Date().toISOString(),
+    }));
+    media.unshift(...added);
+    return added;
+  });
+}
+
+export function updateMedia(id: string, patch: Partial<Pick<MediaItem, "alt" | "folder">>) {
+  return demo("Media", () => {
+    const m = media.find((x) => x.id === id);
+    if (!m) throw new Error("That file no longer exists.");
+    Object.assign(m, patch);
+    return m;
+  });
+}
+
+export function deleteMedia(id: string) {
+  return demo("Media", () => {
+    const i = media.findIndex((x) => x.id === id);
+    if (i >= 0) media.splice(i, 1);
+    return true;
+  });
+}
+
+// --- Users & roles ----------------------------------------------------------------------------------------
+
+export const ROLES = ["Super admin", "Communications editor", "Reviewer", "Author", "Intake", "HR"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** What each role can do, for the "Roles and permissions" grid. */
+export const PERMISSIONS: { area: string; roles: Partial<Record<Role, "edit" | "review" | "view">> }[] = [
+  { area: "Website pages", roles: { "Super admin": "edit", "Communications editor": "edit", Reviewer: "review", Author: "view" } },
+  { area: "Insights & News", roles: { "Super admin": "edit", "Communications editor": "edit", Reviewer: "review", Author: "edit" } },
+  { area: "Careers and applications", roles: { "Super admin": "edit", HR: "edit" } },
+  { area: "Bookings and messages", roles: { "Super admin": "edit", Intake: "edit", Reviewer: "view" } },
+  { area: "Subscribers", roles: { "Super admin": "edit", "Communications editor": "view" } },
+  { area: "Media and shared blocks", roles: { "Super admin": "edit", "Communications editor": "edit", Author: "edit" } },
+  { area: "Users and site settings", roles: { "Super admin": "edit" } },
+];
+
+export type TeamUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  lastActiveAt: string | null;
+  status: "active" | "invited" | "deactivated";
+  twoStep: boolean;
+};
+
+const users: TeamUser[] = [
+  { id: "u1", name: "Ada Nwosu", email: "ada@spaajibade.com", role: "Communications editor", lastActiveAt: daysAgo(0), status: "active", twoStep: true },
+  { id: "u2", name: "Dr. Babatunde Ajibade, SAN", email: "b.ajibade@spaajibade.com", role: "Reviewer", lastActiveAt: daysAgo(1), status: "active", twoStep: true },
+  { id: "u3", name: "Dr. John Onyido", email: "j.onyido@spaajibade.com", role: "Reviewer", lastActiveAt: daysAgo(0), status: "active", twoStep: false },
+  { id: "u4", name: "Associate", email: "associate@spaajibade.com", role: "Author", lastActiveAt: daysAgo(3), status: "active", twoStep: false },
+  { id: "u5", name: "Intake officer", email: "intake@spaajibade.com", role: "Intake", lastActiveAt: daysAgo(0), status: "active", twoStep: false },
+  { id: "u6", name: "HR officer", email: "hr@spaajibade.com", role: "HR", lastActiveAt: daysAgo(7), status: "active", twoStep: true },
+  { id: "u7", name: "IT lead", email: "it@spaajibade.com", role: "Super admin", lastActiveAt: daysAgo(14), status: "active", twoStep: true },
+];
+
+export function listUsers() {
+  return demo("Users & roles", () => users);
+}
+
+export function inviteUser(input: { name: string; email: string; role: Role }) {
+  return demo("Users & roles", () => {
+    if (users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) throw new Error("Someone with that email is already a user.");
+    const u: TeamUser = { id: demoId(), ...input, lastActiveAt: null, status: "invited", twoStep: false };
+    users.push(u);
+    return u;
+  });
+}
+
+export function updateUser(id: string, patch: Partial<Pick<TeamUser, "role" | "status">>) {
+  return demo("Users & roles", () => {
+    const u = users.find((x) => x.id === id);
+    if (!u) throw new Error("That user no longer exists.");
+    Object.assign(u, patch);
+    return u;
+  });
+}
