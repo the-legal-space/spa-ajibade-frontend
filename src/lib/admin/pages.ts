@@ -1,4 +1,5 @@
-import { daysAgo, demoId } from "@/lib/admin/demo";
+import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
+import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
 import { demo } from "@/lib/admin/data";
 
 /**
@@ -26,7 +27,7 @@ export type Section = {
   slides?: { id: string; title: string; state: SectionState; fields: SectionField[] }[];
   updatedAt?: string;
 };
-export type PageVersion = { id: string; at: string; by: string; note: string; sections: Section[] };
+export type PageVersion = { id: string; at: string; by: string; note: string; sections: Section[]; /** API version number (live mode). */ number?: number };
 export type PageKind = "page" | "practice-area" | "person" | "legal";
 export type SitePage = {
   id: string;
@@ -42,6 +43,10 @@ export type SitePage = {
   description: string;
   /** Extra columns for list screens. */
   meta?: Record<string, string>;
+  /** Live mode: a saved draft exists that isn't published yet. */
+  hasDraft?: boolean;
+  /** Live mode: the API document the sections came from (kept for saving). */
+  raw?: unknown;
 };
 
 const f = (key: string, label: string, value: string, type: FieldType = "text", extra: Partial<SectionField> = {}): SectionField => ({ key, label, type, value, ...extra });
@@ -261,7 +266,7 @@ for (const p of PAGES) {
 
 const find = (id: string) => PAGES.find((p) => p.id === id) ?? null;
 
-export const getPage = (id: string) => demo("This page", () => find(id));
+export const getPage = (id: string): Promise<SitePage | null> => (!DEMO && PAGE_KEYS[id] ? getLivePage(id) : demo("This page", () => find(id)));
 export const listPages = (kind: PageKind) => demo("Pages", () => PAGES.filter((p) => p.kind === kind));
 export const OTHER_PAGE_IDS = ["faq", "discuss", "unsubscribe", "not-found"];
 export const listOtherPages = () => demo("Pages", () => PAGES.filter((p) => OTHER_PAGE_IDS.includes(p.id)));

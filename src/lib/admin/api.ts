@@ -12,7 +12,20 @@ import { DEMO, daysAgo, demoDelay } from "@/lib/admin/demo";
  * API at api.spaajibade.com. Against another host, a reload signs the user out.
  */
 
-export type UserRole = "admin" | "editor" | "hr" | "business_dev";
+/** Built-in roles, plus any custom role made in Users & roles. Show and hide by permission, never by role. */
+export type UserRole = "super_admin" | "comms_editor" | "reviewer" | "author" | "intake" | "hr" | (string & {});
+
+export type Permission =
+  | "edit_pages"
+  | "publish_pages"
+  | "write_insights"
+  | "approve_insights"
+  | "edit_own_profile"
+  | "edit_any_profile"
+  | "bookings_messages"
+  | "careers"
+  | "media_library"
+  | "users_roles_settings";
 
 export type AdminUser = {
   id: string;
@@ -20,14 +33,28 @@ export type AdminUser = {
   name: string;
   email: string | null;
   roles: UserRole[];
+  permissions: Permission[];
+  person: string | null;
+  status: "invited" | "active" | "deactivated";
+  twoFactorEnabled: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
 };
+
+export const can = (user: Pick<AdminUser, "permissions"> | null | undefined, p: Permission) => !!user?.permissions.includes(p);
 
 export type PaginationMeta = { page: number; pageSize: number; total: number; totalPages: number };
 export type Page<T> = { data: T[]; meta: PaginationMeta };
 
 type LoginResult = { accessToken: string; expiresIn: number; user: AdminUser };
+
+/** The second step of a sign-in: a code from the authenticator, or (first sign-in) setting one up. */
+export type LoginChallenge = {
+  step: "two_factor" | "two_factor_setup";
+  challengeToken: string;
+  expiresIn: number;
+  setup: { secret: string; otpauthUrl: string } | null;
+};
 
 export class AdminApiError extends Error {
   constructor(
@@ -39,9 +66,9 @@ export class AdminApiError extends Error {
     super(message);
     this.name = "AdminApiError";
   }
-  /** Login answered "this account needs its 2FA code", as opposed to a wrong password. */
-  get totpRequired() {
-    return this.status === 401 && this.details.some((d) => /TOTP_REQUIRED/.test(`${d.path} ${d.message}`));
+  /** Someone else saved first (409), or the save was sent without its revision (428). */
+  get isConflict() {
+    return this.status === 409 || this.status === 428;
   }
 }
 
@@ -126,18 +153,43 @@ export async function adminJson<T>(
   return (await res.json()) as T;
 }
 
-export async function login(username: string, password: string, totp?: string): Promise<AdminUser> {
-  if (DEMO) return demoDelay().then(() => (demoSession = demoLogin()).user);
+/**
+ * Step one of signing in. The original accounts (admin, editor, hr, business_dev) use their username; invited
+ * people use their email. Returns the user, or a challenge when the account needs a two-step code (or has to set
+ * two-step up). A trusted device skips the challenge.
+ */
+export async function login(
+  identifier: string,
+  password: string,
+  keepSignedIn: boolean,
+): Promise<{ user: AdminUser } | { challenge: LoginChallenge }> {
+  if (DEMO) return demoDelay().then(() => ({ user: (demoSession = demoLogin()).user }));
+  const id = identifier.trim();
   const res = await fetch(url("/admin/auth/login"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(totp ? { username, password, totp } : { username, password }),
+    body: JSON.stringify({ ...(id.includes("@") ? { email: id } : { username: id }), password, keepSignedIn }),
   });
   if (!res.ok) throw await toError(res);
-  const { data } = (await res.json()) as { data: LoginResult };
+  const { data } = (await res.json()) as { data: LoginResult | LoginChallenge };
+  if ("challengeToken" in data) return { challenge: data };
   accessToken = data.accessToken;
-  return data.user;
+  return { user: data.user };
+}
+
+/** Step two: a 6-digit code (or a backup code). For a set-up challenge the answer carries 10 backup codes, shown once. */
+export async function verifyLogin(input: { challengeToken: string; code?: string; backupCode?: string; trustDevice: boolean }) {
+  const res = await fetch(url("/admin/auth/login/verify"), {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await toError(res);
+  const { data } = (await res.json()) as { data: LoginResult & { backupCodes: string[] | null } };
+  accessToken = data.accessToken;
+  return { user: data.user, backupCodes: data.backupCodes };
 }
 
 export async function logout() {
@@ -152,6 +204,51 @@ export async function logout() {
     accessToken = null;
     listeners.forEach((fn) => fn(null));
   }
+}
+
+// --- Editing: revisions, drafts, publishing and versions (same for every editable thing) --------------------
+
+/** Every admin read carries these; send `revision` back as If-Match on save. */
+export type DraftState = { hasDraft: boolean; savedAt: string | null; savedBy: string | null; scheduledFor: string | null };
+export type Editable = { id: string; revision: number; draftState?: DraftState; _expanded?: Record<string, Expanded> };
+export type Expanded = { kind: "media"; url: string; alt: string } | { kind: "person"; displayName: string };
+export type VersionSummary = { number: number; publishedAt: string; publishedBy: { name?: string; username?: string } | null; note: string | null };
+
+/** Fields the API owns: never sent back in a save. */
+const READ_ONLY = ["id", "revision", "createdAt", "updatedAt", "_expanded", "draftState", "approval", "publishedAt", "leftAt", "closed"];
+export function toWriteBody<T extends object>(doc: T, extraReadOnly: string[] = []) {
+  const body = { ...doc } as Record<string, unknown>;
+  for (const k of [...READ_ONLY, ...extraReadOnly]) delete body[k];
+  return body;
+}
+
+const json = (body: unknown) => JSON.stringify(body);
+
+/** Saves a draft. Sends the revision it was read at; a 409 means someone else saved first. */
+export async function saveDoc<T extends Editable>(path: string, doc: T, extraReadOnly: string[] = [], method: "PUT" | "PATCH" = "PUT") {
+  const { data } = await adminJson<{ data: T }>(path, { method, headers: { "If-Match": String(doc.revision) }, body: json(toWriteBody(doc, extraReadOnly)) });
+  return data;
+}
+export async function publishDoc<T>(path: string, opts: { at?: string; note?: string } = {}) {
+  const { data } = await adminJson<{ data: T }>(`${path}/publish`, { method: "POST", body: json({ at: opts.at ?? null, note: opts.note ?? null }) });
+  return data;
+}
+export async function discardDraft<T>(path: string) {
+  const { data } = await adminJson<{ data: T }>(`${path}/draft`, { method: "DELETE" });
+  return data;
+}
+export async function listVersions(path: string) {
+  const { data } = await adminJson<{ data: VersionSummary[] }>(`${path}/versions`, { query: { pageSize: 50 } });
+  return data;
+}
+export async function getVersion<T>(path: string, n: number) {
+  const { data } = await adminJson<{ data: T }>(`${path}/versions/${n}`);
+  return data;
+}
+/** Only "Restore and publish" for now: restoring as a draft is being removed from the API. */
+export async function restoreVersion<T>(path: string, n: number) {
+  const { data } = await adminJson<{ data: T }>(`${path}/versions/${n}/restore`, { method: "POST", body: json({ publish: true }) });
+  return data;
 }
 
 // --- Newsletter subscribers -------------------------------------------------------------------------------
@@ -203,7 +300,19 @@ function demoLogin(): LoginResult {
   return {
     accessToken: "demo",
     expiresIn: 900,
-    user: { id: "demo", username: "admin", name: "Demo Admin", email: "demo@spaajibade.com", roles: ["admin"], isActive: true, lastLoginAt: new Date().toISOString() },
+    user: {
+      id: "demo",
+      username: "admin",
+      name: "Demo Admin",
+      email: "demo@spaajibade.com",
+      roles: ["super_admin"],
+      permissions: ["edit_pages", "publish_pages", "write_insights", "approve_insights", "edit_own_profile", "edit_any_profile", "bookings_messages", "careers", "media_library", "users_roles_settings"],
+      person: null,
+      status: "active",
+      twoFactorEnabled: true,
+      isActive: true,
+      lastLoginAt: new Date().toISOString(),
+    },
   };
 }
 

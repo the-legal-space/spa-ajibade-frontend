@@ -7,7 +7,7 @@ import { Bell, ChevronRight, Loader2, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AdminAuthProvider, useAdminAuth } from "@/components/admin/auth";
 import { LoginScreen } from "@/components/admin/login-screen";
-import { ADMIN_NAV, findNav } from "@/components/admin/nav";
+import { findNav, navFor } from "@/components/admin/nav";
 import { inboxCounts } from "@/lib/admin/data";
 import { GlobalSearch } from "@/components/admin/global-search";
 import { DEMO } from "@/lib/admin/demo";
@@ -35,6 +35,7 @@ function Gate({ children }: { children: React.ReactNode }) {
 }
 
 function Frame({ children }: { children: React.ReactNode }) {
+  const auth = useAdminAuth();
   const pathname = usePathname();
   const [navOpen, setNavOpen] = useState(false);
   const here = findNav(pathname);
@@ -65,7 +66,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <nav className="mt-5 space-y-5">
-          {ADMIN_NAV.map((group) => (
+          {navFor(auth.user?.permissions ?? []).map((group) => (
             <div key={group.label}>
               <p className="px-3 text-[13px] text-stone">{group.label}</p>
               <ul className="mt-1.5 space-y-0.5">
@@ -189,7 +190,7 @@ function AccountMenu() {
         <div className="absolute right-0 top-11 w-60 rounded-xl border border-black/10 bg-white p-2 shadow-lg">
           <div className="px-3 py-2">
             <p className="text-sm font-medium">{user.name}</p>
-            <p className="truncate text-xs text-stone">{user.email ?? `Role: ${user.username}`}</p>
+            <p className="truncate text-xs text-stone">{user.email ?? user.username}</p>
           </div>
           <button
             type="button"

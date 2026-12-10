@@ -3,10 +3,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   type AdminUser,
+  type LoginChallenge,
   login as apiLogin,
   logout as apiLogout,
   onSessionChange,
   refreshSession,
+  verifyLogin,
 } from "@/lib/admin/api";
 
 type AuthState =
@@ -15,9 +17,16 @@ type AuthState =
   | { status: "signedIn"; user: AdminUser };
 
 type AuthContextValue = AuthState & {
-  login: (username: string, password: string, totp?: string) => Promise<void>;
+  /** Signs in, or returns the two-step challenge to answer with `verify`. */
+  login: (identifier: string, password: string, keepSignedIn: boolean) => Promise<LoginChallenge | null>;
+  /** Answers the challenge; returns backup codes when two-step was just set up. */
+  verify: (input: { challengeToken: string; code?: string; backupCode?: string; trustDevice: boolean }) => Promise<string[] | null>;
+  /** Opens the admin after the backup codes have been seen. */
+  finish: () => void;
   logout: () => Promise<void>;
 };
+
+let pendingUser: AdminUser | null = null;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -40,9 +49,27 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (username: string, password: string, totp?: string) => {
-    const user = await apiLogin(username, password, totp);
+  const login = useCallback(async (identifier: string, password: string, keepSignedIn: boolean) => {
+    const result = await apiLogin(identifier, password, keepSignedIn);
+    if ("challenge" in result) return result.challenge;
+    setState({ status: "signedIn", user: result.user });
+    return null;
+  }, []);
+
+  const verify = useCallback(async (input: { challengeToken: string; code?: string; backupCode?: string; trustDevice: boolean }) => {
+    const { user, backupCodes } = await verifyLogin(input);
+    // Backup codes are shown once, before the admin opens; the caller finishes with `finish`.
+    if (backupCodes?.length) {
+      pendingUser = user;
+      return backupCodes;
+    }
     setState({ status: "signedIn", user });
+    return null;
+  }, []);
+
+  const finish = useCallback(() => {
+    if (pendingUser) setState({ status: "signedIn", user: pendingUser });
+    pendingUser = null;
   }, []);
 
   const logout = useCallback(async () => {
@@ -50,7 +77,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     setState({ status: "signedOut", user: null });
   }, []);
 
-  const value = useMemo(() => ({ ...state, login, logout }), [state, login, logout]);
+  const value = useMemo(() => ({ ...state, login, verify, finish, logout }), [state, login, verify, finish, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

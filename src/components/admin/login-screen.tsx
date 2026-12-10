@@ -2,120 +2,178 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { AdminApiError } from "@/lib/admin/api";
+import { AdminApiError, type LoginChallenge } from "@/lib/admin/api";
 import { useAdminAuth } from "@/components/admin/auth";
 
-const ROLES = [
-  { value: "admin", label: "Admin" },
-  { value: "editor", label: "Editor" },
-  { value: "hr", label: "HR" },
-  { value: "business_dev", label: "Business development" },
-];
+const input = "mt-2 h-11 w-full rounded-lg border border-black/15 bg-white px-3 text-[15px] outline-none focus:border-ink";
 
-/** Sign-in: one account per role, so the "username" is the role. Asks for a 2FA code when the API needs one. */
+function errorFor(err: unknown, step: "password" | "code") {
+  if (!(err instanceof AdminApiError)) return "Couldn't reach the server. Check your connection and try again.";
+  if (err.status === 429) return "Too many attempts. Wait 15 minutes, then try again.";
+  if (err.status === 403) return "This account has been deactivated. Ask an admin to turn it back on.";
+  if (step === "code") return err.status === 401 && /expired|burn|start/i.test(err.message) ? "That sign-in expired. Start again with your password." : "That code didn't work. Try the newest one from your authenticator app.";
+  if (err.status === 401 || err.status === 400) return "That username or email and password don't match.";
+  return err.message;
+}
+
+/**
+ * Sign-in: username (the original accounts) or email (invited people), password and "Keep me signed in".
+ * Asks for a two-step code only when the API sends a challenge; a first sign-in may have to set two-step up.
+ */
 export function LoginScreen() {
-  const { login } = useAdminAuth();
-  const [username, setUsername] = useState("admin");
+  const { login, verify, finish } = useAdminAuth();
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [totp, setTotp] = useState("");
-  const [needsTotp, setNeedsTotp] = useState(false);
+  const [keep, setKeep] = useState(false);
+  const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
+  const [code, setCode] = useState("");
+  const [useBackup, setUseBackup] = useState(false);
+  const [trust, setTrust] = useState(true);
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await login(username, password, needsTotp ? totp : undefined);
+      const c = await login(identifier, password, keep);
+      if (c) setChallenge(c);
     } catch (err) {
-      if (err instanceof AdminApiError && err.totpRequired) {
-        setNeedsTotp(true);
-        setError(needsTotp ? "That code didn't work. Try the newest one from your authenticator app." : null);
-      } else if (err instanceof AdminApiError && err.status === 429) {
-        setError("Too many attempts. Wait 15 minutes, then try again.");
-      } else if (err instanceof AdminApiError && (err.status === 401 || err.status === 400)) {
-        setError("That role and password don't match.");
-      } else {
-        setError("Couldn't reach the server. Check your connection and try again.");
-      }
+      setError(errorFor(err, "password"));
     } finally {
       setBusy(false);
     }
   }
 
-  return (
+  async function submitCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!challenge) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const codes = await verify({ challengeToken: challenge.challengeToken, ...(useBackup ? { backupCode: code.trim() } : { code }), trustDevice: trust });
+      if (codes) setBackupCodes(codes);
+    } catch (err) {
+      const msg = errorFor(err, "code");
+      if (/Start again/.test(msg)) {
+        setChallenge(null);
+        setCode("");
+      }
+      setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shell = (children: React.ReactNode, onSubmit?: (e: React.FormEvent) => void) => (
     <div className="flex min-h-dvh items-center justify-center bg-[#f6f5f1] px-4 py-12 font-sans text-ink">
-      <form onSubmit={submit} className="w-full max-w-[400px] rounded-2xl border border-black/10 bg-white p-8 shadow-sm">
+      <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="w-full max-w-[400px] rounded-2xl border border-black/10 bg-white p-8 shadow-sm">
         <p className="text-sm font-medium text-stone">SPA Ajibade Admin</p>
-        <h1 className="mt-2 text-[28px] font-semibold leading-tight">Sign in</h1>
-        <p className="mt-2 text-sm leading-6 text-stone">Manage the website, inbox and library.</p>
-
-        <label className="mt-8 block text-sm font-medium" htmlFor="admin-role">
-          Role
-        </label>
-        <select
-          id="admin-role"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          className="mt-2 h-11 w-full rounded-lg border border-black/15 bg-white px-3 text-[15px] outline-none focus:border-ink"
-        >
-          {ROLES.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </select>
-
-        <label className="mt-5 block text-sm font-medium" htmlFor="admin-password">
-          Password
-        </label>
-        <input
-          id="admin-password"
-          type="password"
-          autoComplete="current-password"
-          required
-          minLength={12}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="mt-2 h-11 w-full rounded-lg border border-black/15 px-3 text-[15px] outline-none focus:border-ink"
-        />
-
-        {needsTotp && (
-          <>
-            <label className="mt-5 block text-sm font-medium" htmlFor="admin-totp">
-              Authenticator code
-            </label>
-            <input
-              id="admin-totp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              required
-              autoFocus
-              value={totp}
-              onChange={(e) => setTotp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              className="mt-2 h-11 w-full rounded-lg border border-black/15 px-3 text-[15px] tracking-[0.3em] outline-none focus:border-ink"
-            />
-            <p className="mt-2 text-xs text-stone">This account uses two-step sign-in.</p>
-          </>
-        )}
-
+        {children}
         {error && (
           <p role="alert" className="mt-5 rounded-lg bg-danger/5 px-3 py-2 text-sm text-danger">
             {error}
           </p>
         )}
-
-        <button
-          type="submit"
-          disabled={busy}
-          className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink text-[15px] font-medium text-white disabled:opacity-60"
-        >
-          {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          Sign in
-        </button>
       </form>
     </div>
+  );
+  const submit = (label: string) => (
+    <button type="submit" disabled={busy} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink text-[15px] font-medium text-white disabled:opacity-60">
+      {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+      {label}
+    </button>
+  );
+
+  if (backupCodes)
+    return shell(
+      <>
+        <h1 className="mt-2 text-[28px] font-semibold leading-tight">Save your backup codes</h1>
+        <p className="mt-2 text-sm leading-6 text-stone">If you lose your phone, each code signs you in once. They won&apos;t be shown again, so copy them somewhere safe now.</p>
+        <ul className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-black/[0.04] p-4 font-mono text-sm">
+          {backupCodes.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+        <button type="button" onClick={() => navigator.clipboard?.writeText(backupCodes.join("\n"))} className="mt-3 text-sm font-medium underline">
+          Copy codes
+        </button>
+        <button type="button" onClick={finish} className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-ink text-[15px] font-medium text-white">
+          I&apos;ve saved them
+        </button>
+      </>,
+    );
+
+  if (challenge) {
+    const setup = challenge.step === "two_factor_setup" ? challenge.setup : null;
+    return shell(
+      <>
+        <h1 className="mt-2 text-[28px] font-semibold leading-tight">{setup ? "Set up two-step sign-in" : "Enter your code"}</h1>
+        {setup ? (
+          <>
+            <p className="mt-2 text-sm leading-6 text-stone">Add this account to an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), then type the 6-digit code it shows.</p>
+            <a href={setup.otpauthUrl} className="mt-4 block text-sm font-medium underline">
+              Open in my authenticator app (on this phone)
+            </a>
+            <p className="mt-3 text-xs text-stone">Or type this key into the app:</p>
+            <p className="mt-1 break-all rounded-lg bg-black/[0.04] px-3 py-2 font-mono text-sm">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
+          </>
+        ) : (
+          <p className="mt-2 text-sm leading-6 text-stone">{useBackup ? "Type one of your backup codes. Each one works once." : "Open your authenticator app and type the 6-digit code for SPA Ajibade."}</p>
+        )}
+        <label className="mt-6 block text-sm font-medium" htmlFor="admin-code">
+          {useBackup ? "Backup code" : "6-digit code"}
+        </label>
+        <input
+          id="admin-code"
+          inputMode={useBackup ? "text" : "numeric"}
+          autoComplete="one-time-code"
+          required
+          autoFocus
+          value={code}
+          onChange={(e) => setCode(useBackup ? e.target.value : e.target.value.replace(/\D/g, "").slice(0, 6))}
+          className={`${input} ${useBackup ? "" : "tracking-[0.3em]"}`}
+        />
+        <label className="mt-4 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="size-4 accent-[#526d80]" />
+          Don&apos;t ask on this device for 30 days
+        </label>
+        {submit(setup ? "Turn on and sign in" : "Sign in")}
+        <div className="mt-4 flex justify-between text-sm">
+          <button type="button" className="text-stone underline" onClick={() => (setChallenge(null), setCode(""), setError(null))}>
+            Back
+          </button>
+          {!setup && (
+            <button type="button" className="text-stone underline" onClick={() => (setUseBackup(!useBackup), setCode(""))}>
+              {useBackup ? "Use the authenticator code" : "Use a backup code"}
+            </button>
+          )}
+        </div>
+      </>,
+      submitCode,
+    );
+  }
+
+  return shell(
+    <>
+      <h1 className="mt-2 text-[28px] font-semibold leading-tight">Sign in</h1>
+      <p className="mt-2 text-sm leading-6 text-stone">Manage the website, inbox and library.</p>
+      <label className="mt-8 block text-sm font-medium" htmlFor="admin-id">
+        Email or username
+      </label>
+      <input id="admin-id" autoComplete="username" required autoFocus value={identifier} onChange={(e) => setIdentifier(e.target.value)} className={input} />
+      <label className="mt-5 block text-sm font-medium" htmlFor="admin-password">
+        Password
+      </label>
+      <input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+      <label className="mt-4 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="size-4 accent-[#526d80]" />
+        Keep me signed in for 30 days
+      </label>
+      {submit("Sign in")}
+    </>,
+    submitPassword,
   );
 }

@@ -15,6 +15,9 @@ import {
   type SectionField,
   type SitePage,
 } from "@/lib/admin/pages";
+import { DEMO } from "@/lib/admin/demo";
+import { AdminApiError } from "@/lib/admin/api";
+import { discardLiveDraft, getLiveVersionSections, publishLive, restoreLive, saveLiveDraft, saveLiveSeo } from "@/lib/admin/pages-live";
 import {
   Button,
   Card,
@@ -41,6 +44,12 @@ const PARENTS: Record<string, [string, string]> = {
 
 const sectionText = (s: Section) => JSON.stringify([s.title, s.state, s.fields, s.slides]);
 
+/** A save that lost a race gets a plain explanation instead of the API's message. */
+function saveError(e: unknown) {
+  if (e instanceof AdminApiError && e.isConflict) return "Someone else saved this page while you were editing. Reload to see their changes, then make yours again.";
+  return errorText(e);
+}
+
 /** Things the accessibility check flags before publishing. */
 export function accessibilityIssues(sections: Section[]) {
   const out: string[] = [];
@@ -65,10 +74,27 @@ export function PageEditor({ id }: { id: string }) {
   const [openSlide, setOpenSlide] = useState(0);
   const [dialog, setDialog] = useState<null | "publish" | "settings" | "history" | "preview">(null);
   const [toast, show] = useToast();
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (data) setSections(structuredClone(data.sections));
   }, [data]);
+
+  /** Runs a save; on any error shows it (a conflict explains itself) and keeps the editor's changes. */
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      show(done);
+      reload();
+      return true;
+    } catch (e) {
+      show(saveError(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const dirty = useMemo(() => !!data && !!sections && JSON.stringify(sections) !== JSON.stringify(data.sections), [data, sections]);
   useLeaveGuard(dirty);
@@ -104,7 +130,7 @@ export function PageEditor({ id }: { id: string }) {
           <>
             spaajibade.com{data.path === "/" ? "" : data.path} ·{" "}
             {data.status === "scheduled" && data.scheduledFor ? `Publishes ${fmtDayTime(data.scheduledFor)}` : `Published ${fmtAgo(data.publishedAt)} by ${data.publishedBy}`}
-            {dirty && <span className="ml-2 font-medium text-amber-700">· Unpublished changes</span>}
+            {(dirty || data.hasDraft) && <span className="ml-2 font-medium text-amber-700">· {dirty ? "Unsaved changes" : "Draft not published yet"}</span>}
           </>
         }
         actions={
@@ -118,7 +144,21 @@ export function PageEditor({ id }: { id: string }) {
             <Button onClick={() => setDialog("preview")}>
               <Eye className="size-4" aria-hidden /> Preview
             </Button>
-            <Button variant="primary" onClick={() => setDialog("publish")} disabled={!dirty}>
+            {data.hasDraft && !dirty && (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => window.confirm("Discard the saved draft? The live page stays as it is.") && run(() => discardLiveDraft(data), "Draft discarded.")}
+              >
+                Discard draft
+              </Button>
+            )}
+            {!DEMO && dirty && (
+              <Button disabled={busy} onClick={() => run(() => saveLiveDraft(data, sections), "Saved as a draft. The live site hasn't changed.")}>
+                Save draft
+              </Button>
+            )}
+            <Button variant="primary" onClick={() => setDialog("publish")} disabled={!dirty && !data.hasDraft}>
               Publish
             </Button>
           </>
@@ -209,14 +249,21 @@ export function PageEditor({ id }: { id: string }) {
           startSlide={openSlide}
           original={data.sections.find((b) => b.id === editing.id) ?? null}
           onClose={() => setOpen(null)}
-          onSave={(next) => {
-            patch(next.id, next);
-            setOpen(null);
-            show("Saved as a draft. Publish the page when it's ready.");
+          onSave={async (next) => {
+            const all = sections.map((s) => (s.id === next.id ? next : s));
+            if (DEMO) {
+              patch(next.id, next);
+              setOpen(null);
+              show("Saved as a draft. Publish the page when it's ready.");
+              return;
+            }
+            if (await run(() => saveLiveDraft(data, all), "Saved as a draft. The live site hasn't changed.")) setOpen(null);
           }}
           onPublish={async (next, at) => {
             const all = sections.map((s) => (s.id === next.id ? next : s));
-            await publishPage(data.id, all, { by: "you", note: `${next.title} changed`, at });
+            const note = `${next.title} changed`;
+            if (DEMO) await publishPage(data.id, all, { by: "you", note, at });
+            else await publishLive(data, all, { note, at }).catch((e) => Promise.reject(new Error(saveError(e))));
             setOpen(null);
             show(at ? `Scheduled for ${fmtDayTime(at)}.` : `${next.title} is live.`);
             reload();
@@ -230,7 +277,9 @@ export function PageEditor({ id }: { id: string }) {
           issues={accessibilityIssues(sections)}
           onClose={() => setDialog(null)}
           onConfirm={async (at) => {
-            await publishPage(data.id, sections, { by: "you", note: changedTitles.map((s) => s.title).join(", ") || "Sections reordered", at });
+            const note = changedTitles.map((s) => s.title).join(", ") || (dirty ? "Sections reordered" : "Draft published");
+            if (DEMO) await publishPage(data.id, sections, { by: "you", note, at });
+            else await publishLive(data, dirty ? sections : null, { note, at }).catch((e) => Promise.reject(new Error(saveError(e))));
             setDialog(null);
             show(at ? `Scheduled for ${fmtDayTime(at)}.` : `${data.title} is live.`);
             reload();
@@ -253,10 +302,14 @@ export function PageEditor({ id }: { id: string }) {
           page={data}
           current={sections}
           onClose={() => setDialog(null)}
-          onRestore={(v) => {
-            setSections(structuredClone(v.sections));
-            setDialog(null);
-            show(`Restored the version from ${fmtDayTime(v.at)}. Publish to make it live.`);
+          onRestore={async (v) => {
+            if (DEMO) {
+              setSections(structuredClone(v.sections));
+              setDialog(null);
+              show(`Restored the version from ${fmtDayTime(v.at)}. Publish to make it live.`);
+              return;
+            }
+            if (await run(() => restoreLive(data, v.number!), `The version from ${fmtDayTime(v.at)} is live again.`)) setDialog(null);
           }}
         />
       )}
@@ -452,7 +505,7 @@ function SectionEditor({
   startSlide: number;
   original: Section | null;
   onClose: () => void;
-  onSave: (s: Section) => void;
+  onSave: (s: Section) => void | Promise<void>;
   onPublish: (s: Section, at?: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<Section>(() => structuredClone(section));
@@ -697,9 +750,9 @@ function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClos
           <Button
             variant="primary"
             onClick={() =>
-              savePageSettings(page.id, { title: title.trim() || page.title, path, description })
+              (DEMO ? savePageSettings(page.id, { title: title.trim() || page.title, path, description }) : saveLiveSeo(page, { title: title.trim(), description }))
                 .then(onSaved)
-                .catch((e) => setErr(errorText(e)))
+                .catch((e) => setErr(saveError(e)))
             }
           >
             Save
@@ -707,11 +760,11 @@ function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClos
         </>
       }
     >
-      <Field label="Page title">
+      <Field label={DEMO ? "Page title" : "Title in search results"} hint={DEMO ? undefined : "Leave empty to use the page's name."}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
       </Field>
-      <Field label="Address" hint={page.path === "/" ? "The home page's address can't change." : "Changing it adds a redirect from the old address."}>
-        <input value={path} disabled={page.path === "/"} onChange={(e) => setPath(e.target.value)} className={inputClass} />
+      <Field label="Address" hint={!DEMO || page.path === "/" ? "This page's address is fixed." : "Changing it adds a redirect from the old address."}>
+        <input value={path} disabled={!DEMO || page.path === "/"} onChange={(e) => setPath(e.target.value)} className={inputClass} />
       </Field>
       <Field label="Description for search and link previews" hint={`${description.length} / 160`}>
         <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} />
@@ -723,7 +776,15 @@ function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClos
 
 /** Lists published versions; pick one to compare with what you have now, then restore it if you want. */
 function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; current: Section[]; onClose: () => void; onRestore: (v: PageVersion) => void }) {
-  const [pick, setPick] = useState<PageVersion | null>(null);
+  const [pick, setPickRaw] = useState<PageVersion | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const setPick = (v: PageVersion | null) => {
+    setLoadErr(null);
+    if (!v || DEMO || v.sections.length || v.number === undefined) return setPickRaw(v);
+    getLiveVersionSections(page.id, v.number)
+      .then((sections) => setPickRaw({ ...v, sections }))
+      .catch((e) => (setPickRaw(v), setLoadErr(errorText(e))));
+  };
   const diff = useMemo(() => {
     if (!pick) return [];
     const rows: { section: string; field: string; was: string; now: string }[] = [];
@@ -763,7 +824,7 @@ function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; 
               Back
             </Button>
             <Button variant="primary" onClick={() => onRestore(pick)}>
-              Restore this version
+              {DEMO ? "Restore this version" : "Restore and publish"}
             </Button>
           </>
         ) : undefined
@@ -789,6 +850,8 @@ function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; 
         ) : (
           <p className="text-sm text-stone">No published versions yet.</p>
         )
+      ) : loadErr ? (
+        <p className="text-sm text-danger">{loadErr}</p>
       ) : diff.length === 0 ? (
         <p className="text-sm text-stone">This version is the same as what you have now.</p>
       ) : (
