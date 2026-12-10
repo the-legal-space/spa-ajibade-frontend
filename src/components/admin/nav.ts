@@ -37,21 +37,21 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     label: "Website",
     items: [
-      { label: "Home", href: "/admin/pages/home/", icon: Home },
-      { label: "About Us", href: "/admin/pages/about/", icon: Building2 },
-      { label: "Practice Areas", href: "/admin/practice-areas/", icon: Scale },
-      { label: "Our People", href: "/admin/people/", icon: Users },
-      { label: "Insights & News", href: "/admin/insights/", icon: Newspaper },
-      { label: "Careers", href: "/admin/careers/", icon: Briefcase },
+      { label: "Home", href: "/admin/pages/home/", icon: Home, ready: true },
+      { label: "About Us", href: "/admin/pages/about/", icon: Building2, ready: true },
+      { label: "Practice Areas", href: "/admin/practice-areas/", icon: Scale, ready: true },
+      { label: "Our People", href: "/admin/people/", icon: Users, ready: true },
+      { label: "Insights & News", href: "/admin/insights/", icon: Newspaper, ready: true },
+      { label: "Careers", href: "/admin/careers/", icon: Briefcase, ready: true },
     ],
   },
   {
     label: "More pages",
     items: [
-      { label: "Responsible Business", href: "/admin/responsible-business/", icon: Heart },
-      { label: "Our Offices", href: "/admin/offices/", icon: Globe },
-      { label: "Terms & Privacy", href: "/admin/legal/", icon: FileText },
-      { label: "Other pages", href: "/admin/pages/", icon: LayoutGrid },
+      { label: "Responsible Business", href: "/admin/responsible-business/", icon: Heart, ready: true },
+      { label: "Our Offices", href: "/admin/offices/", icon: Globe, ready: true },
+      { label: "Terms & Privacy", href: "/admin/legal/", icon: FileText, ready: true },
+      { label: "Other pages", href: "/admin/pages/", icon: LayoutGrid, ready: true },
     ],
   },
   {
