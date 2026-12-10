@@ -10,12 +10,16 @@ type FieldErrors = Partial<
   Record<"firstName" | "lastName" | "email" | "phone" | "message" | "consent", string>
 >;
 
+/** The firm's own field labels and consent wording (A3 `systemPages.mandate`); unset ones keep the site's. */
+export type UserInfoLabels = { email?: string | null; phone?: string | null; summary?: string | null; consent?: string | null };
+
 interface StepUserInfoProps {
   initial: UserInfo;
   onNext: (info: UserInfo) => void;
+  labels?: UserInfoLabels;
 }
 
-export default function StepUserInfo({ initial, onNext }: StepUserInfoProps) {
+export default function StepUserInfo({ initial, onNext, labels }: StepUserInfoProps) {
   const { firmName } = useActions();
   const [form, setForm] = useState<UserInfo>(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -109,7 +113,7 @@ export default function StepUserInfo({ initial, onNext }: StepUserInfoProps) {
         </div>
 
         <div className="form-group">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{labels?.email || "Email"}</label>
           <div className="input-icon-wrap">
             <svg
               className="input-icon"
@@ -146,7 +150,7 @@ export default function StepUserInfo({ initial, onNext }: StepUserInfoProps) {
 
         <div className="form-group">
           <label htmlFor="phone">
-            Phone Number
+            {labels?.phone || "Phone Number"}
           </label>
           <div className="input-icon-wrap">
             <svg
@@ -183,7 +187,7 @@ export default function StepUserInfo({ initial, onNext }: StepUserInfoProps) {
 
         <div className="form-group">
           <label htmlFor="message">
-            Brief description of what you need legal assistance with
+            {labels?.summary || "Brief description of what you need legal assistance with"}
           </label>
           <textarea
             id="message"
@@ -214,7 +218,7 @@ export default function StepUserInfo({ initial, onNext }: StepUserInfoProps) {
                 if (errors.consent) setErrors((er) => ({ ...er, consent: "" }));
               }}
             />
-            <span>{consentText(firmName)}</span>
+            <span>{labels?.consent || consentText(firmName)}</span>
           </label>
           <span className="field-error" id="consent-error" role="alert">
             {errors.consent ?? ""}
