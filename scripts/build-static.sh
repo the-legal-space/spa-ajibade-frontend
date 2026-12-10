@@ -25,28 +25,28 @@ rsync -a --exclude node_modules --exclude .next --exclude out --exclude .git --e
 ln -s "$ROOT/node_modules" "$TMP/node_modules"
 cd "$TMP"
 
-rm -rf src/app/api src/app/forward  # server-only: API routes and the signed booking-forward page
-# The layout calls connection() to render every request live; a static export renders once at build time.
-sed -i.bak -e '/^import { connection } from "next\/server";$/d' -e '/^  await connection();$/d' src/app/layout.tsx && rm src/app/layout.tsx.bak
+rm -rf src/app/api "src/app/(site)/forward"  # server-only: API routes and the signed booking-forward page
+# The site frame calls connection() to render every request live; a static export renders once at build time.
+sed -i.bak -e '/^import { connection } from "next\/server";$/d' -e '/^  await connection();$/d' src/components/layout/site-chrome.tsx && rm src/components/layout/site-chrome.tsx.bak
 
 inject() { # file, key, param name
   printf '\nexport const dynamicParams = false;\nexport async function generateStaticParams() {\n  const { staticParams } = await import("@/lib/static-params");\n  return staticParams.%s();\n}\n' "$2" >> "$1"
 }
-inject "src/app/insights/[slug]/page.tsx" insights
-inject "src/app/people/[slug]/page.tsx" people
-inject "src/app/practice-areas/[slug]/page.tsx" practiceAreas
-inject "src/app/careers/[id]/page.tsx" careers
-inject "src/app/recognitions/[slug]/page.tsx" recognitions
-inject "src/app/responsible-business/[slug]/page.tsx" responsibleBusiness
+inject "src/app/(site)/insights/[slug]/page.tsx" insights
+inject "src/app/(site)/people/[slug]/page.tsx" people
+inject "src/app/(site)/practice-areas/[slug]/page.tsx" practiceAreas
+inject "src/app/(site)/careers/[id]/page.tsx" careers
+inject "src/app/(site)/recognitions/[slug]/page.tsx" recognitions
+inject "src/app/(site)/responsible-business/[slug]/page.tsx" responsibleBusiness
 
-cp src/static-export/people-page.tsx src/app/people/page.tsx
-cp src/static-export/insights-page.tsx src/app/insights/page.tsx
+cp src/static-export/people-page.tsx "src/app/(site)/people/page.tsx"
+cp src/static-export/insights-page.tsx "src/app/(site)/insights/page.tsx"
 mkdir -p src/app/data/people.json src/app/data/insights.json
 cp src/static-export/people-data.ts src/app/data/people.json/route.ts
 cp src/static-export/insights-data.ts src/app/data/insights.json/route.ts
 
 for f in discuss responsible-business; do
-  printf '\nexport const dynamic = "force-static";\n' >> "src/app/$f/page.tsx"
+  printf '\nexport const dynamic = "force-static";\n' >> "src/app/(site)/$f/page.tsx"
 done
 for f in robots sitemap; do
   printf '\nexport const dynamic = "force-static";\n' >> "src/app/$f.ts"
