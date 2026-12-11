@@ -150,7 +150,6 @@ export default function StepSlotSelect({
           <div className="booking-staff">
             <div className="booking-avatar">
               {person.photo?.url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a 40px avatar from the CMS
                 <img src={person.photo.url} alt="" />
               ) : (
                 getInitials(person.displayName)

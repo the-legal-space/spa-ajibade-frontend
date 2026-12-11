@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { z } from "zod";
-import { apiGet, apiList, ApiNotFoundError } from "./client";
+import { unstable_cache } from "next/cache";
+import { ALL_CONTENT_TAG, apiGet, apiList, ApiNotFoundError, REVALIDATE_SECONDS } from "./client";
 import { CURATED_PUBLICATIONS } from "@/lib/curated-publications";
 import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 import { withAwardOverrides } from "@/lib/award-overrides";
@@ -191,23 +192,43 @@ export const getRecognitionDirectory = cache((slug: string) =>
   }).then(withAwardOverrides),
 );
 
+/**
+ * Lookups that usually miss (most unknown paths have no custom page, legal page or redirect) are cached with
+ * their answer, null included, so a bad URL doesn't reach the API on every request. Same lifetime and tags
+ * as every other read: the revalidation webhook refreshes them (tags custom-page:<slug>, legal:<key>, redirects).
+ */
+function cachedLookup<A extends string, T>(fn: (arg: A) => Promise<T>, name: string, tags: (arg: A) => string[]) {
+  return cache((arg: A) =>
+    unstable_cache(() => fn(arg), [name, arg], { revalidate: REVALIDATE_SECONDS, tags: [ALL_CONTENT_TAG, ...tags(arg)] })(),
+  );
+}
+
 /** An editor-built page at /{slug} (A11), or null when there is none. */
-export const getCustomPage = cache((slug: string) =>
-  apiGet(`/custom-pages/${encodeURIComponent(slug)}`, CustomPage, { tags: ["custom-pages", `custom-page:${slug}`] }).catch(orNull),
+export const getCustomPage = cachedLookup(
+  (slug: string) =>
+    apiGet(`/custom-pages/${encodeURIComponent(slug)}`, CustomPage, { tags: ["custom-pages", `custom-page:${slug}`] }).catch(orNull),
+  "custom-page",
+  (slug) => ["custom-pages", `custom-page:${slug}`],
 );
 
 /** A legal page by key (A10), or null when there is none. */
-export const getLegalPage = cache((key: string) =>
-  apiGet(`/legal/${encodeURIComponent(key)}`, LegalPageSchema, { tags: ["legal", `legal:${key}`] }).catch(orNull),
+export const getLegalPage = cachedLookup(
+  (key: string) => apiGet(`/legal/${encodeURIComponent(key)}`, LegalPageSchema, { tags: ["legal", `legal:${key}`] }).catch(orNull),
+  "legal",
+  (key) => ["legal", `legal:${key}`],
 );
 
 /**
- * Where an unknown path should go (A12), or null. Never cached: a new redirect works at once. Any failure
- * (the API down, a rate limit) counts as "no redirect", so the visitor still gets the 404 page.
+ * Where an unknown path should go (A12), or null. Runs before every 404, so it is cached like other reads
+ * (tag `redirects`). Any failure (the API down, a rate limit) counts as "no redirect" and is not cached,
+ * so the visitor still gets the 404 page and the next request asks again.
  */
-export const resolveRedirect = cache((path: string) =>
-  apiGet("/redirects/resolve", RedirectTarget, { query: { path }, noStore: true }).catch(() => null),
+const lookupRedirect = cachedLookup(
+  (path: string) => apiGet("/redirects/resolve", RedirectTarget, { query: { path } }).catch(orNull),
+  "redirect",
+  () => ["redirects"],
 );
+export const resolveRedirect = cache((path: string) => lookupRedirect(path).catch(() => null));
 
 /** Lawyers who can be booked through Discuss a Mandate (A13). Empty when none are set up, or on any failure. */
 export const getBookableLawyers = cache(() =>

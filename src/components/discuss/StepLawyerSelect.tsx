@@ -76,7 +76,6 @@ export default function StepLawyerSelect({
             >
               <div className="staff-card-avatar" aria-hidden="true">
                 {person.photo?.url ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- a 44px avatar from the CMS
                   <img src={person.photo.url} alt="" loading="lazy" />
                 ) : (
                   getInitials(person.displayName)

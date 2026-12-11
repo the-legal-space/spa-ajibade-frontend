@@ -35,7 +35,9 @@ export class ApiError extends Error {
   }
 }
 
-type Query = Record<string, string | number | undefined | null>;
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+const isPreview = (query?: Query) => query?.preview === true || query?.preview === "true";
 
 function buildPath(path: string, query?: Query) {
   const params = new URLSearchParams();
@@ -104,13 +106,15 @@ async function requestOnce(path: string, tags: string[], bypassCache: boolean): 
 export async function apiGet<T extends z.ZodTypeAny>(
   path: string,
   schema: T,
-  /** `noStore`: skip the data cache (answers that must be fresh, such as redirects). */
+  /** `noStore`: skip the data cache (per-visitor or time-critical answers, and draft previews). */
   opts: { query?: Query; tags?: string[]; noStore?: boolean } = {},
 ): Promise<z.infer<T>> {
   const fullPath = buildPath(path, opts.query);
   const responseSchema = z.object({ data: schema });
   const tags = opts.tags ?? [];
-  let parsed = responseSchema.safeParse(await request(fullPath, tags, opts.noStore));
+  // Draft previews (?preview=true with an admin token) are never cached.
+  const noStore = opts.noStore || isPreview(opts.query);
+  let parsed = responseSchema.safeParse(await request(fullPath, tags, noStore));
   if (!parsed.success) {
     parsed = responseSchema.safeParse(await request(fullPath, tags, true));
   }
@@ -127,7 +131,7 @@ export async function apiList<T extends z.ZodTypeAny>(
   opts: { query?: Query; tags?: string[] } = {},
 ) {
   const fullPath = buildPath(path, opts.query);
-  const json = await request(fullPath, opts.tags ?? []);
+  const json = await request(fullPath, opts.tags ?? [], isPreview(opts.query));
   const parsed = z
     .object({
       data: z.array(itemSchema),
