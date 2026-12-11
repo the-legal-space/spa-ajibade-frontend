@@ -55,6 +55,12 @@
 }
 
 @layer base {
+  /* Admin: everything clickable shows the hand cursor (Tailwind v4 leaves buttons on the arrow). */
+  [data-admin] button:not(:disabled),
+  [data-admin] [role="button"],
+  [data-admin] summary {
+    cursor: pointer;
+  }
   :root {
     /* Main navigation height (Figma: 86px on desktop). Heroes slide up underneath it. */
     --header-h: 70px;

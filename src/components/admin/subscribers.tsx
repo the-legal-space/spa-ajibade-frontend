@@ -101,7 +101,7 @@ export function SubscribersView() {
           type="button"
           onClick={doExport}
           disabled={exporting}
-          className="flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[15px] font-medium text-white disabled:opacity-60"
+          className="flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[15px] font-medium text-white disabled:opacity-60 enabled:hover:bg-ink/85"
         >
           {exporting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileDown className="size-4" aria-hidden />}
           Export
@@ -139,7 +139,7 @@ export function SubscribersView() {
                 className="group cursor-pointer border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
               >
                 <td className="max-w-0 truncate px-5 py-4 font-medium sm:max-w-none">
-                  <button type="button" className="truncate text-left" onClick={() => setOpen(s)}>
+                  <button type="button" className="truncate text-left hover:underline" onClick={() => setOpen(s)}>
                     {s.email}
                   </button>
                 </td>
@@ -167,7 +167,7 @@ export function SubscribersView() {
         {error && (
           <div className="px-5 py-8 text-sm" role="alert">
             <p className="text-danger">{error}</p>
-            <button type="button" onClick={() => void load()} className="mt-2 underline">
+            <button type="button" onClick={() => void load()} className="mt-2 underline hover:opacity-70">
               Try again
             </button>
           </div>
@@ -226,7 +226,7 @@ function PageButton({ disabled, onClick, label, children }: { disabled: boolean;
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
-      className="flex size-9 items-center justify-center rounded-lg border border-black/10 bg-white text-ink disabled:opacity-40"
+      className="flex size-9 items-center justify-center rounded-lg border border-black/10 bg-white text-ink disabled:opacity-40 enabled:hover:bg-black/[0.03]"
     >
       {children}
     </button>
@@ -278,7 +278,7 @@ function SubscriberPanel({
           <h2 id="subscriber-title" className="break-all text-lg font-semibold">
             {subscriber.email}
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone">
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone rounded-md hover:bg-black/[0.05] hover:text-ink">
             <X className="size-5" />
           </button>
         </div>
@@ -297,14 +297,14 @@ function SubscriberPanel({
             <p className="mt-1 text-stone">They stop getting the newsletter. They can subscribe again from the website.</p>
             {error && <p className="mt-2 text-danger">{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirming(false)} className="h-9 rounded-lg border border-black/10 px-4">
+              <button type="button" onClick={() => setConfirming(false)} className="h-9 rounded-lg border border-black/10 px-4 hover:bg-black/[0.03]">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={remove}
                 disabled={busy}
-                className="flex h-9 items-center gap-2 rounded-lg bg-danger px-4 font-medium text-white disabled:opacity-60"
+                className="flex h-9 items-center gap-2 rounded-lg bg-danger px-4 font-medium text-white disabled:opacity-60 enabled:hover:bg-danger/90"
               >
                 {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
                 Remove
@@ -315,7 +315,7 @@ function SubscriberPanel({
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            className="mt-6 flex h-10 items-center gap-2 rounded-lg border border-danger/30 px-4 text-sm font-medium text-danger"
+            className="mt-6 flex h-10 items-center gap-2 rounded-lg border border-danger/30 px-4 text-sm font-medium text-danger hover:bg-danger/[0.05]"
           >
             <Trash2 className="size-4" aria-hidden /> Remove from list
           </button>

@@ -65,7 +65,7 @@ export function LoadState({ loading, error, onRetry, label }: { loading: boolean
     return (
       <div className="mt-6 rounded-xl border border-black/10 bg-white p-5 text-sm" role="alert">
         <p className="text-danger">{errorText(error)}</p>
-        <button type="button" onClick={onRetry} className="mt-2 underline">
+        <button type="button" onClick={onRetry} className="mt-2 underline hover:opacity-70">
           Try again
         </button>
       </div>
@@ -148,7 +148,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn("h-8 rounded-lg px-3 text-sm", value === o.value ? "bg-white font-medium shadow-sm" : "text-stone")}
+          className={cn("h-8 rounded-lg px-3 text-sm hover:text-ink", value === o.value ? "bg-white font-medium shadow-sm" : "text-stone")}
         >
           {o.label}
         </button>
@@ -248,7 +248,7 @@ export function RowLink({ href, cells }: { href: string; cells: React.ReactNode[
       {cells.map((c, i) => (
         <td key={i} className="px-4 py-4 align-middle first:pl-5">
           {i === 0 ? (
-            <Link href={href} className="block font-medium">
+            <Link href={href} className="block font-medium hover:underline">
               {c}
             </Link>
           ) : (
@@ -277,7 +277,7 @@ export function EmptyRow({ colSpan, children }: { colSpan: number; children: Rea
 
 export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="inline-flex items-center gap-1.5 text-[15px] font-medium">
+    <Link href={href} className="inline-flex items-center gap-1.5 text-[15px] font-medium hover:opacity-70">
       <ChevronLeft className="size-4" aria-hidden /> {children}
     </Link>
   );
@@ -330,7 +330,7 @@ export function Dialog({
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone">
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone rounded-md hover:bg-black/[0.05] hover:text-ink">
             <X className="size-5" />
           </button>
         </div>
@@ -407,7 +407,7 @@ export function fmtBytes(n: number) {
 /** An on/off switch with its label, as a row inside a card. */
 export function ToggleRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-[15px]">
+    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
       <span>
         {label}
         {hint && <span className="block text-xs text-stone">{hint}</span>}
@@ -421,7 +421,7 @@ export function ToggleRow({ label, hint, checked, onChange }: { label: string; h
 /** A checkbox with its label, as a row inside a card. */
 export function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px]">
+    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#526d80]" />
       {label}
     </label>

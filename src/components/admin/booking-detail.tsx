@@ -201,7 +201,7 @@ export function BookingDetail() {
           <Notes booking={booking} busy={busy} onAdd={(text) => apply({ type: "note", text }, "Note added.")} />
 
           {(booking.status === "new" || booking.status === "confirmed") && (
-            <button type="button" onClick={() => setAction("decline")} className="text-sm font-medium text-danger">
+            <button type="button" onClick={() => setAction("decline")} className="text-sm font-medium text-danger hover:underline">
               Decline this booking
             </button>
           )}
@@ -308,7 +308,7 @@ function RescheduleDialog({ booking, busy, onClose, onSave }: { booking: Booking
             type="button"
             onClick={() => setPick(s)}
             aria-pressed={pick === s}
-            className={cn("rounded-lg border px-3 py-2 text-left text-sm", pick === s ? "border-ink bg-ink text-white" : "border-black/15")}
+            className={cn("rounded-lg border px-3 py-2 text-left text-sm hover:border-ink/40", pick === s ? "border-ink bg-ink text-white" : "border-black/15")}
           >
             {fmtDayTime(s)}
           </button>
@@ -339,7 +339,7 @@ function ReassignDialog({ booking, busy, onClose, onSave }: { booking: Booking; 
       <p className="text-sm text-stone">Lawyers free at {fmtDayTime(booking.start)}. They get the booking by email.</p>
       <div className="mt-4 space-y-2">
         {others.map((l) => (
-          <label key={l.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5", pick === l.id ? "border-ink" : "border-black/15")}>
+          <label key={l.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 hover:border-ink/40", pick === l.id ? "border-ink" : "border-black/15")}>
             <input type="radio" name="lawyer" checked={pick === l.id} onChange={() => setPick(l.id)} />
             <span className="font-medium">{l.name}</span>
             <span className="ml-auto text-sm text-stone">{l.office}</span>

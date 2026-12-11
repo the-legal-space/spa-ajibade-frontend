@@ -81,7 +81,7 @@ export function LoginScreen() {
     </div>
   );
   const submit = (label: string) => (
-    <button type="submit" disabled={busy} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink text-[15px] font-medium text-white disabled:opacity-60">
+    <button type="submit" disabled={busy} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink text-[15px] font-medium text-white disabled:opacity-60 enabled:hover:bg-ink/85">
       {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {label}
     </button>
@@ -97,10 +97,10 @@ export function LoginScreen() {
             <li key={c}>{c}</li>
           ))}
         </ul>
-        <button type="button" onClick={() => navigator.clipboard?.writeText(backupCodes.join("\n"))} className="mt-3 text-sm font-medium underline">
+        <button type="button" onClick={() => navigator.clipboard?.writeText(backupCodes.join("\n"))} className="mt-3 text-sm font-medium underline hover:opacity-70">
           Copy codes
         </button>
-        <button type="button" onClick={finish} className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-ink text-[15px] font-medium text-white">
+        <button type="button" onClick={finish} className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-ink text-[15px] font-medium text-white enabled:hover:bg-ink/85">
           I&apos;ve saved them
         </button>
       </>,
@@ -114,7 +114,7 @@ export function LoginScreen() {
         {setup ? (
           <>
             <p className="mt-2 text-sm leading-6 text-stone">Add this account to an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), then type the 6-digit code it shows.</p>
-            <a href={setup.otpauthUrl} className="mt-4 block text-sm font-medium underline">
+            <a href={setup.otpauthUrl} className="mt-4 block text-sm font-medium underline hover:opacity-70">
               Open in my authenticator app (on this phone)
             </a>
             <p className="mt-3 text-xs text-stone">Or type this key into the app:</p>
@@ -142,11 +142,11 @@ export function LoginScreen() {
         </label>
         {submit(setup ? "Turn on and sign in" : "Sign in")}
         <div className="mt-4 flex justify-between text-sm">
-          <button type="button" className="text-stone underline" onClick={() => (setChallenge(null), setCode(""), setError(null))}>
+          <button type="button" className="text-stone underline hover:text-ink" onClick={() => (setChallenge(null), setCode(""), setError(null))}>
             Back
           </button>
           {!setup && (
-            <button type="button" className="text-stone underline" onClick={() => (setUseBackup(!useBackup), setCode(""))}>
+            <button type="button" className="text-stone underline hover:text-ink" onClick={() => (setUseBackup(!useBackup), setCode(""))}>
               {useBackup ? "Use the authenticator code" : "Use a backup code"}
             </button>
           )}

@@ -145,7 +145,7 @@ function NewPracticeArea({ onClose }: { onClose: () => void }) {
       {step === 2 && (
         <div className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
           {LAWYERS.map((l) => (
-            <label key={l.id} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px]">
+            <label key={l.id} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
               <input type="checkbox" checked={contacts.includes(l.name)} onChange={(e) => setContacts(e.target.checked ? [...contacts, l.name] : contacts.filter((c) => c !== l.name))} className="size-4 accent-[#526d80]" />
               {l.name}
             </label>

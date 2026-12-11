@@ -65,7 +65,7 @@ export function UsersView() {
             {users.map((u) => (
               <tr key={u.id} className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
                 <td className="py-4 pl-5 pr-4 font-medium">
-                  <button type="button" onClick={() => setEditing(u)} className="text-left">
+                  <button type="button" onClick={() => setEditing(u)} className="text-left hover:underline">
                     {u.name}
                   </button>
                 </td>
@@ -78,7 +78,7 @@ export function UsersView() {
                   </StatusPill>
                 </td>
                 <td className="pr-4">
-                  <button type="button" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`} className="p-1 text-stone">
+                  <button type="button" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`} className="p-1 text-stone rounded-md hover:bg-black/[0.05] hover:text-ink">
                     <Pencil className="size-4" />
                   </button>
                 </td>
@@ -317,7 +317,7 @@ function EditUserDialog({ user, onClose, onSaved }: { user: TeamUser; onClose: (
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => setConfirmDeactivate(true)} className="text-sm font-medium text-danger">
+          <button type="button" onClick={() => setConfirmDeactivate(true)} className="text-sm font-medium text-danger hover:underline">
             Deactivate this user (for leavers)
           </button>
         )}

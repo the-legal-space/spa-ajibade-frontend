@@ -96,7 +96,7 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
                     type="button"
                     onMouseEnter={() => setActive(i)}
                     onClick={() => go(h)}
-                    className={cn("flex w-full items-center justify-between gap-4 px-4 py-2 text-left text-[15px]", i === active && "bg-black/[0.05]")}
+                    className={cn("flex w-full items-center justify-between gap-4 px-4 py-2 text-left text-[15px] hover:bg-black/[0.04]", i === active && "bg-black/[0.05]")}
                   >
                     <span className="truncate">{h.label}</span>
                     <span className="shrink-0 truncate text-xs text-stone">{h.detail}</span>

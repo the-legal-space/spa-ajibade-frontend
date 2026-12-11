@@ -188,10 +188,10 @@ function MenuRow({
   return (
     <div className="flex items-center gap-3 px-4 py-2.5 text-[15px]">
       <span className="flex flex-col">
-        <button type="button" disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${item.label} up`} className="text-stone disabled:opacity-25">
+        <button type="button" disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${item.label} up`} className="text-stone disabled:opacity-25 enabled:hover:text-ink">
           <ArrowUp className="size-3.5" />
         </button>
-        <button type="button" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${item.label} down`} className="text-stone disabled:opacity-25">
+        <button type="button" disabled={last} onClick={() => onMove(1)} aria-label={`Move ${item.label} down`} className="text-stone disabled:opacity-25 enabled:hover:text-ink">
           <ArrowDown className="size-3.5" />
         </button>
       </span>
@@ -297,17 +297,17 @@ export function FooterEditor() {
             {list.map((o, i) => (
               <div key={o.id} className="flex items-center gap-3 px-4 py-3">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-card-blue text-xs font-medium text-white">{o.name.slice(0, 2).toUpperCase()}</span>
-                <button type="button" onClick={() => setEditing(o)} className="min-w-0 flex-1 text-left">
+                <button type="button" onClick={() => setEditing(o)} className="min-w-0 flex-1 text-left hover:underline">
                   <span className="block font-semibold">{o.name}</span>
                   <span className="block truncate text-sm text-stone">
                     {o.address} · {o.email} · {o.phone}
                   </span>
                 </button>
                 <span className="flex flex-col">
-                  <button type="button" disabled={i === 0} onClick={() => (setList(move(list, i, -1)), setChanges((c) => [...c, ["Moved", `${o.name} up`]]))} aria-label={`Move ${o.name} up`} className="text-stone disabled:opacity-25">
+                  <button type="button" disabled={i === 0} onClick={() => (setList(move(list, i, -1)), setChanges((c) => [...c, ["Moved", `${o.name} up`]]))} aria-label={`Move ${o.name} up`} className="text-stone disabled:opacity-25 enabled:hover:text-ink">
                     <ArrowUp className="size-3.5" />
                   </button>
-                  <button type="button" disabled={i === list.length - 1} onClick={() => (setList(move(list, i, 1)), setChanges((c) => [...c, ["Moved", `${o.name} down`]]))} aria-label={`Move ${o.name} down`} className="text-stone disabled:opacity-25">
+                  <button type="button" disabled={i === list.length - 1} onClick={() => (setList(move(list, i, 1)), setChanges((c) => [...c, ["Moved", `${o.name} down`]]))} aria-label={`Move ${o.name} down`} className="text-stone disabled:opacity-25 enabled:hover:text-ink">
                     <ArrowDown className="size-3.5" />
                   </button>
                 </span>
@@ -534,7 +534,7 @@ function TestPanel({ assistant, onClose }: { assistant: Assistant; onClose: () =
           <p className="w-fit max-w-[85%] rounded-2xl bg-black/[0.05] px-3 py-2">{assistant.greeting}</p>
           <div className="flex flex-wrap gap-2">
             {assistant.suggestions.filter(Boolean).map((s) => (
-              <button key={s} type="button" onClick={() => setAsked((x) => [...x, s])} className={cn("rounded-full border px-3 py-1 text-xs", asked.includes(s) ? "border-ink" : "border-black/15")}>
+              <button key={s} type="button" onClick={() => setAsked((x) => [...x, s])} className={cn("rounded-full border px-3 py-1 text-xs hover:border-ink/40", asked.includes(s) ? "border-ink" : "border-black/15")}>
                 {s}
               </button>
             ))}

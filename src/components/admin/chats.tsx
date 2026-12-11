@@ -69,7 +69,7 @@ export function ChatsView() {
         chip={data && <span className="rounded bg-[#fdf1dc] px-2 py-0.5 text-xs font-medium text-[#8a5a00]">{queue.length} unanswered</span>}
         meta="SPAACO AI · “Chat with us” on every page"
         actions={
-          <Link href="/admin/blocks/assistant/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-4 text-[15px] font-medium">
+          <Link href="/admin/blocks/assistant/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-4 text-[15px] font-medium hover:bg-black/[0.03]">
             <SlidersHorizontal className="size-4" aria-hidden /> Assistant settings
           </Link>
         }

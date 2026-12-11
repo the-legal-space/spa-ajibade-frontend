@@ -75,10 +75,10 @@ function Frame({ children }: { children: React.ReactNode }) {
         aria-label="Admin"
       >
         <div className="flex items-center justify-between px-3">
-          <Link href="/admin/" className="text-[15px] font-semibold">
+          <Link href="/admin/" className="text-[15px] font-semibold hover:opacity-70">
             SPA Ajibade Admin
           </Link>
-          <button className="lg:hidden" onClick={() => setNavOpen(false)} aria-label="Close menu">
+          <button className="lg:hidden rounded-md hover:bg-black/[0.05] hover:text-ink" onClick={() => setNavOpen(false)} aria-label="Close menu">
             <X className="size-5" />
           </button>
         </div>
@@ -129,7 +129,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-black/[0.06] bg-[#f9f8f5]/95 px-4 backdrop-blur md:px-6">
-          <button className="-ml-1 p-1 lg:hidden" onClick={() => setNavOpen(true)} aria-label="Open menu">
+          <button className="-ml-1 p-1 lg:hidden rounded-md hover:bg-black/[0.05] hover:text-ink" onClick={() => setNavOpen(true)} aria-label="Open menu">
             <Menu className="size-5" />
           </button>
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-[15px]">
@@ -166,7 +166,7 @@ function Frame({ children }: { children: React.ReactNode }) {
 
 function IconButton({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <button type="button" disabled aria-label={label} title={label} className="flex size-9 items-center justify-center rounded-full text-ink-700 disabled:opacity-70">
+    <button type="button" disabled aria-label={label} title={label} className="flex size-9 items-center justify-center rounded-full text-ink-700 disabled:opacity-70 hover:bg-black/[0.05]">
       {children}
     </button>
   );
@@ -199,7 +199,7 @@ function AccountMenu() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={`Account: ${user.name}`}
-        className="flex size-9 items-center justify-center rounded-full bg-card-blue text-[13px] font-medium text-white"
+        className="flex size-9 items-center justify-center rounded-full bg-card-blue text-[13px] font-medium text-white hover:opacity-85"
       >
         {initials || "?"}
       </button>

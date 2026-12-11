@@ -231,7 +231,7 @@ function ForwardDialog({ message, busy, onClose, onSend }: { message: FirmMessag
     >
       <div className="space-y-2">
         {OFFICES.map((o) => (
-          <label key={o} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5", office === o ? "border-ink" : "border-black/15")}>
+          <label key={o} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 hover:border-ink/40", office === o ? "border-ink" : "border-black/15")}>
             <input type="radio" name="office" checked={office === o} onChange={() => setOffice(o)} />
             <span className="font-medium">{o}</span>
             {o === message.office && <span className="ml-auto text-sm text-stone">Current</span>}

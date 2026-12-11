@@ -284,7 +284,7 @@ export function PageEditor({ id }: { id: string }) {
                 type="button"
                 disabled={!!s.shared}
                 onClick={() => setOpen(s.id)}
-                className="min-w-0 flex-1 text-left text-[15px] disabled:cursor-default"
+                className="min-w-0 flex-1 text-left text-[15px] disabled:cursor-default enabled:hover:underline"
               >
                 <span className="font-semibold">{s.title}</span>{" "}
                 <span className="text-stone">{s.summary}</span>
@@ -420,7 +420,7 @@ export function PageEditor({ id }: { id: string }) {
                 type="button"
                 disabled={!!s.shared || !!s.automatic}
                 onClick={() => (setOpenSlide(0), setOpen(s.id))}
-                className="block w-full p-4 text-left disabled:cursor-default"
+                className="block w-full p-4 text-left disabled:cursor-default enabled:hover:bg-black/[0.02]"
               >
                 <SectionSummary section={s} />
               </button>
@@ -1025,7 +1025,7 @@ function LivePreview({
             type="button"
             onClick={() => setSlide(Math.max(0, slide - 1))}
             aria-label="Previous slide"
-            className="px-2"
+            className="px-2 rounded-md hover:bg-black/[0.05] hover:text-ink"
           >
             ‹
           </button>
@@ -1036,7 +1036,7 @@ function LivePreview({
               setSlide(Math.min(section.slides!.length - 1, slide + 1))
             }
             aria-label="Next slide"
-            className="px-2"
+            className="px-2 rounded-md hover:bg-black/[0.05] hover:text-ink"
           >
             ›
           </button>
@@ -1086,7 +1086,7 @@ function FieldInput({
           </span>
           <Link
             href="/admin/media/"
-            className="px-2 text-sm font-medium underline"
+            className="px-2 text-sm font-medium underline hover:opacity-70"
           >
             Replace
           </Link>

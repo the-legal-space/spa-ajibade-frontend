@@ -102,7 +102,7 @@ export function InsightsView() {
                 {checked.length} selected
                 <button
                   type="button"
-                  className="ml-auto underline"
+                  className="ml-auto underline hover:opacity-70"
                   onClick={async () => {
                     if (!window.confirm(`Delete ${checked.length} post${checked.length > 1 ? "s" : ""}? They go to Trash for 30 days.`)) return;
                     for (const id of checked) await deletePost(id);
@@ -112,7 +112,7 @@ export function InsightsView() {
                 >
                   Delete
                 </button>
-                <button type="button" className="underline" onClick={() => setChecked([])}>
+                <button type="button" className="underline hover:opacity-70" onClick={() => setChecked([])}>
                   Clear
                 </button>
               </div>
@@ -134,7 +134,7 @@ export function InsightsView() {
                           onChange={(e) => setChecked(e.target.checked ? [...checked, p.id] : checked.filter((x) => x !== p.id))}
                           className="size-4 accent-[#526d80]"
                         />,
-                        <Link key="t" href={postHref(p.id)} className="line-clamp-3 max-w-[340px] font-medium">
+                        <Link key="t" href={postHref(p.id)} className="line-clamp-3 max-w-[340px] font-medium hover:underline">
                           {p.title}
                         </Link>,
                         p.type,
@@ -234,7 +234,7 @@ function ContentCalendar({ posts, onChanged }: { posts: Post[]; onChanged: () =>
                   draggable={p.status !== "live"}
                   onDragStart={() => setDrag(p.id)}
                   className={cn(
-                    "mt-1 block truncate rounded px-1.5 py-0.5 text-[11px]",
+                    "mt-1 block truncate rounded px-1.5 py-0.5 text-[11px] hover:brightness-95",
                     p.status === "live" ? "bg-black/[0.06]" : p.status === "scheduled" ? "cursor-grab bg-[#e3eefc] text-[#1d4f91]" : "cursor-grab border border-dashed border-black/25",
                   )}
                   title={p.title}
@@ -342,7 +342,7 @@ export function PostEditor() {
                   <p className="mt-1 border-l-2 border-amber-300 pl-2 text-xs text-stone">“{c.quote}”</p>
                   <p className="mt-1">{c.text}</p>
                   {!c.resolved && (
-                    <button type="button" className="mt-1 flex items-center gap-1 text-xs font-medium underline" onClick={() => set({ comments: post.comments.map((x) => (x.id === c.id ? { ...x, resolved: true } : x)) })}>
+                    <button type="button" className="mt-1 flex items-center gap-1 text-xs font-medium underline hover:opacity-70" onClick={() => set({ comments: post.comments.map((x) => (x.id === c.id ? { ...x, resolved: true } : x)) })}>
                       <Check className="size-3" aria-hidden /> Resolve
                     </button>
                   )}
@@ -387,7 +387,7 @@ export function PostEditor() {
           </Card>
           <Card title="Cover and summary">
             <Row label="Cover">
-              <Link href="/admin/media/" className="text-sm underline">
+              <Link href="/admin/media/" className="text-sm underline hover:opacity-70">
                 Replace
               </Link>
             </Row>
@@ -402,7 +402,7 @@ export function PostEditor() {
                     set({ summary: await suggestSummary(post) });
                     setBusy(false);
                   }}
-                  className="flex items-center gap-1 text-xs font-medium text-[#1d4f91] disabled:opacity-50"
+                  className="flex items-center gap-1 text-xs font-medium text-[#1d4f91] disabled:opacity-50 enabled:hover:underline"
                 >
                   <Sparkles className="size-3.5" aria-hidden /> {busy ? "Writing…" : "Suggest with AI"}
                 </button>
@@ -556,7 +556,7 @@ function EventFields({ post, set }: { post: Post; set: (p: Partial<Post>) => voi
               <List className="size-4" aria-hidden /> Registered {ev.registered.length} / {ev.capacity} · checked in {here}
             </p>
             <a
-              className="text-sm underline"
+              className="text-sm underline hover:opacity-70"
               download={`${post.title.replace(/\W+/g, "-")}-registrations.csv`}
               href={`data:text/csv;charset=utf-8,${encodeURIComponent(["Name,Email,Checked in", ...ev.registered.map((r) => `${r.name},${r.email},${r.checkedIn ? "yes" : "no"}`)].join("\n"))}`}
             >

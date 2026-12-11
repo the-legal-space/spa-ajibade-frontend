@@ -121,7 +121,7 @@ export function MediaView() {
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {shown.map((f) => (
                   <li key={f.id}>
-                    <button type="button" onClick={() => setOpen(f)} className="block w-full text-left">
+                    <button type="button" onClick={() => setOpen(f)} className="block w-full text-left hover:opacity-90">
                       <Thumb item={f} />
                       <span className="mt-1.5 block truncate text-xs font-medium">{f.name}</span>
                       <span className="block text-[11px] text-stone">

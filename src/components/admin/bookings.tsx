@@ -156,10 +156,10 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
         <Button className="h-9 rounded-full px-3.5 text-sm" onClick={() => setOffset(0)}>
           Today
         </Button>
-        <button type="button" aria-label="Previous week" onClick={() => setOffset((o) => o - 1)} className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-white">
+        <button type="button" aria-label="Previous week" onClick={() => setOffset((o) => o - 1)} className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-white hover:bg-black/[0.03]">
           <ChevronLeft className="size-4" />
         </button>
-        <button type="button" aria-label="Next week" onClick={() => setOffset((o) => o + 1)} className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-white">
+        <button type="button" aria-label="Next week" onClick={() => setOffset((o) => o + 1)} className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-white hover:bg-black/[0.03]">
           <ChevronRight className="size-4" />
         </button>
         <span className="ml-1 text-[17px] font-semibold">{range}</span>
@@ -218,7 +218,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
                     key={b.id}
                     href={bookingHref(b)}
                     className={cn(
-                      "absolute inset-x-1 overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-xs",
+                      "absolute inset-x-1 overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-xs hover:brightness-95",
                       b.status === "new" ? "border-[#1d4f91] bg-[#e3eefc]" : "border-stone bg-black/[0.05]",
                       b.status === "engaged" && "border-success bg-[#e4f4ea]",
                       b.status === "declined" && "border-danger bg-danger/10",

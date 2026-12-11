@@ -197,7 +197,7 @@ export function FaqsEditor() {
             {faqs.map((f) => (
               <tr key={f.id} className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
                 <td className="py-4 pl-5 pr-4 font-medium">
-                  <button type="button" className="text-left" onClick={() => setEditing(f)}>
+                  <button type="button" className="text-left hover:underline" onClick={() => setEditing(f)}>
                     {f.question}
                   </button>
                 </td>
@@ -349,7 +349,7 @@ export function AnnouncementEditor() {
                 Colour
                 <span className="flex rounded-lg bg-black/[0.05] p-0.5 text-sm">
                   {(["black", "slate"] as const).map((c) => (
-                    <button key={c} type="button" aria-pressed={a.colour === c} onClick={() => setA({ ...a, colour: c })} className={cn("rounded-md px-3 py-1 capitalize", a.colour === c && "bg-white shadow-sm")}>
+                    <button key={c} type="button" aria-pressed={a.colour === c} onClick={() => setA({ ...a, colour: c })} className={cn("rounded-md px-3 py-1 capitalize hover:text-ink", a.colour === c && "bg-white shadow-sm")}>
                       {c}
                     </button>
                   ))}

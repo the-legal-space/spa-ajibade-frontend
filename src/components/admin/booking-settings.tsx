@@ -135,7 +135,7 @@ export function BookingSettings() {
               return (
                 <tr key={l.id} className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
                   <td className="py-3.5 pl-5 pr-4">
-                    <button type="button" onClick={() => setEditing(l)} className="flex items-center gap-3 text-left font-medium">
+                    <button type="button" onClick={() => setEditing(l)} className="flex items-center gap-3 text-left font-medium hover:underline">
                       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card-blue text-xs text-white">
                         {l.name.replace(/^Dr\. /, "").split(" ").map((w) => w[0]).slice(0, 2).join("")}
                       </span>
@@ -366,7 +366,7 @@ function TimeOffDialog({ lawyer, onClose, onSave }: { lawyer: Bookable; onClose:
           Type
           <span className="flex rounded-lg bg-black/[0.05] p-0.5 text-sm">
             {(["Leave", "Court", "Other"] as const).map((x) => (
-              <button key={x} type="button" aria-pressed={t.type === x} onClick={() => setT({ ...t, type: x })} className={cn("rounded-md px-3 py-1", t.type === x && "bg-white shadow-sm")}>
+              <button key={x} type="button" aria-pressed={t.type === x} onClick={() => setT({ ...t, type: x })} className={cn("rounded-md px-3 py-1 hover:text-ink", t.type === x && "bg-white shadow-sm")}>
                 {x}
               </button>
             ))}
@@ -379,7 +379,7 @@ function TimeOffDialog({ lawyer, onClose, onSave }: { lawyer: Bookable; onClose:
             {clash.length} {clash.length === 1 ? "booking" : "bookings"} then.
           </span>{" "}
           {clash.map((b) => `${b.clientName} (${fmtDayTime(b.start)})`).join(", ")} will be listed so you can reschedule or reassign them.{" "}
-          <Link href="/admin/bookings/" className="underline">
+          <Link href="/admin/bookings/" className="underline hover:opacity-70">
             Bookings
           </Link>
         </p>
@@ -405,7 +405,7 @@ function RulesTab({ rules, onSaved }: { rules: MeetingRules; onSaved: (r: Meetin
           Meeting length
           <span className="flex rounded-lg bg-black/[0.05] p-0.5 text-sm">
             {([30, 45, 60] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={r.minutes === m} onClick={() => setR({ ...r, minutes: m })} className={cn("rounded-md px-3 py-1", r.minutes === m && "bg-white shadow-sm")}>
+              <button key={m} type="button" aria-pressed={r.minutes === m} onClick={() => setR({ ...r, minutes: m })} className={cn("rounded-md px-3 py-1 hover:text-ink", r.minutes === m && "bg-white shadow-sm")}>
                 {m} min
               </button>
             ))}
