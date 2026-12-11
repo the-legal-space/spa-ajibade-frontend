@@ -56,9 +56,15 @@
 
 @layer base {
   /* Admin: everything clickable shows the hand cursor (Tailwind v4 leaves buttons on the arrow). */
+  [data-admin] a[href],
   [data-admin] button:not(:disabled),
   [data-admin] [role="button"],
-  [data-admin] summary {
+  [data-admin] summary,
+  [data-admin] select:not(:disabled),
+  [data-admin] input[type="checkbox"]:not(:disabled),
+  [data-admin] input[type="radio"]:not(:disabled),
+  [data-admin] input[type="file"]:not(:disabled),
+  [data-admin] label:has(> input[type="checkbox"], > input[type="radio"], > input[type="file"]) {
     cursor: pointer;
   }
   :root {
