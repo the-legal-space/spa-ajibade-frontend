@@ -1,7 +1,7 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
 import { demo } from "@/lib/admin/data";
-import { fetchPublicPeople, fillFromPublicSite } from "@/lib/admin/public-profile";
+import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
 
 /**
  * Website pages for the part 1 editors: every page is a stack of sections, and every section is a set of
@@ -296,13 +296,6 @@ async function loadPeopleFromPublicSite() {
   const addedHere = PAGES.filter((page) => page.kind === "person" && !siteSlugs.has(page.id));
   const otherPages = PAGES.filter((page) => page.kind !== "person");
   PAGES = [...otherPages, ...fromSite, ...addedHere];
-}
-
-function groupForRole(role: string): PersonGroup {
-  if (role === "Managing Partner" || role.startsWith("Chief")) return "Management";
-  if (role.includes("Consultant")) return "Consultants";
-  if (role.includes("Partner")) return "Partners";
-  return "Associates";
 }
 
 export async function getPage(id: string): Promise<SitePage | null> {
