@@ -5,8 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, List, MessageSquare, Plus, Sparkles, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { LAWYERS } from "@/lib/admin/data";
-import { createPost, deletePost, getPost, listPosts, POST_TYPE_HINT, POST_TYPES, savePost, suggestSummary, type Post, type PostStatus, type PostType } from "@/lib/admin/posts";
+import { createPost, deletePost, getPost, listPosts, listReviewers, POST_TYPE_HINT, POST_TYPES, savePost, suggestSummary, type Post, type PostStatus, type PostType } from "@/lib/admin/posts";
 import { LandingTabs } from "@/components/admin/page-lists";
 import { PublishDialog, useLeaveGuard } from "@/components/admin/page-editor";
 import {
@@ -254,6 +253,7 @@ function ContentCalendar({ posts, onChanged }: { posts: Post[]; onChanged: () =>
 export function PostEditor() {
   const id = useSearchParams().get("id") ?? "";
   const { data, error, loading, reload } = useAsync(() => getPost(id), [id]);
+  const reviewers = useAsync(listReviewers, [], "reviewers").data ?? [];
   const [post, setPost] = useState<Post | null>(null);
   const [dialog, setDialog] = useState<null | "publish" | "submit" | "sendback" | "newsletter">(null);
   const [comment, setComment] = useState("");
@@ -414,8 +414,9 @@ export function PostEditor() {
           <Card title="Publishing">
             <Row label="Reviewer">
               <select value={post.reviewer} onChange={(e) => set({ reviewer: e.target.value })} className="bg-transparent text-right">
-                {LAWYERS.map((l) => (
-                  <option key={l.id}>{l.name}</option>
+                {!post.reviewer && <option value="">Pick a reviewer</option>}
+                {reviewers.map((name) => (
+                  <option key={name}>{name}</option>
                 ))}
               </select>
             </Row>
@@ -458,8 +459,9 @@ export function PostEditor() {
         >
           <Field label="Reviewer">
             <select value={post.reviewer} onChange={(e) => set({ reviewer: e.target.value })} className={inputClass}>
-              {LAWYERS.map((l) => (
-                <option key={l.id}>{l.name}</option>
+              {!post.reviewer && <option value="">Pick a reviewer</option>}
+              {reviewers.map((name) => (
+                <option key={name}>{name}</option>
               ))}
             </select>
           </Field>

@@ -156,7 +156,7 @@ function RoleDialog({ role, onClose, onSaved }: { role: Opening; onClose: () => 
       </Field>
       <div className="mt-4 flex items-center justify-between gap-3 text-sm font-medium">
         Type
-        <Segmented options={(["Full time", "Part time", "One year"] as const).map((v) => ({ value: v, label: v }))} value={o.type} onChange={(v) => set({ type: v })} />
+        <Segmented options={(["Full time", "Part time", "One year", "Internship", "NYSC"] as const).map((v) => ({ value: v, label: v }))} value={o.type} onChange={(v) => set({ type: v })} />
       </div>
       <Field label="About the role">
         <textarea rows={3} value={o.about} onChange={(e) => set({ about: e.target.value })} placeholder="What they will do, who they will work with" className={textareaClass} />

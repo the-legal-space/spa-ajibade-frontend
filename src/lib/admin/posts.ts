@@ -1,5 +1,16 @@
-import { daysAgo, demoId } from "@/lib/admin/demo";
-import { demo } from "@/lib/admin/data";
+import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
+import { LAWYERS, demo } from "@/lib/admin/data";
+import {
+  createLivePost,
+  deleteLivePost,
+  getLivePost,
+  listLiveOpenings,
+  listLivePosts,
+  listLiveReviewers,
+  saveLiveNoOpenings,
+  saveLiveOpening,
+  saveLivePost,
+} from "@/lib/admin/posts-live";
 
 /** Insights & News posts (with review and comments) and Careers openings. Sample data in demo mode. */
 
@@ -77,9 +88,12 @@ let POSTS: Post[] = [
   p("[Scheduled: Arbitration week recap]", "Announcement", "Dispute Resolution and Arbitration", 0, { status: "scheduled", scheduledFor: daysAgo(-3, 9) }),
 ];
 
-export const listPosts = () => demo("Insights & News", () => POSTS);
-export const getPost = (id: string) => demo("This post", () => POSTS.find((x) => x.id === id) ?? null);
+export const listPosts = () => (DEMO ? demo("Insights & News", () => POSTS) : listLivePosts());
+export const getPost = (id: string) => (DEMO ? demo("This post", () => POSTS.find((x) => x.id === id) ?? null) : getLivePost(id));
+/** Who a post can be sent to for review. */
+export const listReviewers = () => (DEMO ? demo("Reviewers", () => LAWYERS.map((l) => l.name)) : listLiveReviewers());
 export function createPost(type: PostType) {
+  if (!DEMO) return createLivePost(type);
   return demo("New posts", () => {
     const post = p(type === "Event" ? "[New event]" : `[New ${type.toLowerCase()} title]`, type, "", 0, { status: "draft", author: "you", comments: [], onHome: false });
     if (type === "Event") post.event = { when: daysAgo(-30, 18), where: "", registration: false, capacity: 100, registered: [] };
@@ -88,6 +102,7 @@ export function createPost(type: PostType) {
   });
 }
 export function savePost(id: string, patch: Partial<Post>) {
+  if (!DEMO) return saveLivePost(id, patch);
   return demo("Saving posts", () => {
     const post = POSTS.find((x) => x.id === id);
     if (!post) throw new Error("That post no longer exists.");
@@ -96,16 +111,16 @@ export function savePost(id: string, patch: Partial<Post>) {
   });
 }
 export function deletePost(id: string) {
+  if (!DEMO) return deleteLivePost(id);
   return demo("Deleting posts", () => {
     POSTS = POSTS.filter((x) => x.id !== id);
   });
 }
-/** A short AI-written summary, for the card and search results. Demo: built from the title and body. */
-export function suggestSummary(post: Pick<Post, "title" | "body">) {
-  return demo("AI summaries", () => {
-    const first = post.body.split("\n").find((l) => l.trim() && !l.startsWith("#")) ?? "";
-    return `${post.title.replace(/[[\]]/g, "")}: ${first.replace(/[[\]]/g, "").slice(0, 120)}`.trim();
-  });
+/** A suggested summary for the card and search results, built from the title and opening paragraph. */
+export async function suggestSummary(post: Pick<Post, "title" | "body">) {
+  const text = post.body.replace(/<[^>]+>/g, " ");
+  const first = text.split("\n").find((l) => l.trim() && !l.startsWith("#")) ?? "";
+  return `${post.title.replace(/[[\]]/g, "")}: ${first.replace(/[[\]]/g, "").trim().slice(0, 120)}`.trim();
 }
 
 /* Careers */
@@ -115,7 +130,7 @@ export type Opening = {
   title: string;
   office: "Lagos" | "Abuja" | "Ibadan";
   area: string;
-  type: "Full time" | "Part time" | "One year";
+  type: "Full time" | "Part time" | "One year" | "Internship" | "NYSC";
   closes: string;
   autoClose: boolean;
   status: "open" | "closed" | "draft";
@@ -131,8 +146,9 @@ let OPENINGS: Opening[] = [
 ];
 let NO_OPENINGS = "No openings right now. Send your CV to careers@spaajibade.com and we'll keep it on file.";
 
-export const listOpenings = () => demo("Careers", () => ({ openings: OPENINGS, noOpenings: NO_OPENINGS }));
+export const listOpenings = () => (DEMO ? demo("Careers", () => ({ openings: OPENINGS, noOpenings: NO_OPENINGS })) : listLiveOpenings());
 export function saveOpening(o: Opening) {
+  if (!DEMO) return saveLiveOpening(o);
   return demo("Saving roles", () => {
     OPENINGS = OPENINGS.some((x) => x.id === o.id) ? OPENINGS.map((x) => (x.id === o.id ? o : x)) : [o, ...OPENINGS];
     return o;
@@ -140,6 +156,7 @@ export function saveOpening(o: Opening) {
 }
 export const newOpening = (): Opening => ({ id: demoId(), title: "", office: "Lagos", area: "", type: "Full time", closes: daysAgo(-30), autoClose: true, status: "draft", about: "", need: "", apply: "Send your CV to careers@spaajibade.com" });
 export function saveNoOpenings(text: string) {
+  if (!DEMO) return saveLiveNoOpenings(text);
   return demo("Saving", () => {
     NO_OPENINGS = text;
   });
