@@ -194,6 +194,8 @@ const PEOPLE: [string, string, PersonGroup, string, string][] = [
   ["faruq-anifowose", "Faruq Anifowose", "Associates", "Associate", "Tax"],
   ["consultant", "[Consultant name]", "Consultants", "Consultant", "Telecoms"],
 ];
+/** Portraits the site already has, for the demo previews. */
+const PORTRAITS = new Set(["babatunde-ajibade", "emmanuel-bassey", "john-onyido", "kolawole-mayomi", "mindy-okibe"]);
 function personPage(id: string, name: string, group: PersonGroup, title: string, areas: string): SitePage {
   return {
     ...simplePage(
@@ -201,7 +203,7 @@ function personPage(id: string, name: string, group: PersonGroup, title: string,
       name,
       `/our-people/${id}/`,
       [
-        sec("Header", "Role label, name with post-nominals and portrait", "profile", [f("role", "Role label", title), f("name", "Name with post-nominals", name), f("group", "Group", group), f("portrait", "Portrait", `portrait-${id}.jpg · 1200 × 1500`, "image", { hint: "Portraits use the firm's backdrop, shoulders up, 4:5." }), f("home", "Show in Our People on Home", "no")]),
+        sec("Header", "Role label, name with post-nominals and portrait", "profile", [f("role", "Role label", title), f("name", "Name with post-nominals", name), f("group", "Group", group), f("portrait", "Portrait", PORTRAITS.has(id) ? `portrait-${id}.jpg · 1200 × 1500` : "", "image", { hint: "Portraits use the firm's backdrop, shoulders up, 4:5.", src: PORTRAITS.has(id) ? `/figma/people/${id}.jpg` : undefined }), f("home", "Show in Our People on Home", "no")]),
         sec("Practice and contact", "Practice areas, email and LinkedIn", "contacts", [f("areas", "Practice areas", areas), f("email", "Email", `${id.split("-")[0]}@spaajibade.com`), f("linkedin", "LinkedIn", "")]),
         sec("Biography", "Paragraphs and lists", "text", [f("bio", "Biography", `[Biography of ${name}.]`, "long")]),
         sec("Recent insights", "Posts they wrote", "grid", [], { automatic: true }),

@@ -360,8 +360,8 @@ function IconButton({ label, children, ...props }: React.ButtonHTMLAttributes<HT
 const imageOf = (fields: SectionField[]) => fields.find((x) => x.type === "image" && x.src)?.src;
 
 /** An image filling its box, or nothing while there is none. */
-function Pic({ src, className }: { src?: string; className?: string }) {
-  return src ? <img src={src} alt="" loading="lazy" className={cn("size-full object-cover", className)} /> : null;
+function Pic({ src, className, whole }: { src?: string; className?: string; whole?: boolean }) {
+  return src ? <img src={src} alt="" loading="lazy" className={cn("size-full", whole ? "object-contain" : "object-cover", className)} /> : null;
 }
 
 function Wire({ look, dark, src }: { look: Section["look"]; dark?: boolean; src?: string }) {
@@ -467,8 +467,9 @@ function LivePreview({ section, phone, slide: shown, onSlide }: { section: Secti
         </div>
         {img && !behind &&
           (img.src ? (
-            <div className={cn("relative", phone ? "h-44" : "h-64")}>
-              <Pic src={img.src} className="absolute inset-0" />
+            <div className={cn("relative", section.look === "profile" ? (phone ? "h-80 bg-[#e9ecef]" : "h-96 bg-[#e9ecef]") : phone ? "h-44" : "h-64")}>
+              {/* Portraits are shown whole, not cropped to a strip. */}
+              <Pic src={img.src} className="absolute inset-0" whole={section.look === "profile"} />
             </div>
           ) : (
             <div className={cn("flex h-28 items-center justify-center gap-2 text-xs", dark ? "bg-white/10" : "bg-black/[0.04] text-stone")}>
