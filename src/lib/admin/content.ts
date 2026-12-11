@@ -1,5 +1,18 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { LAWYERS, NotConnectedError, OFFICES, demo, listBookings, listMessages, type Office } from "@/lib/admin/data";
+import {
+  deleteLiveFaq,
+  getLiveAnnouncement,
+  getLiveFooterOffices,
+  getLiveMenu,
+  getLiveSimpleBlock,
+  listLiveFaqs,
+  saveLiveAnnouncement,
+  saveLiveFaq,
+  saveLiveFooterOffices,
+  saveLiveMenu,
+  saveLiveSimpleBlock,
+} from "@/lib/admin/blocks-live";
 
 /**
  * Sample data for AI chats, shared blocks, site settings and global search, shaped after part 2 of the admin
@@ -136,8 +149,9 @@ let FAQS: Faq[] = [
   { id: "f5", question: "How do you protect my information?", answer: "We follow the Nigeria Data Protection Act 2023. Our Privacy Policy explains how.", shownOn: ["Discuss a Mandate", "Privacy"], live: true },
 ];
 
-export const listFaqs = () => demo("FAQs", () => FAQS);
+export const listFaqs = () => (DEMO ? demo("FAQs", () => FAQS) : listLiveFaqs());
 export function saveFaq(input: Omit<Faq, "id" | "live"> & { id?: string }, opts?: { answersUnanswered?: string }) {
+  if (!DEMO) return saveLiveFaq(input);
   return demo("Saving FAQs", () => {
     const existing = input.id ? FAQS.find((f) => f.id === input.id) : undefined;
     const faq: Faq = existing ? { ...existing, ...input, id: existing.id } : { ...input, id: demoId(), live: true };
@@ -146,7 +160,7 @@ export function saveFaq(input: Omit<Faq, "id" | "live"> & { id?: string }, opts?
     return faq;
   });
 }
-export const deleteFaq = (id: string) => demo("Deleting FAQs", () => void (FAQS = FAQS.filter((f) => f.id !== id)));
+export const deleteFaq = (id: string) => (!DEMO ? deleteLiveFaq(id) : demo("Deleting FAQs", () => void (FAQS = FAQS.filter((f) => f.id !== id))));
 
 // --- Shared blocks --------------------------------------------------------------------------------------
 
@@ -203,8 +217,8 @@ const SIMPLE: Record<string, SimpleBlock> = {
     ],
   },
 };
-export const getSimpleBlock = (slug: string) => demo("This block", () => SIMPLE[slug] ?? null);
-export const saveSimpleBlock = (block: SimpleBlock) => demo("Saving blocks", () => ((SIMPLE[block.slug] = block), block));
+export const getSimpleBlock = (slug: string) => (DEMO ? demo("This block", () => SIMPLE[slug] ?? null) : getLiveSimpleBlock(slug));
+export const saveSimpleBlock = (block: SimpleBlock) => (DEMO ? demo("Saving blocks", () => ((SIMPLE[block.slug] = block), block)) : saveLiveSimpleBlock(block));
 
 export type MenuItem = { id: string; label: string; href: string; button?: boolean; children: MenuItem[] };
 const sub = (label: string, href: string): MenuItem => ({ id: demoId(), label, href, children: [] });
@@ -217,8 +231,8 @@ let MENU: MenuItem[] = [
   sub("Careers", "/careers/"),
   { ...sub("Discuss a Mandate", "/discuss/"), button: true },
 ];
-export const getMenu = () => demo("The menu", () => MENU);
-export const saveMenu = (items: MenuItem[]) => demo("Saving the menu", () => (MENU = items));
+export const getMenu = () => (DEMO ? demo("The menu", () => MENU) : getLiveMenu(structuredClone(MENU)));
+export const saveMenu = (items: MenuItem[]) => (DEMO ? demo("Saving the menu", () => (MENU = items)) : saveLiveMenu(items));
 
 export type OfficeEntry = { id: string; name: string; address: string; email: string; phone: string; map: string };
 let FOOTER_OFFICES: OfficeEntry[] = [
@@ -226,8 +240,8 @@ let FOOTER_OFFICES: OfficeEntry[] = [
   { id: "o2", name: "Abuja", address: "2nd Floor, Left Wing, Commercial Plaza, Gudu", email: "abujaoffice@spaajibade.com", phone: "+234 909 487 9809", map: "" },
   { id: "o3", name: "Ibadan", address: "Top Floor Suite, SPAACO House, 13B Liberty Stadium Road", email: "ibadanoffice@spaajibade.com", phone: "+234 811 389 8219", map: "" },
 ];
-export const getFooterOffices = () => demo("Footer and offices", () => FOOTER_OFFICES);
-export const saveFooterOffices = (list: OfficeEntry[]) => demo("Saving offices", () => (FOOTER_OFFICES = list));
+export const getFooterOffices = () => (DEMO ? demo("Footer and offices", () => FOOTER_OFFICES) : getLiveFooterOffices());
+export const saveFooterOffices = (list: OfficeEntry[]) => (DEMO ? demo("Saving offices", () => (FOOTER_OFFICES = list)) : saveLiveFooterOffices(list));
 
 export type Assistant = { enabled: boolean; greeting: string; suggestions: string[]; sources: { label: string; on: boolean }[] };
 let ASSISTANT: Assistant = {
@@ -255,16 +269,19 @@ let ANNOUNCEMENT: Announcement = {
   colour: "black",
   dismissible: true,
 };
-export const getAnnouncement = () => demo("The announcement bar", () => ANNOUNCEMENT);
+export const getAnnouncement = () => (DEMO ? demo("The announcement bar", () => ANNOUNCEMENT) : getLiveAnnouncement(ANNOUNCEMENT));
 export const saveAnnouncement = (a: Announcement) =>
-  demo("Saving the announcement bar", () => {
+  !DEMO
+    ? saveLiveAnnouncement(a)
+    : demo("Saving the announcement bar", () => {
     ANNOUNCEMENT = a;
     const b = BLOCKS.find((x) => x.slug === "announcement")!;
     b.state = a.enabled ? "live" : "hidden";
     b.meta = a.enabled ? "Scheduled · ends itself" : "Off";
     return a;
   });
-export const listBlocks = () => demo("Shared blocks", () => BLOCKS);
+// The list of blocks and what each is for is the same signed in; each block loads its own content.
+export const listBlocks = async () => (DEMO ? demo("Shared blocks", () => BLOCKS) : structuredClone(BLOCKS));
 
 // --- Discuss a Mandate booking settings ---------------------------------------------------------------
 
