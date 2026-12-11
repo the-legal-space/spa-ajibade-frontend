@@ -16,6 +16,25 @@ type PublicProfile = {
   recentPublications: { title: string; excerpt: string | null }[];
 };
 
+export type PublicPerson = {
+  slug: string;
+  displayName: string;
+  roleLabel: string | null;
+  practiceAreas: { title: string }[];
+};
+
+/** Everyone on the live site's Our People page, most senior first. Empty if the API can't be reached. */
+export async function fetchPublicPeople(): Promise<PublicPerson[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/people?pageSize=50`);
+    if (!res.ok) return [];
+    const body = (await res.json()) as { data: PublicPerson[] };
+    return body.data;
+  } catch {
+    return [];
+  }
+}
+
 // Pages we have already filled, so edits made in the editor aren't overwritten on the next load.
 const filled = new Set<string>();
 

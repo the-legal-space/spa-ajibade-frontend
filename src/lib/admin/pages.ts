@@ -1,7 +1,7 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
 import { demo } from "@/lib/admin/data";
-import { fillFromPublicSite } from "@/lib/admin/public-profile";
+import { fetchPublicPeople, fillFromPublicSite } from "@/lib/admin/public-profile";
 
 /**
  * Website pages for the part 1 editors: every page is a stack of sections, and every section is a set of
@@ -271,17 +271,57 @@ for (const p of PAGES) {
 
 const find = (id: string) => PAGES.find((p) => p.id === id) ?? null;
 
+// Demo mode: swap the sample people for everyone on the live site, once, keeping the site's order.
+let peopleLoaded = false;
+async function loadPeopleFromPublicSite() {
+  if (!DEMO || peopleLoaded) return;
+  peopleLoaded = true;
+
+  const people = await fetchPublicPeople();
+  if (people.length === 0) return;
+
+  const fromSite = people.map((person) => {
+    const role = person.roleLabel ?? "Associate";
+    const group = groupForRole(role);
+    const areas = person.practiceAreas.map((area) => area.title).join(", ") || "—";
+
+    const existing = find(person.slug);
+    if (existing) {
+      existing.meta = { ...existing.meta, group, title: role, areas };
+      return existing;
+    }
+    return personPage(person.slug, person.displayName, group, role, areas);
+  });
+  const siteSlugs = new Set(people.map((person) => person.slug));
+  const addedHere = PAGES.filter((page) => page.kind === "person" && !siteSlugs.has(page.id));
+  const otherPages = PAGES.filter((page) => page.kind !== "person");
+  PAGES = [...otherPages, ...fromSite, ...addedHere];
+}
+
+function groupForRole(role: string): PersonGroup {
+  if (role === "Managing Partner" || role.startsWith("Chief")) return "Management";
+  if (role.includes("Consultant")) return "Consultants";
+  if (role.includes("Partner")) return "Partners";
+  return "Associates";
+}
+
 export async function getPage(id: string): Promise<SitePage | null> {
   if (!DEMO && PAGE_KEYS[id]) {
     return getLivePage(id);
   }
+  await loadPeopleFromPublicSite();
   const page = await demo("This page", () => find(id));
   if (page && DEMO) {
     await fillFromPublicSite(page);
   }
   return page;
 }
-export const listPages = (kind: PageKind) => demo("Pages", () => PAGES.filter((p) => p.kind === kind));
+export async function listPages(kind: PageKind) {
+  if (kind === "person") {
+    await loadPeopleFromPublicSite();
+  }
+  return demo("Pages", () => PAGES.filter((p) => p.kind === kind));
+}
 export const OTHER_PAGE_IDS = ["faq", "discuss", "unsubscribe", "not-found"];
 export const listOtherPages = () => demo("Pages", () => PAGES.filter((p) => OTHER_PAGE_IDS.includes(p.id)));
 
