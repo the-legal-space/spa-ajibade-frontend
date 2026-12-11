@@ -102,7 +102,11 @@ export function accessibilityIssues(sections: Section[]) {
 
 /** The editor for any website page: a stack of section cards, each opening the section editor with a live preview. */
 export function PageEditor({ id }: { id: string }) {
-  const { data, error, loading, reload } = useAsync(() => getPage(id), [id], `page:${id}`);
+  const { data, error, loading, reload } = useAsync(
+    () => getPage(id),
+    [id],
+    `page:${id}`,
+  );
   const [sections, setSections] = useState<Section[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [openSlide, setOpenSlide] = useState(0);
@@ -317,48 +321,52 @@ export function PageEditor({ id }: { id: string }) {
                       : "Hidden"}
                 </StatusPill>
               )}
-              <span className="flex items-center text-stone">
-                <IconButton
-                  label="Move up"
-                  disabled={i === 0}
-                  onClick={() => move(i, -1)}
-                >
-                  <ArrowUp className="size-4" />
-                </IconButton>
-                <IconButton
-                  label="Move down"
-                  disabled={i === sections.length - 1}
-                  onClick={() => move(i, 1)}
-                >
-                  <ArrowDown className="size-4" />
-                </IconButton>
-                <IconButton
-                  label={
-                    s.state === "hidden" ? `Show ${s.title}` : `Hide ${s.title}`
-                  }
-                  onClick={() =>
-                    patch(s.id, {
-                      state: s.state === "hidden" ? "live" : "hidden",
-                    })
-                  }
-                >
-                  {s.state === "hidden" ? (
-                    <EyeOff className="size-4" />
-                  ) : (
-                    <Eye className="size-4" />
-                  )}
-                </IconButton>
-                {!s.shared && !s.automatic && (
+              {!data.fixedLayout && (
+                <span className="flex items-center text-stone">
                   <IconButton
-                    label={`Remove ${s.title}`}
+                    label="Move up"
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <ArrowUp className="size-4" />
+                  </IconButton>
+                  <IconButton
+                    label="Move down"
+                    disabled={i === sections.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <ArrowDown className="size-4" />
+                  </IconButton>
+                  <IconButton
+                    label={
+                      s.state === "hidden"
+                        ? `Show ${s.title}`
+                        : `Hide ${s.title}`
+                    }
                     onClick={() =>
-                      setSections(sections.filter((x) => x.id !== s.id))
+                      patch(s.id, {
+                        state: s.state === "hidden" ? "live" : "hidden",
+                      })
                     }
                   >
-                    <Trash2 className="size-4" />
+                    {s.state === "hidden" ? (
+                      <EyeOff className="size-4" />
+                    ) : (
+                      <Eye className="size-4" />
+                    )}
                   </IconButton>
-                )}
-              </span>
+                  {!s.shared && !s.automatic && (
+                    <IconButton
+                      label={`Remove ${s.title}`}
+                      onClick={() =>
+                        setSections(sections.filter((x) => x.id !== s.id))
+                      }
+                    >
+                      <Trash2 className="size-4" />
+                    </IconButton>
+                  )}
+                </span>
+              )}
             </div>
             {s.slides ? (
               <div className="grid gap-3 p-4 sm:grid-cols-4">
@@ -428,17 +436,19 @@ export function PageEditor({ id }: { id: string }) {
           </li>
         ))}
       </ol>
-      <button
-        type="button"
-        onClick={() => {
-          const s = blankSection();
-          setSections([...sections.slice(0, -1), s, ...sections.slice(-1)]);
-          setOpen(s.id);
-        }}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-black/20 py-4 text-sm text-stone hover:border-black/40 hover:text-ink"
-      >
-        <Plus className="size-4" aria-hidden /> Add a section
-      </button>
+      {!data.fixedLayout && (
+        <button
+          type="button"
+          onClick={() => {
+            const s = blankSection();
+            setSections([...sections.slice(0, -1), s, ...sections.slice(-1)]);
+            setOpen(s.id);
+          }}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-black/20 py-4 text-sm text-stone hover:border-black/40 hover:text-ink"
+        >
+          <Plus className="size-4" aria-hidden /> Add a section
+        </button>
+      )}
 
       {editing && (
         <SectionEditor
@@ -931,7 +941,12 @@ function LivePreview({
               phone ? "text-xl" : "text-[28px]",
             )}
           >
-            {v("headline") || v("name") || section.title}
+            {v("headline") ||
+              v("name") ||
+              [v("honorific"), v("firstName"), v("lastName")]
+                .filter(Boolean)
+                .join(" ") ||
+              section.title}
           </p>
           {(v("paragraph") ||
             v("intro") ||

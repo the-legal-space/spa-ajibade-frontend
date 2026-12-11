@@ -1,5 +1,15 @@
 import { adminJson, discardDraft, getVersion, listVersions, publishDoc, restoreVersion, saveDoc, type DraftState, type Editable, type Expanded } from "@/lib/admin/api";
 import type { PageVersion, Section, SectionField, SitePage } from "@/lib/admin/pages";
+import {
+  discardLiveContentDraft,
+  getLiveContentVersionSections,
+  isContentId,
+  isContentPage,
+  publishLiveContent,
+  restoreLiveContent,
+  saveLiveContentDraft,
+  saveLiveContentSettings,
+} from "@/lib/admin/content-live";
 
 /**
  * The page editor against the real API (GET/PUT /admin/pages/{key}).
@@ -179,29 +189,35 @@ export async function getLivePage(id: string) {
   return toSitePage(id, data, versions);
 }
 export async function getLiveVersionSections(id: string, n: number) {
+  if (isContentId(id)) return getLiveContentVersionSections(id, n);
   return toSections(await getVersion<PageDoc>(pathFor(id), n));
 }
 /** Saves the sections as a draft. Saving never changes the live site. */
 export async function saveLiveDraft(page: SitePage, sections: Section[]) {
+  if (isContentPage(page)) return saveLiveContentDraft(page, sections);
   const doc = await saveDoc<PageDoc>(pathFor(page.id), applySections(page.raw as PageDoc, sections), ["key"]);
   return toSitePage(page.id, doc, page.versions);
 }
 /** Saves (if anything changed) and publishes now, or schedules for `at`. */
 export async function publishLive(page: SitePage, sections: Section[] | null, opts: { note: string; at?: string }) {
+  if (isContentPage(page)) return publishLiveContent(page, sections, opts);
   const path = pathFor(page.id);
   if (sections) await saveDoc<PageDoc>(path, applySections(page.raw as PageDoc, sections), ["key"]);
   await publishDoc(path, opts);
   return getLivePage(page.id);
 }
 export async function discardLiveDraft(page: SitePage) {
+  if (isContentPage(page)) return discardLiveContentDraft(page);
   await discardDraft(pathFor(page.id));
   return getLivePage(page.id);
 }
 export async function restoreLive(page: SitePage, n: number) {
+  if (isContentPage(page)) return restoreLiveContent(page, n);
   await restoreVersion(pathFor(page.id), n);
   return getLivePage(page.id);
 }
 export async function saveLiveSeo(page: SitePage, seo: { title: string; description: string }) {
+  if (isContentPage(page)) return saveLiveContentSettings(page, seo);
   const doc = page.raw as PageDoc;
   await saveDoc<PageDoc>(pathFor(page.id), { ...doc, seo: { ogImage: null, ...doc.seo, title: seo.title || null, description: seo.description || null } }, ["key"]);
   return getLivePage(page.id);

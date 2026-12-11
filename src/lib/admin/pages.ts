@@ -1,5 +1,6 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
+import { createLiveContent, getLiveContent, isContentId, listLiveContent } from "@/lib/admin/content-live";
 import { demo } from "@/lib/admin/data";
 import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
 
@@ -50,6 +51,8 @@ export type SitePage = {
   hasDraft?: boolean;
   /** Live mode: the API document the sections came from (kept for saving). */
   raw?: unknown;
+  /** The sections are fixed by the API record (people, practice areas): no adding, moving or removing. */
+  fixedLayout?: boolean;
 };
 
 const f = (key: string, label: string, value: string, type: FieldType = "text", extra: Partial<SectionField> = {}): SectionField => ({ key, label, type, value, ...extra });
@@ -305,6 +308,9 @@ export async function getPage(id: string): Promise<SitePage | null> {
   if (!DEMO && PAGE_KEYS[id]) {
     return getLivePage(id);
   }
+  if (!DEMO && isContentId(id)) {
+    return getLiveContent(id);
+  }
   await loadPeopleFromPublicSite();
   // Fill the stored page itself (not a copy), so every later visit gets the same real content.
   const stored = find(id);
@@ -314,6 +320,9 @@ export async function getPage(id: string): Promise<SitePage | null> {
   return demo("This page", () => find(id));
 }
 export async function listPages(kind: PageKind) {
+  if (!DEMO && (kind === "person" || kind === "practice-area")) {
+    return listLiveContent(kind);
+  }
   if (kind === "person") {
     await loadPeopleFromPublicSite();
   }
@@ -350,6 +359,9 @@ export function savePageSettings(id: string, patch: Pick<SitePage, "title" | "pa
   });
 }
 export function createPage(kind: PageKind, input: { title: string; slug: string; meta?: Record<string, string> }) {
+  if (!DEMO && (kind === "person" || kind === "practice-area")) {
+    return createLiveContent(kind, input);
+  }
   return demo("Creating pages", () => {
     if (PAGES.some((p) => p.id === input.slug)) throw new Error(`There is already a page at that address.`);
     const base =
