@@ -9,6 +9,7 @@ import {
   updateLiveMessage,
 } from "@/lib/admin/inbox-live";
 import { addLiveMedia, deleteLiveMedia, listLiveMedia, updateLiveMedia } from "@/lib/admin/media-live";
+import { inviteLiveUser, listLiveUsers, updateLiveUser } from "@/lib/admin/settings-live";
 
 /**
  * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
@@ -339,10 +340,12 @@ const users: TeamUser[] = [
 ];
 
 export function listUsers() {
+  if (!DEMO) return listLiveUsers();
   return demo("Users & roles", () => users);
 }
 
 export function inviteUser(input: { name: string; email: string; role: Role }) {
+  if (!DEMO) return inviteLiveUser(input);
   return demo("Users & roles", () => {
     if (users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) throw new Error("Someone with that email is already a user.");
     const u: TeamUser = { id: demoId(), ...input, lastActiveAt: null, status: "invited", twoStep: false };
@@ -352,6 +355,7 @@ export function inviteUser(input: { name: string; email: string; role: Role }) {
 }
 
 export function updateUser(id: string, patch: Partial<Pick<TeamUser, "role" | "status">>) {
+  if (!DEMO) return updateLiveUser(id, patch);
   return demo("Users & roles", () => {
     const u = users.find((x) => x.id === id);
     if (!u) throw new Error("That user no longer exists.");

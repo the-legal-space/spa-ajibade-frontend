@@ -1,5 +1,5 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
-import { LAWYERS, NotConnectedError, OFFICES, demo, listBookings, listMessages, type Office } from "@/lib/admin/data";
+import { LAWYERS, OFFICES, demo, listBookings, listMessages, type Office } from "@/lib/admin/data";
 import {
   deleteLiveFaq,
   getLiveAnnouncement,
@@ -13,6 +13,19 @@ import {
   saveLiveMenu,
   saveLiveSimpleBlock,
 } from "@/lib/admin/blocks-live";
+import {
+  addLiveRedirect,
+  deleteLiveRedirect,
+  getLiveGeneral,
+  getLiveNotifications,
+  listLiveRedirects,
+  listLiveTrash,
+  purgeLiveTrash,
+  restoreLiveTrash,
+  saveLiveGeneral,
+  saveLiveNotifications,
+  searchLive,
+} from "@/lib/admin/settings-live";
 
 /**
  * Sample data for AI chats, shared blocks, site settings and global search, shaped after part 2 of the admin
@@ -353,8 +366,8 @@ let NOTIFY: Notify[] = OFFICES.map((o) => ({
   bookings: [`${o.toLowerCase()}office@spaajibade.com`],
   messages: [`${o.toLowerCase()}office@spaajibade.com`],
 }));
-export const getNotifications = () => demo("Notifications", () => NOTIFY);
-export const saveNotifications = (n: Notify[]) => demo("Saving notifications", () => (NOTIFY = n));
+export const getNotifications = () => (DEMO ? demo("Notifications", () => NOTIFY) : getLiveNotifications());
+export const saveNotifications = (n: Notify[]) => (DEMO ? demo("Saving notifications", () => (NOTIFY = n)) : saveLiveNotifications(n));
 
 export type Redirect = { id: string; from: string; to: string; hits: number; addedAt: string };
 let REDIRECTS: Redirect[] = [
@@ -362,8 +375,9 @@ let REDIRECTS: Redirect[] = [
   { id: "r2", from: "/wp-content/uploads/2023/05/Firm-Profile.pdf", to: "/documents/firm-profile-2026.pdf", hits: 96, addedAt: daysAgo(40) },
   { id: "r3", from: "/our-team/", to: "/our-people/", hits: 1288, addedAt: daysAgo(60) },
 ];
-export const listRedirects = () => demo("Redirects", () => REDIRECTS);
+export const listRedirects = () => (DEMO ? demo("Redirects", () => REDIRECTS) : listLiveRedirects());
 export function addRedirect(from: string, to: string) {
+  if (!DEMO) return addLiveRedirect(from, to);
   return demo("Saving redirects", () => {
     const clean = (p: string) => (p.startsWith("http") ? p : `/${p.replace(/^\/+/, "")}`);
     if (REDIRECTS.some((r) => r.from === clean(from))) throw new Error(`${clean(from)} already redirects somewhere.`);
@@ -372,7 +386,7 @@ export function addRedirect(from: string, to: string) {
     return r;
   });
 }
-export const deleteRedirect = (id: string) => demo("Deleting redirects", () => void (REDIRECTS = REDIRECTS.filter((r) => r.id !== id)));
+export const deleteRedirect = (id: string) => (!DEMO ? deleteLiveRedirect(id) : demo("Deleting redirects", () => void (REDIRECTS = REDIRECTS.filter((r) => r.id !== id))));
 
 export type Integration = { id: string; name: string; text: string; connected: boolean; account?: string };
 let INTEGRATIONS: Integration[] = [
@@ -410,9 +424,9 @@ let TRASH: TrashItem[] = [
   { id: "t2", label: "Practice area: Aviation and Aircraft Financing", deletedBy: "Ada", deletedAt: daysAgo(20), daysLeft: 10 },
   { id: "t3", label: "Media: luncheon-2024-hall.jpg", deletedBy: "Ada", deletedAt: daysAgo(26), daysLeft: 4 },
 ];
-export const listTrash = () => demo("Trash", () => TRASH);
-export const restoreTrash = (id: string) => demo("Restoring", () => void (TRASH = TRASH.filter((t) => t.id !== id)));
-export const purgeTrash = (id: string) => demo("Deleting for good", () => void (TRASH = TRASH.filter((t) => t.id !== id)));
+export const listTrash = () => (DEMO ? demo("Trash", () => TRASH) : listLiveTrash());
+export const restoreTrash = (id: string) => (DEMO ? demo("Restoring", () => void (TRASH = TRASH.filter((t) => t.id !== id))) : restoreLiveTrash(id));
+export const purgeTrash = (id: string) => (DEMO ? demo("Deleting for good", () => void (TRASH = TRASH.filter((t) => t.id !== id))) : purgeLiveTrash(id));
 
 export type General = { siteName: string; tagline: string; titleTemplate: string; description: string };
 let GENERAL: General = {
@@ -421,16 +435,16 @@ let GENERAL: General = {
   titleTemplate: "%s | S.P.A. Ajibade & Co.",
   description: "A full-service Nigerian law firm with offices in Lagos, Abuja and Ibadan.",
 };
-export const getGeneral = () => demo("General settings", () => GENERAL);
-export const saveGeneral = (g: General) => demo("Saving settings", () => (GENERAL = g));
+export const getGeneral = () => (DEMO ? demo("General settings", () => GENERAL) : getLiveGeneral(GENERAL));
+export const saveGeneral = (g: General) => (DEMO ? demo("Saving settings", () => (GENERAL = g)) : saveLiveGeneral(g));
 
 // --- Global search (top bar) ------------------------------------------------------------------------------
 
-export type SearchHit = { group: "People" | "Bookings" | "Messages" | "AI chats" | "Shared blocks" | "Settings"; label: string; detail: string; href: string };
+export type SearchHit = { group: "People" | "Practice areas" | "Insights" | "Careers" | "Pages" | "Bookings" | "Messages" | "AI chats" | "Shared blocks" | "Settings"; label: string; detail: string; href: string };
 export async function searchAdmin(q: string): Promise<SearchHit[]> {
   const needle = q.trim().toLowerCase();
   if (needle.length < 2) return [];
-  if (!DEMO) throw new NotConnectedError("Search");
+  if (!DEMO) return searchLive(needle);
   const [{ bookings }, messages, { chats }] = await Promise.all([listBookings(), listMessages(), listChats()]);
   const has = (...v: (string | null | undefined)[]) => v.some((x) => x?.toLowerCase().includes(needle));
   const hits: SearchHit[] = [
