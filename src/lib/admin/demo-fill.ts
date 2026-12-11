@@ -63,13 +63,20 @@ export function groupForRole(role: string): PersonGroup {
   return "Associates";
 }
 
-// Pages we have already filled, so edits made in the editor aren't overwritten on the next load.
-const filled = new Set<string>();
+// Each page's fill, started once, so edits made in the editor aren't overwritten on the next load.
+// Kept as a promise so a screen and the background preload asking at the same time both wait for it.
+const fills = new Map<string, Promise<void>>();
 
-export async function fillFromPublicSite(page: SitePage) {
-  if (filled.has(page.id)) return;
-  filled.add(page.id);
+export function fillFromPublicSite(page: SitePage) {
+  let fill = fills.get(page.id);
+  if (!fill) {
+    fill = fillPage(page);
+    fills.set(page.id, fill);
+  }
+  return fill;
+}
 
+async function fillPage(page: SitePage) {
   for (const section of page.sections) {
     let items: Item[] | null = null;
     if (section.shared) {

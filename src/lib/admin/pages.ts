@@ -272,11 +272,14 @@ for (const p of PAGES) {
 const find = (id: string) => PAGES.find((p) => p.id === id) ?? null;
 
 // Demo mode: swap the sample people for everyone on the live site, once, keeping the site's order.
-let peopleLoaded = false;
-async function loadPeopleFromPublicSite() {
-  if (!DEMO || peopleLoaded) return;
-  peopleLoaded = true;
-
+// Started once; callers arriving while it runs wait for the same load.
+let peopleLoad: Promise<void> | null = null;
+function loadPeopleFromPublicSite() {
+  if (!DEMO) return Promise.resolve();
+  if (!peopleLoad) peopleLoad = loadPeople();
+  return peopleLoad;
+}
+async function loadPeople() {
   const people = await fetchPublicPeople();
   if (people.length === 0) return;
 
