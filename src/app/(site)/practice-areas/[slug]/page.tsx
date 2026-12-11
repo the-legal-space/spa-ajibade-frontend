@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, Mail } from "lucide-react";
 import {
   getPage,
@@ -19,6 +19,7 @@ import { InsightCard } from "@/components/sections/cards";
 import { Eyebrow, Heading, Section } from "@/components/ui/primitives";
 import { Media } from "@/components/ui/media";
 import { SocialIcon } from "@/components/ui/social-icons";
+import { CmsIcon } from "@/components/ui/icon";
 import { SmartLink } from "@/components/ui/smart-link";
 import { buttonClass } from "@/components/ui/button";
 import { ScrollRail } from "@/components/home/scroll-rail";
@@ -31,7 +32,7 @@ async function load(slug: string) {
   try {
     return await getPracticeArea(slug);
   } catch (e) {
-    if (e instanceof ApiNotFoundError) notFound();
+    if (e instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/practice-areas/${slug}`);
     throw e;
   }
 }
@@ -59,8 +60,9 @@ export default async function PracticeAreaPage({ params }: Props) {
   // Titled services replaced the old plain-string list; fall back so older payloads still render.
   const coreServices = area.coreServices?.length
     ? area.coreServices
-    : (area.keyServices ?? []).map((title) => ({ title, description: null }));
-  const contacts = area.lead ? [area.lead] : (area.contacts ?? []);
+    : (area.keyServices ?? []).map((title) => ({ title, description: null, icon: null }));
+  // Key contacts come in the firm's order and the first is also the lead (A5); older payloads send only `lead`.
+  const contacts = area.keyContacts?.length ? area.keyContacts : area.lead ? [area.lead] : (area.contacts ?? []);
   const related = area.recentPublications ?? area.relatedInsights ?? [];
   const allAreas = area.siblings ?? [];
   const areasLabel = navLabel(site.nav, "/practice-areas");
@@ -144,7 +146,7 @@ export default async function PracticeAreaPage({ params }: Props) {
                       key={s.title}
                       className="flex min-h-35 flex-col justify-between rounded-xl bg-mist p-4 transition-shadow duration-200 hover:shadow-xs"
                     >
-                      <PracticeMark />
+                      {s.icon ? <CmsIcon name={s.icon} className="size-6" /> : <PracticeMark />}
                       <div className="mt-6">
                         <p className="font-serif text-lg leading-snug">
                           {s.title}
@@ -239,7 +241,7 @@ export default async function PracticeAreaPage({ params }: Props) {
         </Section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="practice-areas" />
     </>
   );
 }

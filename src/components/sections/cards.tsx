@@ -84,13 +84,20 @@ const MANDATE_LINK = {
  * a short summary and "Discuss a Mandate". On touch screens the "+" toggles the panel.
  * The name still opens the attorney's profile.
  */
+/** What a directory card shows (A6: the People page's `directoryCard`). Both on unless the editor turns them off. */
+export type PersonCardOptions = { showTitle?: boolean; showPracticeAreas?: boolean };
+
 export function PersonCard({
   person,
   details,
+  options,
 }: {
   person: PersonSummary;
   details?: PersonCardDetails;
+  options?: PersonCardOptions | null;
 }) {
+  const showTitle = options?.showTitle ?? true;
+  const showPracticeAreas = options?.showPracticeAreas ?? true;
   const href = `/people/${person.slug}`;
   const [open, setOpen] = useState(false);
   const panelId = `person-panel-${person.slug}`;
@@ -151,9 +158,9 @@ export function PersonCard({
               "group-data-open/card:opacity-100 group-data-open/card:delay-200",
             )}
           >
-            <p className="text-lg leading-tight">{person.roleLabel}</p>
-            <ul className="mt-3 flex min-h-6 flex-wrap gap-1.5">
-              {(details?.practiceAreas ?? person.practiceAreas).slice(0, 1).map((area) => (
+            {showTitle ? <p className="text-lg leading-tight">{person.roleLabel}</p> : null}
+            <ul className={cn("flex flex-wrap gap-1.5", showTitle && "mt-3", showPracticeAreas && "min-h-6")}>
+              {(showPracticeAreas ? (details?.practiceAreas ?? person.practiceAreas) : []).slice(0, 1).map((area) => (
                 <li key={area.slug} className="max-w-full">
                   <Link
                     href={`/practice-areas/${area.slug}`}
@@ -194,9 +201,11 @@ export function PersonCard({
               {person.displayName}
             </Link>
           </h3>
-          <p className="truncate text-base leading-6 tracking-[-0.02em] text-mist">
-            {person.roleLabel}
-          </p>
+          {showTitle ? (
+            <p className="truncate text-base leading-6 tracking-[-0.02em] text-mist">
+              {person.roleLabel}
+            </p>
+          ) : null}
         </div>
         {person.linkedinUrl ? (
           <motion.a

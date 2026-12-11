@@ -76,3 +76,14 @@ export function withoutDefaultFocus<T extends { focalPoint?: { x: number; y: num
   const f = img.focalPoint;
   return f && f.x === 0.5 && f.y === 0.5 ? { ...img, focalPoint: null } : img;
 }
+
+/** The firm's time zone: booking slots and event times are shown in Lagos time. */
+export const LAGOS_TZ = "Africa/Lagos";
+
+/** A date and/or time in Lagos time, e.g. "Thu, 18 Dec 2026, 10:00". Empty for a missing or invalid value. */
+export function formatLagos(iso: string | null | undefined, options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" }) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", { timeZone: LAGOS_TZ, ...options }).format(d);
+}

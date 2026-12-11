@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ApiNotFoundError } from "@/lib/api/client";
 import { getRecognitionDirectory } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
@@ -17,7 +17,7 @@ async function load(slug: string) {
   try {
     return await getRecognitionDirectory(slug);
   } catch (error) {
-    if (error instanceof ApiNotFoundError) notFound();
+    if (error instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/recognitions/${slug}`);
     throw error;
   }
 }

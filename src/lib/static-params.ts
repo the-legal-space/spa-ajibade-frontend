@@ -1,5 +1,5 @@
 import "server-only";
-import { getInsights, getJobs, getPage, getPeople, getPracticeAreas } from "@/lib/api/endpoints";
+import { getInsights, getJobs, getPage, getPeople, getPracticeAreas, getSite } from "@/lib/api/endpoints";
 import { MOCK_CSR_STORIES } from "@/lib/mock/csr-stories";
 
 /**
@@ -26,4 +26,23 @@ export const staticParams = {
   recognitions: async () =>
     (await getPage("about")).awardsList.items.filter((i) => i.slug).map((i) => ({ slug: i.slug as string })),
   responsibleBusiness: async () => MOCK_CSR_STORIES.map((s) => ({ slug: s.slug })),
+  // The catch-all route: legal pages beyond Terms and Privacy (footer links) and custom pages the menu links
+  // to. The API has no public list of custom pages, so one only linked from elsewhere isn't exported.
+  extraPages: async () => {
+    const site = await getSite();
+    const hrefs = [
+      ...site.footer.legalLinks.map((l) => l.href),
+      ...site.footer.links.map((l) => l.href),
+      ...site.nav.flatMap((n) => [n.href, ...n.children.map((c) => c.href)]),
+      ...site.topBarLinks.map((l) => l.href),
+    ];
+    const taken = new Set(["", "about", "careers", "discuss", "faq", "forward", "insights", "offices", "people", "practice-areas", "privacy", "recognitions", "responsible-business", "terms", "unsubscribe", "admin"]);
+    const slugs = new Set<string>();
+    for (const href of hrefs) {
+      const m = /^\/(?:legal\/)?([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(href.split(/[?#]/)[0] ?? "");
+      if (m?.[1] && !taken.has(m[1])) slugs.add(m[1]);
+    }
+    // An empty list counts as "missing" for the export: one placeholder page is built instead (it 404s).
+    return slugs.size > 0 ? [...slugs].map((slug) => ({ slug: [slug] })) : [{ slug: ["none"] }];
+  },
 };

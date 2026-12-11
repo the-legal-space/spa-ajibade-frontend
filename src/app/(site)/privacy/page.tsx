@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 import { PageEnd } from "@/components/sections/page-end";
+import { LegalDocument, legalUpdated } from "@/components/sections/legal-document";
+import { getLegalPage } from "@/lib/api/endpoints";
 import { LegalHero } from "@/components/sections/legal-hero";
 import { PrivacyTableOfContents } from "@/components/sections/privacy-toc";
 
-export const metadata: Metadata = {
+const staticMetadata: Metadata = {
   title: "Privacy Policy",
-  robots: { index: false },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const legal = await getLegalPage("privacy").catch(() => null);
+  // Hidden from search engines unless the firm unticks "noindex" in the CMS (A10).
+  return { ...staticMetadata, ...(legal ? { title: legal.title } : {}), robots: { index: !(legal?.noindex ?? true) } };
+}
 
 const glossary = [
   ["Data Subject", "An individual to whom personal data relates or any person who can be identified directly or indirectly."],
@@ -22,7 +29,11 @@ const glossary = [
   ["Data Subject Access Request", "A formal request for a copy of personal data held by the firm."],
 ];
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const legal = await getLegalPage("privacy").catch(() => null);
+  // The CMS version once it has numbered sections (A10); until then the approved text below, with the CMS's date.
+  if (legal && legal.sections.length > 0) return <LegalDocument page={legal} />;
+  const updated = legalUpdated(legal?.updatedAt);
   return (
     <>
       <LegalHero title="Privacy Policy" />
@@ -31,7 +42,7 @@ export default function PrivacyPage() {
           <PrivacyTableOfContents />
 
           <div className="min-w-0 text-[15px] leading-8 text-ink-800 md:text-base md:leading-8">
-            <p className="mb-8 text-sm text-stone">Last updated: 5th November, 2026.</p>
+            <p className="mb-8 text-sm text-stone">Last updated: {updated ?? "5th November, 2026"}.</p>
             <h2 id="introduction" className="font-serif text-3xl leading-tight text-ink md:text-4xl">
               1. Introduction
             </h2>
@@ -269,7 +280,7 @@ export default function PrivacyPage() {
           </div>
         </div>
       </section>
-      <PageEnd faq={false} />
+      <PageEnd faq={false} place="privacy" />
     </>
   );
 }

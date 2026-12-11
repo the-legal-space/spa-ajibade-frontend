@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Bot, ChevronDown, Menu, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import type { ApiLink, NavItem } from "@/lib/api/schemas";
+import type { ApiLink, NavItem, SystemPages } from "@/lib/api/schemas";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { buttonClass } from "@/components/ui/button";
@@ -103,7 +103,19 @@ function useIsOverDark(): boolean {
   return overDark;
 }
 
-export function Header({ nav, firmName, descriptor, cta }: { nav: NavItem[]; firmName: string; descriptor: string; cta: ApiLink | null }) {
+export function Header({
+  nav,
+  firmName,
+  descriptor,
+  cta,
+  searchText,
+}: {
+  nav: NavItem[];
+  firmName: string;
+  descriptor: string;
+  cta: ApiLink | null;
+  searchText?: SystemPages["search"];
+}) {
   const pathname = usePathname();
   const light = usesLightHeader(pathname);
   const overDark = useIsOverDark();
@@ -245,7 +257,7 @@ export function Header({ nav, firmName, descriptor, cta }: { nav: NavItem[]; fir
           ) : null}
         </AnimatePresence>
       </header>
-      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} firmName={firmName} descriptor={descriptor} />
+      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} firmName={firmName} descriptor={descriptor} text={searchText} />
     </>
   );
 }

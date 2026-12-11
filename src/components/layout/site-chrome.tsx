@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { getOffices, getPracticeAreas, getSite } from "@/lib/api/endpoints";
 import { SITE_URL } from "@/lib/env";
 import { TopBar } from "@/components/layout/top-bar";
+import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { ChatButton, Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { ActionsProvider } from "@/components/forms/actions-context";
@@ -75,15 +76,19 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
           offices={offices}
           faqs={chatFaqs}
         >
+          {site.announcement ? <AnnouncementBar announcement={site.announcement} /> : null}
           <TopBar
             settings={site.settings}
             email={offices.find((o) => /lagos/i.test(o.name))?.email}
+            links={site.topBarLinks}
           />
           <Header
             nav={filteredNav}
             firmName={site.settings.firmName}
             descriptor={site.settings.legalDescriptor}
-            cta={site.contactCallout.primaryCta}
+            // The header button the firm set (A3); "Discuss a Mandate" from the contact call-out until then.
+            cta={site.menuButton ?? site.contactCallout.primaryCta}
+            searchText={site.systemPages.search}
           />
           <main id="main" className="bg-white">
             {children}

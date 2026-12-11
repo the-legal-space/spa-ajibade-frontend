@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, Mail } from "lucide-react";
 import { getPage, getPerson, getProfilePublications, getSite } from "@/lib/api/endpoints";
 import { personPhoto } from "@/lib/figma-assets";
@@ -26,7 +26,7 @@ async function load(slug: string) {
   try {
     return await getPerson(slug);
   } catch (e) {
-    if (e instanceof ApiNotFoundError) notFound();
+    if (e instanceof ApiNotFoundError) await notFoundUnlessRedirected(`/people/${slug}`);
     throw e;
   }
 }
@@ -186,6 +186,20 @@ export default async function PersonPage({ params }: Props) {
               memberships={p.memberships ?? []}
               publications={p.publications ?? []}
             />
+            {/* What the directories say about the attorney (A6). */}
+            {p.recognition && p.recognition.length > 0 ? (
+              <div className="mt-8 flex flex-col gap-4">
+                {p.recognition.map((r, i) => (
+                  <figure key={i} className="border-l-2 border-ink pl-4">
+                    <blockquote className="font-serif text-lg italic leading-8 text-ink">“{r.quote}”</blockquote>
+                    <figcaption className="mt-1 text-sm text-stone">
+                      {r.source}
+                      {r.year ? `, ${r.year}` : ""}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : null}
             {mandate ? (
               <SmartLink
                 link={mandate}
@@ -238,7 +252,7 @@ export default async function PersonPage({ params }: Props) {
         </Section>
       ) : null}
 
-      <PageEnd />
+      <PageEnd place="people" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

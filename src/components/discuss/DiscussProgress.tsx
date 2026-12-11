@@ -4,9 +4,12 @@ const STEP_LABELS = ["Your Info", "Select Staff", "Book Time"];
 
 interface BookingProgressProps {
   currentStep: number;
+  /** The firm's step names (A3 `systemPages.mandate.stepNames`); the site's own until set. */
+  labels?: string[];
 }
 
-export default function BookingProgress({ currentStep }: BookingProgressProps) {
+export default function BookingProgress({ currentStep, labels }: BookingProgressProps) {
+  const names = STEP_LABELS.map((label, i) => labels?.[i] || label);
   return (
     <div
       className="progress-track"
@@ -17,7 +20,7 @@ export default function BookingProgress({ currentStep }: BookingProgressProps) {
       aria-valuemax={3}
     >
       <div className="progress-steps">
-        {STEP_LABELS.map((label, i) => {
+        {names.map((label, i) => {
           const step = i + 1;
           return (
             <Fragment key={label}>

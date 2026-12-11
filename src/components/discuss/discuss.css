@@ -968,3 +968,26 @@
   color: var(--text-primary);
   font-weight: 500;
 }
+
+/* Bookings from the CMS (A13): lawyers' photos in the round avatars, and the meeting-mode choice. */
+.booking-app .staff-card-avatar,
+.booking-app .booking-avatar {
+  overflow: hidden;
+}
+.booking-app .staff-card-avatar img,
+.booking-app .booking-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.booking-app .mode-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.booking-app .mode-options .slot-btn {
+  width: auto;
+  padding-inline: 14px;
+}
