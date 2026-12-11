@@ -10,6 +10,16 @@ import {
   saveLiveContentDraft,
   saveLiveContentSettings,
 } from "@/lib/admin/content-live";
+import {
+  discardLiveMorePageDraft,
+  getLiveMorePageVersionSections,
+  isMorePage,
+  isMorePageId,
+  publishLiveMorePage,
+  restoreLiveMorePage,
+  saveLiveMorePageDraft,
+  saveLiveMorePageSettings,
+} from "@/lib/admin/more-pages-live";
 
 /**
  * The page editor against the real API (GET/PUT /admin/pages/{key}).
@@ -65,7 +75,7 @@ type Link = { label: string; href: string; style?: string };
 const isLink = (v: unknown): v is Link => !!v && typeof v === "object" && !Array.isArray(v) && "href" in v && "label" in v;
 
 /** Text, link and image fields found in an object, two levels deep. Keys are paths inside the object. */
-function fieldsOf(obj: Record<string, unknown>, expanded: Record<string, Expanded>, prefix = "", depth = 0): SectionField[] {
+export function fieldsOf(obj: Record<string, unknown>, expanded: Record<string, Expanded>, prefix = "", depth = 0): SectionField[] {
   const out: SectionField[] = [];
   for (const [k, v] of Object.entries(obj)) {
     const key = prefix ? `${prefix}.${k}` : k;
@@ -85,7 +95,7 @@ function fieldsOf(obj: Record<string, unknown>, expanded: Record<string, Expande
   return out;
 }
 
-function setPath(obj: Record<string, unknown>, path: string, value: string, kind: SectionField["type"]) {
+export function setPath(obj: Record<string, unknown>, path: string, value: string, kind: SectionField["type"]) {
   const parts = path.split(".");
   let o: Record<string, unknown> = obj;
   for (const p of parts.slice(0, -1)) o = (o[p] ??= {}) as Record<string, unknown>;
@@ -190,17 +200,20 @@ export async function getLivePage(id: string) {
 }
 export async function getLiveVersionSections(id: string, n: number) {
   if (isContentId(id)) return getLiveContentVersionSections(id, n);
+  if (isMorePageId(id)) return getLiveMorePageVersionSections(id, n);
   return toSections(await getVersion<PageDoc>(pathFor(id), n));
 }
 /** Saves the sections as a draft. Saving never changes the live site. */
 export async function saveLiveDraft(page: SitePage, sections: Section[]) {
   if (isContentPage(page)) return saveLiveContentDraft(page, sections);
+  if (isMorePage(page)) return saveLiveMorePageDraft(page, sections);
   const doc = await saveDoc<PageDoc>(pathFor(page.id), applySections(page.raw as PageDoc, sections), ["key"]);
   return toSitePage(page.id, doc, page.versions);
 }
 /** Saves (if anything changed) and publishes now, or schedules for `at`. */
 export async function publishLive(page: SitePage, sections: Section[] | null, opts: { note: string; at?: string }) {
   if (isContentPage(page)) return publishLiveContent(page, sections, opts);
+  if (isMorePage(page)) return publishLiveMorePage(page, sections, opts);
   const path = pathFor(page.id);
   if (sections) await saveDoc<PageDoc>(path, applySections(page.raw as PageDoc, sections), ["key"]);
   await publishDoc(path, opts);
@@ -208,16 +221,19 @@ export async function publishLive(page: SitePage, sections: Section[] | null, op
 }
 export async function discardLiveDraft(page: SitePage) {
   if (isContentPage(page)) return discardLiveContentDraft(page);
+  if (isMorePage(page)) return discardLiveMorePageDraft(page);
   await discardDraft(pathFor(page.id));
   return getLivePage(page.id);
 }
 export async function restoreLive(page: SitePage, n: number) {
   if (isContentPage(page)) return restoreLiveContent(page, n);
+  if (isMorePage(page)) return restoreLiveMorePage(page, n);
   await restoreVersion(pathFor(page.id), n);
   return getLivePage(page.id);
 }
 export async function saveLiveSeo(page: SitePage, seo: { title: string; description: string }) {
   if (isContentPage(page)) return saveLiveContentSettings(page, seo);
+  if (isMorePage(page)) return saveLiveMorePageSettings(page, seo);
   const doc = page.raw as PageDoc;
   await saveDoc<PageDoc>(pathFor(page.id), { ...doc, seo: { ogImage: null, ...doc.seo, title: seo.title || null, description: seo.description || null } }, ["key"]);
   return getLivePage(page.id);

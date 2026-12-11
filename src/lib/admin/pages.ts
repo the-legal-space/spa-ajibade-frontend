@@ -1,6 +1,7 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
 import { createLiveContent, getLiveContent, isContentId, listLiveContent } from "@/lib/admin/content-live";
+import { createLiveMorePage, getLiveMorePage, isMorePageId, listLiveCustomPages, listLiveLegalPages } from "@/lib/admin/more-pages-live";
 import { demo } from "@/lib/admin/data";
 import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
 
@@ -311,6 +312,9 @@ export async function getPage(id: string): Promise<SitePage | null> {
   if (!DEMO && isContentId(id)) {
     return getLiveContent(id);
   }
+  if (!DEMO && isMorePageId(id)) {
+    return getLiveMorePage(id);
+  }
   await loadPeopleFromPublicSite();
   // Fill the stored page itself (not a copy), so every later visit gets the same real content.
   const stored = find(id);
@@ -323,13 +327,23 @@ export async function listPages(kind: PageKind) {
   if (!DEMO && (kind === "person" || kind === "practice-area")) {
     return listLiveContent(kind);
   }
+  if (!DEMO && kind === "legal") {
+    return listLiveLegalPages();
+  }
   if (kind === "person") {
     await loadPeopleFromPublicSite();
   }
   return demo("Pages", () => PAGES.filter((p) => p.kind === kind));
 }
 export const OTHER_PAGE_IDS = ["faq", "discuss", "unsubscribe", "not-found"];
-export const listOtherPages = () => demo("Pages", () => PAGES.filter((p) => OTHER_PAGE_IDS.includes(p.id)));
+export async function listOtherPages() {
+  if (!DEMO) {
+    // The FAQ page is one of the fixed pages; the rest are pages added in the admin.
+    const [faq, custom] = await Promise.all([getLivePage("faq"), listLiveCustomPages()]);
+    return [faq, ...custom];
+  }
+  return demo("Pages", () => PAGES.filter((p) => OTHER_PAGE_IDS.includes(p.id)));
+}
 
 /** Publish or schedule a whole page (its current sections). Adds a version. */
 export function publishPage(id: string, sections: Section[], opts: { by: string; note: string; at?: string }) {
@@ -361,6 +375,9 @@ export function savePageSettings(id: string, patch: Pick<SitePage, "title" | "pa
 export function createPage(kind: PageKind, input: { title: string; slug: string; meta?: Record<string, string> }) {
   if (!DEMO && (kind === "person" || kind === "practice-area")) {
     return createLiveContent(kind, input);
+  }
+  if (!DEMO && (kind === "legal" || kind === "page")) {
+    return createLiveMorePage(kind, input);
   }
   return demo("Creating pages", () => {
     if (PAGES.some((p) => p.id === input.slug)) throw new Error(`There is already a page at that address.`);
