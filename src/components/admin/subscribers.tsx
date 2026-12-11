@@ -10,6 +10,7 @@ import {
   type Page,
   type Subscriber,
 } from "@/lib/admin/api";
+import { ROW_ARROW } from "@/components/admin/ui";
 
 const PAGE_SIZE = 20;
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -135,7 +136,7 @@ export function SubscribersView() {
               <tr
                 key={s.id}
                 onClick={() => setOpen(s)}
-                className="cursor-pointer border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
+                className="group cursor-pointer border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
               >
                 <td className="max-w-0 truncate px-5 py-4 font-medium sm:max-w-none">
                   <button type="button" className="truncate text-left" onClick={() => setOpen(s)}>
@@ -149,8 +150,10 @@ export function SubscribersView() {
                     <span className="size-1.5 rounded-full bg-card-blue" aria-hidden /> Subscribed
                   </span>
                 </td>
-                <td className="pr-4 text-stone">
-                  <ChevronRight className="size-4" aria-hidden />
+                <td className="pr-3">
+                  <span className={ROW_ARROW}>
+                    <ChevronRight className="size-4" aria-hidden />
+                  </span>
                 </td>
               </tr>
             ))}

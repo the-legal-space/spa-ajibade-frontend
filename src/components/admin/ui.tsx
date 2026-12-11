@@ -229,9 +229,13 @@ export function Table({ head, children, footer }: { head: string[]; children: Re
   );
 }
 
+/** The round arrow at the end of a list row. It darkens when the row or the arrow is hovered. */
+export const ROW_ARROW =
+  "flex size-8 items-center justify-center rounded-full text-stone transition-colors group-hover:bg-black/[0.05] group-hover:text-ink hover:bg-black/[0.08]";
+
 export function RowLink({ href, cells }: { href: string; cells: React.ReactNode[] }) {
   return (
-    <tr className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
+    <tr className="group border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
       {cells.map((c, i) => (
         <td key={i} className="px-4 py-4 align-middle first:pl-5">
           {i === 0 ? (
@@ -243,8 +247,8 @@ export function RowLink({ href, cells }: { href: string; cells: React.ReactNode[
           )}
         </td>
       ))}
-      <td className="pr-4 text-stone">
-        <Link href={href} aria-hidden tabIndex={-1}>
+      <td className="pr-3">
+        <Link href={href} aria-hidden tabIndex={-1} className={ROW_ARROW}>
           <ChevronRight className="size-4" />
         </Link>
       </td>
