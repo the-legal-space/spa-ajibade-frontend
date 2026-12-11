@@ -188,14 +188,14 @@ function practicePage(id: string, title: string, contacts: string, posts: number
 export type PersonGroup = "Management" | "Partners" | "Associates" | "Consultants";
 const PEOPLE: [string, string, PersonGroup, string, string][] = [
   ["babatunde-ajibade", "Dr. Babatunde Ajibade, SAN, FCIArb", "Management", "Managing Partner", "Dispute Resolution"],
-  ["olubanke-alabi-johnson", "Olubanke Alabi-Johnson", "Management", "Chief Operating Officer", "—"],
+  ["olubanke-afolabi-johnson", "Olubanke Afolabi-Johnson", "Management", "Chief Operating Officer", "—"],
   ["john-onyido", "Dr. John Onyido", "Partners", "Partner", "Intellectual Property, Tax"],
   ["kolawole-mayomi", "Dr. Kolawole Mayomi, FCIArb", "Partners", "Partner", "Dispute Resolution"],
   ["clement-afolabi", "Clement Afolabi", "Associates", "Senior Associate", "Corporate"],
   ["attah-akejelu", "Attah Akejelu", "Associates", "Associate", "Energy"],
-  ["albright-ehimen", "Albright Ehimen", "Associates", "Associate", "Real Estate"],
+  ["albright-ehimze", "Albright Ehimze", "Associates", "Trainee Associate", "Real Estate"],
   ["faruq-anifowose", "Faruq Anifowose", "Associates", "Associate", "Tax"],
-  ["consultant", "[Consultant name]", "Consultants", "Consultant", "Telecoms"],
+  ["andrea-ajibade", "Dr. Andrea Ajibade", "Consultants", "Consultant", "—"],
 ];
 /** Portraits the site already has, for the demo previews. */
 const PORTRAITS = new Set(["babatunde-ajibade", "emmanuel-bassey", "john-onyido", "kolawole-mayomi", "mindy-okibe"]);

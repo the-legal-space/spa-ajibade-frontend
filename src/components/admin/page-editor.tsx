@@ -753,6 +753,11 @@ function SectionSummary({ section }: { section: Section }) {
   );
   const items = section.items ?? [];
 
+  // The site fills this section in, but there is nothing to show for this page yet.
+  if (section.items && items.length === 0 && texts.length === 0) {
+    return <span className="text-sm text-stone">Nothing to show yet.</span>;
+  }
+
   if (!image && texts.length === 0 && items.length === 0) {
     return <Wire look={section.look} />;
   }

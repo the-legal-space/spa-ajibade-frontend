@@ -6,6 +6,8 @@ import { getFooterOffices } from "@/lib/admin/content";
 import type { SitePage } from "@/lib/admin/pages";
 
 type PublicProfile = {
+  displayName: string;
+  roleLabel: string | null;
   bio: string | null;
   email: string | null;
   linkedinUrl: string | null;
@@ -53,6 +55,12 @@ async function fillPerson(page: SitePage) {
 
   for (const section of page.sections) {
     for (const field of section.fields) {
+      if (field.key === "name") {
+        field.value = profile.displayName;
+      }
+      if (field.key === "role" && profile.roleLabel) {
+        field.value = profile.roleLabel;
+      }
       if (field.key === "bio" && profile.bio) {
         field.value = htmlToText(profile.bio);
       }
