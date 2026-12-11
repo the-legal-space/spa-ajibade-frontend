@@ -422,7 +422,7 @@ export function PageEditor({ id }: { id: string }) {
                 onClick={() => (setOpenSlide(0), setOpen(s.id))}
                 className="block w-full p-4 text-left disabled:cursor-default"
               >
-                <Wire look={s.look} src={imageOf(s.fields)} />
+                <SectionSummary section={s} />
               </button>
             )}
           </li>
@@ -737,6 +737,62 @@ function Wire({
 }
 
 /** Renders a section's fields as a rough version of the live page. */
+// Fields that only matter inside the editor, not worth repeating on the card.
+const CARD_HIDDEN_KEYS = ["alt", "home"];
+
+/** A short look at what a section really says, for its card on the page. */
+function SectionSummary({ section }: { section: Section }) {
+  const image = imageOf(section.fields);
+  const texts = section.fields.filter(
+    (field) =>
+      (field.type === "text" ||
+        field.type === "long" ||
+        field.type === "link") &&
+      field.value &&
+      !CARD_HIDDEN_KEYS.includes(field.key),
+  );
+  const items = section.items ?? [];
+
+  if (!image && texts.length === 0 && items.length === 0) {
+    return <Wire look={section.look} />;
+  }
+
+  return (
+    <span className="flex gap-4">
+      {image && (
+        <span className="block h-24 w-20 shrink-0 overflow-hidden rounded-md bg-black/[0.06]">
+          <Pic src={image} />
+        </span>
+      )}
+      <span className="block min-w-0 flex-1 space-y-1.5 text-sm">
+        {texts.slice(0, 4).map((field) => (
+          <span key={field.key} className="flex gap-3">
+            <span className="w-28 shrink-0 text-stone">{field.label}</span>
+            <span
+              className={cn(
+                "min-w-0",
+                field.type === "long" ? "line-clamp-2" : "truncate",
+              )}
+            >
+              {field.value}
+            </span>
+          </span>
+        ))}
+        {items.slice(0, 4).map((item, index) => (
+          <span key={index} className="flex gap-3">
+            <span className="min-w-0 truncate font-medium">{item.title}</span>
+            {item.text && (
+              <span className="min-w-0 flex-1 truncate text-stone">
+                {item.text.split("\n")[0]}
+              </span>
+            )}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 // Short facts shown as "Label  value" rows under the text, like the contact block on a profile.
 const DETAIL_KEYS = ["areas", "email", "linkedin", "phone", "address"];
 
