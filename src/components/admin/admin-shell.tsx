@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Bell, ChevronRight, Loader2, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { AdminAuthProvider, useAdminAuth } from "@/components/admin/auth";
 import { LoginScreen } from "@/components/admin/login-screen";
 import { findNav, navFor } from "@/components/admin/nav";
 import { inboxCounts } from "@/lib/admin/data";
+import { preloadScreens } from "@/lib/admin/preload";
 import { GlobalSearch } from "@/components/admin/global-search";
 import { DEMO } from "@/lib/admin/demo";
 
@@ -41,7 +42,23 @@ function Frame({ children }: { children: React.ReactNode }) {
   const here = findNav(pathname);
   const [counts, setCounts] = useState<{ bookings: number; messages: number } | null>(null);
 
+  const router = useRouter();
+  const permissions = auth.user?.permissions;
+
   useEffect(() => setNavOpen(false), [pathname]);
+
+  // Once the admin has opened, load every screen in the sidebar in the background, so a click shows it at once.
+  useEffect(() => {
+    if (!permissions) return;
+    const hrefs = navFor(permissions).flatMap((group) => group.items.map((item) => item.href));
+    const timer = setTimeout(() => {
+      for (const href of hrefs) {
+        router.prefetch(href);
+      }
+      void preloadScreens(hrefs);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [permissions, router]);
   // Inbox badges; refreshed on every navigation so they drop as things are handled.
   useEffect(() => {
     inboxCounts().then(setCounts, () => setCounts(null));

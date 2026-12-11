@@ -50,7 +50,7 @@ const ICONS: Record<string, typeof Layers> = {
 
 /** Library › Shared blocks: the ten pieces that show on many pages. One edit updates every page. */
 export function BlocksView() {
-  const { data, error, loading, reload } = useAsync(listBlocks, []);
+  const { data, error, loading, reload } = useAsync(listBlocks, [], "blocks");
   return (
     <div>
       <PageHeader title="Shared blocks" chip={<CountChip>{BLOCKS.length} blocks</CountChip>} meta="One edit updates every page that shows the block" />

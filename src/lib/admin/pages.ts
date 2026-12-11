@@ -303,11 +303,12 @@ export async function getPage(id: string): Promise<SitePage | null> {
     return getLivePage(id);
   }
   await loadPeopleFromPublicSite();
-  const page = await demo("This page", () => find(id));
-  if (page && DEMO) {
-    await fillFromPublicSite(page);
+  // Fill the stored page itself (not a copy), so every later visit gets the same real content.
+  const stored = find(id);
+  if (stored && DEMO) {
+    await fillFromPublicSite(stored);
   }
-  return page;
+  return demo("This page", () => find(id));
 }
 export async function listPages(kind: PageKind) {
   if (kind === "person") {

@@ -55,7 +55,7 @@ const bookingHref = (b: Booking) => `/admin/bookings/view/?id=${encodeURICompone
 
 /** Inbox › Bookings: every "Discuss a Mandate" booking, as a week calendar or a filterable list. */
 export function BookingsView() {
-  const { data, error, loading, reload } = useAsync(listBookings, []);
+  const { data, error, loading, reload } = useAsync(listBookings, [], "bookings");
   const [view, setView] = useState<"calendar" | "list">("calendar");
   const [toast, showToast] = useToast();
   const bookings = data?.bookings ?? [];

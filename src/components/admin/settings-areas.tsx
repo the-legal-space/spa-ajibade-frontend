@@ -56,7 +56,7 @@ function SettingsHeader({ title, meta, actions }: { title: string; meta?: string
 
 /** General, plus the search defaults (page title template and description). */
 export function GeneralSettings() {
-  const { data, setData, error, loading, reload } = useAsync(getGeneral, []);
+  const { data, setData, error, loading, reload } = useAsync(getGeneral, [], "settings");
   const [g, setG] = useState<General | null>(null);
   const [toast, showToast] = useToast();
   useEffect(() => setG(data ?? null), [data]);

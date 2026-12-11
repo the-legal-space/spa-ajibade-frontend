@@ -41,7 +41,7 @@ const messageHref = (m: FirmMessage) => `/admin/messages/view/?id=${encodeURICom
 
 /** Inbox › Messages: what people send through "Message the firm". */
 export function MessagesView() {
-  const { data, error, loading, reload } = useAsync(listMessages, []);
+  const { data, error, loading, reload } = useAsync(listMessages, [], "messages");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | MessageStatus>("all");
   const messages = data ?? [];

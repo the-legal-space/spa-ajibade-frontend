@@ -25,7 +25,7 @@ import {
 
 /** Admin › Users & roles: who can sign in, what each role can do, and your own account. */
 export function UsersView() {
-  const { data, setData, error, loading, reload } = useAsync(listUsers, []);
+  const { data, setData, error, loading, reload } = useAsync(listUsers, [], "users");
   const [tab, setTab] = useState<"users" | "roles" | "me">("users");
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<TeamUser | null>(null);

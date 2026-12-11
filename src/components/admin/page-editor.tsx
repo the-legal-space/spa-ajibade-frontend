@@ -102,7 +102,7 @@ export function accessibilityIssues(sections: Section[]) {
 
 /** The editor for any website page: a stack of section cards, each opening the section editor with a live preview. */
 export function PageEditor({ id }: { id: string }) {
-  const { data, error, loading, reload } = useAsync(() => getPage(id), [id]);
+  const { data, error, loading, reload } = useAsync(() => getPage(id), [id], `page:${id}`);
   const [sections, setSections] = useState<Section[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [openSlide, setOpenSlide] = useState(0);

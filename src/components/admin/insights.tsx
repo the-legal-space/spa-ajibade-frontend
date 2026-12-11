@@ -44,7 +44,7 @@ const STATUS: Record<PostStatus, [string, "dot" | "amber" | "outline" | "new"]> 
 type Filter = "all" | "Insights" | "News" | "Newsletters" | "Events" | PostStatus;
 
 export function InsightsView() {
-  const { data, error, loading, reload } = useAsync(listPosts, []);
+  const { data, error, loading, reload } = useAsync(listPosts, [], "posts");
   const router = useRouter();
   const [tab, setTab] = useState<"all" | "calendar" | "landing">("all");
   const [filter, setFilter] = useState<Filter>("all");

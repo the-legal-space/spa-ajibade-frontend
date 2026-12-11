@@ -158,12 +158,12 @@ async function sendWithRefresh(path: string, init: RequestInit & { query?: Recor
 
 // --- Read cache ---------------------------------------------------------------------------------------------
 //
-// Admin reads are kept in memory for a minute, so moving between screens is instant and the API isn't asked
+// Admin reads are kept in memory for five minutes, so moving between screens is instant and the API isn't asked
 // for the same list twice. Identical reads in flight share one request. Any write (PUT, POST, PATCH, DELETE),
 // successful or not, drops the cached reads of what it touched, so a save, a publish or a "someone else saved
 // first" reload always fetches fresh. Signing in or out empties it. Nothing is stored on disk.
 
-const CACHE_MS = 60_000;
+const CACHE_MS = 5 * 60_000;
 const cache = new Map<string, { at: number; data: unknown }>();
 const inflight = new Map<string, Promise<unknown>>();
 /** Bumped on every clear, so a read that started before a write can't put stale data back. */

@@ -9,7 +9,7 @@ import { Button, Chips, CountChip, Dialog, EmptyRow, Field, LoadState, PageHeade
 type Filter = "all" | Opening["status"];
 
 export function CareersView() {
-  const { data, error, loading, reload } = useAsync(listOpenings, []);
+  const { data, error, loading, reload } = useAsync(listOpenings, [], "openings");
   const [tab, setTab] = useState<"all" | "landing">("all");
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");

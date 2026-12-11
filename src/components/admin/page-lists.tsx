@@ -48,7 +48,7 @@ export function LandingTabs<T extends string>({ landingId, tabs, value, onChange
 /* Practice Areas */
 
 export function PracticeAreasView() {
-  const { data, error, loading, reload } = useAsync(() => listPages("practice-area"), []);
+  const { data, error, loading, reload } = useAsync(() => listPages("practice-area"), [], "pages:practice-area");
   const [tab, setTab] = useState<"all" | "landing">("all");
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
@@ -175,7 +175,7 @@ function NewPracticeArea({ onClose }: { onClose: () => void }) {
 const GROUPS: PersonGroup[] = ["Management", "Partners", "Associates", "Consultants"];
 
 export function PeopleView() {
-  const { data, error, loading, reload } = useAsync(() => listPages("person"), []);
+  const { data, error, loading, reload } = useAsync(() => listPages("person"), [], "pages:person");
   const [tab, setTab] = useState<"all" | "landing">("all");
   const [group, setGroup] = useState<PersonGroup | "all">("all");
   const [q, setQ] = useState("");
@@ -314,7 +314,7 @@ function NewPerson({ onClose }: { onClose: () => void }) {
 /* Terms & Privacy and Other pages */
 
 export function PageListView({ kind, title, meta, newLabel, intro }: { kind: PageKind | "other"; title: string; meta: string; newLabel: string; intro: string }) {
-  const { data, error, loading, reload } = useAsync(() => (kind === "other" ? listOtherPages() : listPages(kind)), [kind]);
+  const { data, error, loading, reload } = useAsync(() => (kind === "other" ? listOtherPages() : listPages(kind)), [kind], `pages:${kind}`);
   const [adding, setAdding] = useState(false);
   return (
     <div>

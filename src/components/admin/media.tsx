@@ -35,7 +35,7 @@ const KIND_LABEL = { image: "Image", pdf: "PDF", video: "Video" } as const;
 
 /** Library › Media: every image, PDF and video the site uses, in folders. */
 export function MediaView() {
-  const { data, setData, error, loading, reload } = useAsync(listMedia, []);
+  const { data, setData, error, loading, reload } = useAsync(listMedia, [], "media");
   const [tab, setTab] = useState<"library" | "unused">("library");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<Kind>("all");

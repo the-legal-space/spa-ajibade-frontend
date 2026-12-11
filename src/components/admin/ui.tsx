@@ -6,25 +6,34 @@ import { ChevronLeft, ChevronRight, Loader2, Plug, Search, X } from "lucide-reac
 import { cn } from "@/lib/utils";
 import { NotConnectedError } from "@/lib/admin/data";
 import { AdminApiError } from "@/lib/admin/api";
+import { getScreenData, hasScreenData, setScreenData } from "@/lib/admin/screen-data";
 
-/** Loads data for a screen and keeps loading / error / reload state together. */
-export function useAsync<T>(load: () => Promise<T>, deps: React.DependencyList) {
-  const [data, setData] = useState<T | null>(null);
+/**
+ * Loads data for a screen and keeps loading / error / reload state together.
+ * With a `key`, the screen opens straight away with the data saved under it (from the background preload or
+ * the last visit), and the fresh copy replaces it quietly when it arrives.
+ */
+export function useAsync<T>(load: () => Promise<T>, deps: React.DependencyList, key?: string) {
+  const [data, setData] = useState<T | null>(() => (key && hasScreenData(key) ? getScreenData<T>(key) : null));
   const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !(key && hasScreenData(key)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps);
   const reload = useCallback(async () => {
-    setLoading(true);
+    // Saved data is already on screen, so refresh without bringing the spinner back.
+    const quiet = key !== undefined && hasScreenData(key);
+    if (!quiet) setLoading(true);
     setError(null);
     try {
-      setData(await run());
+      const value = await run();
+      if (key) setScreenData(key, value);
+      setData(value);
     } catch (e) {
       setError(e);
     } finally {
       setLoading(false);
     }
-  }, [run]);
+  }, [run, key]);
   useEffect(() => {
     void reload();
   }, [reload]);

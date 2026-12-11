@@ -1,4 +1,4 @@
-import { DEMO, daysAgo, demoDelay, demoId, weekAt } from "@/lib/admin/demo";
+import { DEMO, daysAgo, demoId, weekAt } from "@/lib/admin/demo";
 
 /**
  * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
@@ -16,7 +16,6 @@ export class NotConnectedError extends Error {
 
 export async function demo<T>(what: string, fn: () => T): Promise<T> {
   if (!DEMO) throw new NotConnectedError(what);
-  await demoDelay();
   return structuredClone(fn());
 }
 

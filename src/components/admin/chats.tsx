@@ -38,7 +38,7 @@ const ResultPill = ({ c }: { c: Chat }) =>
 
 /** Inbox › AI chats: every "Chat with us" conversation, and the questions SPAACO AI couldn't answer. */
 export function ChatsView() {
-  const { data, setData, error, loading, reload } = useAsync(listChats, []);
+  const { data, setData, error, loading, reload } = useAsync(listChats, [], "chats");
   const [tab, setTab] = useState<"all" | "unanswered">("all");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "unanswered" | "handed" | "week">("all");
