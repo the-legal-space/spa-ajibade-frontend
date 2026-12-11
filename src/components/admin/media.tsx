@@ -56,7 +56,7 @@ export function MediaView() {
     if (!list?.length) return;
     try {
       const added = await addMedia(
-        Array.from(list).map((f) => ({ name: f.name, type: f.type, size: f.size, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : null })),
+        Array.from(list).map((f) => ({ file: f, name: f.name, type: f.type, size: f.size, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : null })),
         folder === "all" ? null : folder,
       );
       setData([...added, ...files]);

@@ -8,6 +8,7 @@ import {
   updateLiveBooking,
   updateLiveMessage,
 } from "@/lib/admin/inbox-live";
+import { addLiveMedia, deleteLiveMedia, listLiveMedia, updateLiveMedia } from "@/lib/admin/media-live";
 
 /**
  * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
@@ -259,10 +260,12 @@ const media: MediaItem[] = [
 ];
 
 export function listMedia() {
+  if (!DEMO) return listLiveMedia();
   return demo("Media", () => media);
 }
 
-export function addMedia(files: { name: string; type: string; size: number; url: string | null }[], folder: MediaFolder | null) {
+export function addMedia(files: { file: File; name: string; type: string; size: number; url: string | null }[], folder: MediaFolder | null) {
+  if (!DEMO) return addLiveMedia(files, folder);
   return demo("Media", () => {
     const added = files.map<MediaItem>((f) => ({
       id: demoId(),
@@ -281,6 +284,7 @@ export function addMedia(files: { name: string; type: string; size: number; url:
 }
 
 export function updateMedia(id: string, patch: Partial<Pick<MediaItem, "alt" | "folder">>) {
+  if (!DEMO) return updateLiveMedia(id, patch);
   return demo("Media", () => {
     const m = media.find((x) => x.id === id);
     if (!m) throw new Error("That file no longer exists.");
@@ -290,6 +294,7 @@ export function updateMedia(id: string, patch: Partial<Pick<MediaItem, "alt" | "
 }
 
 export function deleteMedia(id: string) {
+  if (!DEMO) return deleteLiveMedia(id);
   return demo("Media", () => {
     const i = media.findIndex((x) => x.id === id);
     if (i >= 0) media.splice(i, 1);
