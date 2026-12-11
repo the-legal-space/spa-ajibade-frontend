@@ -35,6 +35,7 @@ import {
 } from "@/components/admin/ui";
 
 export const BOOKING_TONE: Record<BookingStatus, Tone> = {
+  on_hold: "amber",
   new: "new",
   confirmed: "dot",
   met: "outline",

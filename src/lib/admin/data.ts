@@ -1,4 +1,13 @@
 import { DEMO, daysAgo, demoId, weekAt } from "@/lib/admin/demo";
+import {
+  getLiveBooking,
+  getLiveMessage,
+  listLiveBookings,
+  listLiveMessages,
+  liveInboxCounts,
+  updateLiveBooking,
+  updateLiveMessage,
+} from "@/lib/admin/inbox-live";
 
 /**
  * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
@@ -23,6 +32,7 @@ export const OFFICES = ["Lagos", "Abuja", "Ibadan"] as const;
 export type Office = (typeof OFFICES)[number];
 
 export type Lawyer = { id: string; name: string; initials: string; office: Office };
+// Signed in, this list is replaced with the bookable lawyers from the API when bookings load.
 export const LAWYERS: Lawyer[] = [
   { id: "l-onyido", name: "Dr. John Onyido", initials: "JO", office: "Lagos" },
   { id: "l-ajibade", name: "Dr. Babatunde Ajibade, SAN", initials: "BA", office: "Lagos" },
@@ -33,10 +43,11 @@ export const lawyerById = (id: string) => LAWYERS.find((l) => l.id === id);
 
 // --- Bookings (Discuss a Mandate) -------------------------------------------------------------------------
 
-export const BOOKING_STATUSES = ["new", "confirmed", "met", "engaged", "declined", "cancelled"] as const;
+export const BOOKING_STATUSES = ["new", "on_hold", "confirmed", "met", "engaged", "declined", "cancelled"] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
   new: "New",
+  on_hold: "On hold",
   confirmed: "Confirmed",
   met: "Met",
   engaged: "Engaged",
@@ -96,10 +107,12 @@ const blocks: Block[] = [
 ];
 
 export function listBookings() {
+  if (!DEMO) return listLiveBookings();
   return demo("Bookings", () => ({ bookings, blocks }));
 }
 
 export function getBooking(id: string) {
+  if (!DEMO) return getLiveBooking(id);
   return demo("Bookings", () => bookings.find((b) => b.id === id) ?? null);
 }
 
@@ -119,6 +132,7 @@ const STATUS_HISTORY: Partial<Record<BookingStatus, string>> = {
 };
 
 export function updateBooking(id: string, change: BookingChange) {
+  if (!DEMO) return updateLiveBooking(id, change);
   return demo("Bookings", () => {
     const b = bookings.find((x) => x.id === id);
     if (!b) throw new Error("That booking no longer exists.");
@@ -177,16 +191,19 @@ const messages: FirmMessage[] = [
 ];
 
 export function listMessages() {
+  if (!DEMO) return listLiveMessages();
   return demo("Messages", () => messages);
 }
 
 export function getMessage(id: string) {
+  if (!DEMO) return getLiveMessage(id);
   return demo("Messages", () => messages.find((m) => m.id === id) ?? null);
 }
 
 export type MessageChange = { type: "handled" } | { type: "forward"; office: Office } | { type: "reply"; text: string };
 
 export function updateMessage(id: string, change: MessageChange) {
+  if (!DEMO) return updateLiveMessage(id, change);
   return demo("Messages", () => {
     const m = messages.find((x) => x.id === id);
     if (!m) throw new Error("That message no longer exists.");
@@ -204,6 +221,7 @@ export function updateMessage(id: string, change: MessageChange) {
 
 /** Sidebar badges: new bookings and new messages. */
 export function inboxCounts() {
+  if (!DEMO) return liveInboxCounts();
   return demo("Inbox", () => ({
     bookings: bookings.filter((b) => b.status === "new").length,
     messages: messages.filter((m) => m.status === "new").length,
