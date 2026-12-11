@@ -62,7 +62,7 @@ function fieldsOf(obj: Record<string, unknown>, expanded: Record<string, Expande
     if (k === "after" || k === "type") continue;
     if (typeof v === "string") {
       const ex = HEX.test(v) ? expanded[v] : undefined;
-      if (ex?.kind === "media") out.push({ key, label: label(key), type: "image", value: ex.alt ? `${ex.url.split("/").pop()} · ${ex.alt}` : (ex.url.split("/").pop() ?? v) });
+      if (ex?.kind === "media") out.push({ key, label: label(key), type: "image", value: ex.alt ? `${ex.url.split("/").pop()} · ${ex.alt}` : (ex.url.split("/").pop() ?? v), src: ex.url });
       else if (!HEX.test(v) && !/^\d{4}-\d\d-\d\dT/.test(v)) out.push({ key, label: label(key), type: LONG.test(k) || v.length > 140 ? "long" : "text", value: v });
     } else if (v === null && LONG.test(k)) {
       out.push({ key, label: label(key), type: "long", value: "" });

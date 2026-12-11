@@ -9,7 +9,7 @@ import { demo } from "@/lib/admin/data";
  */
 
 export type FieldType = "text" | "long" | "image" | "link" | "list";
-export type SectionField = { key: string; label: string; type: FieldType; value: string; hint?: string; max?: number };
+export type SectionField = { key: string; label: string; type: FieldType; value: string; hint?: string; max?: number; /** Image fields: the picture's address, for previews. */ src?: string };
 export type SectionState = "live" | "draft" | "hidden";
 export type Section = {
   id: string;
@@ -70,7 +70,7 @@ function slide(n: number, title: string, headline: string, para: string) {
     title,
     state: "live" as SectionState,
     fields: [
-      f("image", "Image", `home-slide-${n}.jpg · 2400 × 1350 · 610 KB`, "image"),
+      f("image", "Image", `home-slide-${n}.jpg · 2400 × 1350 · 610 KB`, "image", { src: n % 2 ? "/figma/hero-bg.jpg" : "/figma/home-hero-second-slide.jpg" }),
       f("alt", "Alt text", title),
       f("headline", "Headline", headline, "text", { max: 70, hint: "Keep the headline under 70 characters so it fits on two lines." }),
       f("paragraph", "Paragraph", para, "long"),
@@ -138,7 +138,7 @@ function aboutPage(): SitePage {
       sec("Our Story", "Founder quote, story and the firm profile PDF", "quote", [
         f("quote", "Founder quote", "The law is a calling to serve, not merely a trade.", "long"),
         f("story", "Story", "Chief S.P.A. Ajibade, SAN founded the firm in 1965…", "long"),
-        f("photo", "Photo", "our-story.jpg · 1600 × 1200", "image"),
+        f("photo", "Photo", "our-story.jpg · 1600 × 1200", "image", { src: "/figma/contact-callout.jpg" }),
         f("pdf", "Firm profile", "firm-profile-2026.pdf · 2.4 MB", "link"),
       ]),
       sec("Mission, Vision & Values", "3 cards and 5 values", "grid", [f("mission", "Mission", "To deliver excellent legal services…", "long"), f("vision", "Vision", "To be the firm of first choice…", "long"), f("values", "Values", "Integrity\nExcellence\nTeamwork\nInnovation\nService", "list")]),
@@ -170,7 +170,7 @@ function practicePage(id: string, title: string, contacts: string, posts: number
     title,
     `/practice-areas/${id}/`,
     [
-      sec("Hero", title, "hero", [f("headline", "Headline", title), f("intro", "Intro", `Our ${title} team advises clients across Nigeria and beyond.`, "long"), f("image", "Image", `${id}.jpg · 2400 × 1200`, "image")]),
+      sec("Hero", title, "hero", [f("headline", "Headline", title), f("intro", "Intro", `Our ${title} team advises clients across Nigeria and beyond.`, "long"), f("image", "Image", `${id}.jpg · 2400 × 1200`, "image", { src: "/figma/hero-bg.jpg" })]),
       sec("Overview", "What the team does", "text", [f("text", "Text", "[Overview of the practice.]", "long")]),
       sec("Services", "List of services", "list", [f("services", "Services", "Advisory\nTransactions\nDisputes\nRegulatory", "list")]),
       sec("Key contacts", contacts, "contacts", [f("contacts", "Key contacts", contacts, "list")]),

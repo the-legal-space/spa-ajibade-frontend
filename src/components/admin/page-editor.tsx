@@ -207,7 +207,7 @@ export function PageEditor({ id }: { id: string }) {
                       Slide {n + 1}
                       <StatusPill tone={sl.state === "live" ? "dot" : sl.state === "draft" ? "amber" : "outline"}>{sl.state === "live" ? "Live" : sl.state === "draft" ? "Draft" : "Hidden"}</StatusPill>
                     </span>
-                    <Wire look="hero" dark />
+                    <Wire look="hero" dark src={imageOf(sl.fields)} />
                   </button>
                 ))}
                 <button
@@ -224,7 +224,7 @@ export function PageEditor({ id }: { id: string }) {
               </div>
             ) : (
               <button type="button" disabled={!!s.shared || !!s.automatic} onClick={() => (setOpenSlide(0), setOpen(s.id))} className="block w-full p-4 text-left disabled:cursor-default">
-                <Wire look={s.look} />
+                <Wire look={s.look} src={imageOf(s.fields)} />
               </button>
             )}
           </li>
@@ -356,7 +356,15 @@ function IconButton({ label, children, ...props }: React.ButtonHTMLAttributes<HT
 }
 
 /** Grey wireframe of a section, used on cards and in the preview. */
-function Wire({ look, dark }: { look: Section["look"]; dark?: boolean }) {
+/** The first image in a set of fields, for previews. */
+const imageOf = (fields: SectionField[]) => fields.find((x) => x.type === "image" && x.src)?.src;
+
+/** An image filling its box, or nothing while there is none. */
+function Pic({ src, className }: { src?: string; className?: string }) {
+  return src ? <img src={src} alt="" loading="lazy" className={cn("size-full object-cover", className)} /> : null;
+}
+
+function Wire({ look, dark, src }: { look: Section["look"]; dark?: boolean; src?: string }) {
   const bar = (w: string, c = "bg-black/10") => <span className={cn("block h-2.5 rounded", c)} style={{ width: w }} />;
   if (look === "header")
     return (
@@ -370,15 +378,23 @@ function Wire({ look, dark }: { look: Section["look"]; dark?: boolean }) {
     );
   if (dark || look === "hero" || look === "cta")
     return (
-      <span className={cn("flex h-24 flex-col justify-end gap-1.5 rounded-md p-3", dark || look === "cta" ? "bg-ink" : "bg-black/[0.06]")}>
-        {bar("60%", dark || look === "cta" ? "bg-white/40" : "bg-black/20")}
-        {bar("40%", dark || look === "cta" ? "bg-white/25" : "bg-black/10")}
+      <span className={cn("relative flex h-24 flex-col justify-end gap-1.5 overflow-hidden rounded-md p-3", dark || look === "cta" || src ? "bg-ink" : "bg-black/[0.06]")}>
+        {src && (
+          <>
+            <Pic src={src} className="absolute inset-0" />
+            <span className="absolute inset-0 bg-gradient-to-t from-black/60 to-black/10" />
+          </>
+        )}
+        {bar("60%", dark || look === "cta" || src ? "relative bg-white/50" : "bg-black/20")}
+        {bar("40%", dark || look === "cta" || src ? "relative bg-white/30" : "bg-black/10")}
       </span>
     );
   if (look === "split" || look === "quote" || look === "profile")
     return (
       <span className="grid grid-cols-2 gap-4">
-        <span className={cn("block rounded-md bg-black/[0.06]", look === "profile" ? "h-28 w-24" : "h-20")} />
+        <span className={cn("block overflow-hidden rounded-md bg-black/[0.06]", look === "profile" ? "h-28 w-24" : "h-20")}>
+          <Pic src={src} />
+        </span>
         <span className="space-y-2 pt-2">
           {bar("90%")}
           {bar("70%")}
@@ -412,10 +428,18 @@ function LivePreview({ section, phone, slide: shown, onSlide }: { section: Secti
   const fields = section.slides ? (section.slides[slide]?.fields ?? []) : section.fields;
   const v = (k: string) => fields.find((x) => x.key === k)?.value ?? "";
   const dark = !!section.slides || section.look === "hero" || section.look === "cta";
+  const img = fields.find((x) => x.type === "image");
+  const behind = dark && !!img?.src;
   return (
     <div className={cn("mx-auto", phone ? "w-[300px]" : "w-full")}>
-      <div className={cn("overflow-hidden rounded-xl", dark ? "bg-[#1f2328] text-white" : "border border-black/10 bg-white")}>
-        <div className={cn("p-6", phone && "p-5")}>
+      <div className={cn("relative overflow-hidden rounded-xl", dark ? "bg-[#1f2328] text-white" : "border border-black/10 bg-white")}>
+        {behind && (
+          <>
+            <Pic src={img.src} className="absolute inset-0" />
+            <span className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" aria-hidden />
+          </>
+        )}
+        <div className={cn("relative p-6", phone && "p-5", behind && (phone ? "min-h-[320px]" : "min-h-[300px]"), behind && "flex flex-col justify-end")}>
           {v("label") && <p className="text-xs uppercase opacity-70">{v("label")}</p>}
           {v("role") && <p className="text-sm opacity-70">{v("role")}</p>}
           <p className={cn("font-semibold leading-tight", phone ? "text-xl" : "text-[28px]")}>{v("headline") || v("name") || section.title}</p>
@@ -441,11 +465,16 @@ function LivePreview({ section, phone, slide: shown, onSlide }: { section: Secti
               ))}
           </div>
         </div>
-        {fields.some((x) => x.type === "image") && (
-          <div className={cn("flex h-28 items-center justify-center gap-2 text-xs", dark ? "bg-white/10" : "bg-black/[0.04] text-stone")}>
-            <ImageIcon className="size-4" aria-hidden /> {fields.find((x) => x.type === "image")?.value.split(" · ")[0]}
-          </div>
-        )}
+        {img && !behind &&
+          (img.src ? (
+            <div className={cn("relative", phone ? "h-44" : "h-64")}>
+              <Pic src={img.src} className="absolute inset-0" />
+            </div>
+          ) : (
+            <div className={cn("flex h-28 items-center justify-center gap-2 text-xs", dark ? "bg-white/10" : "bg-black/[0.04] text-stone")}>
+              <ImageIcon className="size-4" aria-hidden /> {img.value.split(" · ")[0] || "No image"}
+            </div>
+          ))}
       </div>
       {section.slides && (
         <div className="mt-3 flex items-center justify-center gap-3 text-sm text-stone">
@@ -470,8 +499,8 @@ function FieldInput({ field, onChange }: { field: SectionField; onChange: (v: st
         <textarea rows={field.type === "list" ? 4 : 4} value={field.value} onChange={(e) => onChange(e.target.value)} className={textareaClass} />
       ) : field.type === "image" ? (
         <span className="flex items-center gap-3 rounded-lg border border-black/15 bg-white p-2">
-          <span className="flex size-12 items-center justify-center rounded bg-black/[0.06]">
-            <ImageIcon className="size-4 text-stone" aria-hidden />
+          <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded bg-black/[0.06]">
+            {field.src ? <Pic src={field.src} /> : <ImageIcon className="size-4 text-stone" aria-hidden />}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm">{field.value || "No image"}</span>
           <Link href="/admin/media/" className="px-2 text-sm font-medium underline">
@@ -899,7 +928,7 @@ function PreviewDialog({ title, sections, onClose }: { title: string; sections: 
               s.shared || s.automatic || !s.fields.length ? (
                 <div key={s.id} className="rounded-xl border border-black/10 bg-white p-4">
                   <p className="mb-3 text-xs text-stone">{s.title}</p>
-                  <Wire look={s.look} />
+                  <Wire look={s.look} src={imageOf(s.fields)} />
                 </div>
               ) : (
                 <LivePreview key={s.id} section={s} phone={phone} />
