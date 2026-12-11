@@ -1,6 +1,7 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
 import { demo } from "@/lib/admin/data";
+import { fillFromPublicSite } from "@/lib/admin/public-profile";
 
 /**
  * Website pages for the part 1 editors: every page is a stack of sections, and every section is a set of
@@ -26,6 +27,8 @@ export type Section = {
   /** Slides, for a carousel. Each slide is its own set of fields. */
   slides?: { id: string; title: string; state: SectionState; fields: SectionField[] }[];
   updatedAt?: string;
+  /** Content the site fills in by itself (recent insights, offices), shown read-only in previews. */
+  items?: { title: string; text?: string }[];
 };
 export type PageVersion = { id: string; at: string; by: string; note: string; sections: Section[]; /** API version number (live mode). */ number?: number };
 export type PageKind = "page" | "practice-area" | "person" | "legal";
@@ -268,7 +271,16 @@ for (const p of PAGES) {
 
 const find = (id: string) => PAGES.find((p) => p.id === id) ?? null;
 
-export const getPage = (id: string): Promise<SitePage | null> => (!DEMO && PAGE_KEYS[id] ? getLivePage(id) : demo("This page", () => find(id)));
+export async function getPage(id: string): Promise<SitePage | null> {
+  if (!DEMO && PAGE_KEYS[id]) {
+    return getLivePage(id);
+  }
+  const page = await demo("This page", () => find(id));
+  if (page && DEMO) {
+    await fillFromPublicSite(page);
+  }
+  return page;
+}
 export const listPages = (kind: PageKind) => demo("Pages", () => PAGES.filter((p) => p.kind === kind));
 export const OTHER_PAGE_IDS = ["faq", "discuss", "unsubscribe", "not-found"];
 export const listOtherPages = () => demo("Pages", () => PAGES.filter((p) => OTHER_PAGE_IDS.includes(p.id)));

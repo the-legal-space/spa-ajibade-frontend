@@ -3,7 +3,21 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, Eye, EyeOff, History, ImageIcon, Monitor, Plus, Settings2, ShieldCheck, Smartphone, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  History,
+  ImageIcon,
+  Monitor,
+  Plus,
+  Settings2,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   blankSection,
@@ -17,7 +31,14 @@ import {
 } from "@/lib/admin/pages";
 import { DEMO } from "@/lib/admin/demo";
 import { AdminApiError } from "@/lib/admin/api";
-import { discardLiveDraft, getLiveVersionSections, publishLive, restoreLive, saveLiveDraft, saveLiveSeo } from "@/lib/admin/pages-live";
+import {
+  discardLiveDraft,
+  getLiveVersionSections,
+  publishLive,
+  restoreLive,
+  saveLiveDraft,
+  saveLiveSeo,
+} from "@/lib/admin/pages-live";
 import {
   Button,
   Card,
@@ -42,11 +63,13 @@ const PARENTS: Record<string, [string, string]> = {
   legal: ["Terms & Privacy", "/admin/legal/"],
 };
 
-const sectionText = (s: Section) => JSON.stringify([s.title, s.state, s.fields, s.slides]);
+const sectionText = (s: Section) =>
+  JSON.stringify([s.title, s.state, s.fields, s.slides]);
 
 /** A save that lost a race gets a plain explanation instead of the API's message. */
 function saveError(e: unknown) {
-  if (e instanceof AdminApiError && e.isConflict) return "Someone else saved this page while you were editing. Reload to see their changes, then make yours again.";
+  if (e instanceof AdminApiError && e.isConflict)
+    return "Someone else saved this page while you were editing. Reload to see their changes, then make yours again.";
   return errorText(e);
 }
 
@@ -55,12 +78,23 @@ export function accessibilityIssues(sections: Section[]) {
   const out: string[] = [];
   for (const s of sections) {
     if (s.state === "hidden") continue;
-    const all = [...s.fields, ...(s.slides ?? []).flatMap((sl) => sl.fields.map((x) => ({ ...x, label: `${sl.title} · ${x.label}` })))];
+    const all = [
+      ...s.fields,
+      ...(s.slides ?? []).flatMap((sl) =>
+        sl.fields.map((x) => ({ ...x, label: `${sl.title} · ${x.label}` })),
+      ),
+    ];
     for (const x of all) {
-      if (x.max && x.value.length > x.max) out.push(`${s.title}: “${x.label}” is ${x.value.length} characters (keep it under ${x.max}).`);
-      if (x.key === "alt" && !x.value.trim()) out.push(`${s.title}: an image has no alt text.`);
-      if (x.key === "headline" && !x.value.trim()) out.push(`${s.title}: the headline is empty.`);
-      if (x.type === "link" && /click here|read more$/i.test(x.value)) out.push(`${s.title}: “${x.value}” doesn't say where the link goes.`);
+      if (x.max && x.value.length > x.max)
+        out.push(
+          `${s.title}: “${x.label}” is ${x.value.length} characters (keep it under ${x.max}).`,
+        );
+      if (x.key === "alt" && !x.value.trim())
+        out.push(`${s.title}: an image has no alt text.`);
+      if (x.key === "headline" && !x.value.trim())
+        out.push(`${s.title}: the headline is empty.`);
+      if (x.type === "link" && /click here|read more$/i.test(x.value))
+        out.push(`${s.title}: “${x.value}” doesn't say where the link goes.`);
     }
   }
   return out;
@@ -72,7 +106,9 @@ export function PageEditor({ id }: { id: string }) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [openSlide, setOpenSlide] = useState(0);
-  const [dialog, setDialog] = useState<null | "publish" | "settings" | "history" | "preview">(null);
+  const [dialog, setDialog] = useState<
+    null | "publish" | "settings" | "history" | "preview"
+  >(null);
   const [toast, show] = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -96,10 +132,27 @@ export function PageEditor({ id }: { id: string }) {
     }
   };
 
-  const dirty = useMemo(() => !!data && !!sections && JSON.stringify(sections) !== JSON.stringify(data.sections), [data, sections]);
+  const dirty = useMemo(
+    () =>
+      !!data &&
+      !!sections &&
+      JSON.stringify(sections) !== JSON.stringify(data.sections),
+    [data, sections],
+  );
   useLeaveGuard(dirty);
 
-  if (!data || !sections) return <LoadState loading={loading} error={error ?? (!loading && !data ? new Error("That page doesn't exist.") : null)} onRetry={reload} label="this page" />;
+  if (!data || !sections)
+    return (
+      <LoadState
+        loading={loading}
+        error={
+          error ??
+          (!loading && !data ? new Error("That page doesn't exist.") : null)
+        }
+        onRetry={reload}
+        label="this page"
+      />
+    );
 
   const parent = PARENTS[data.kind];
   const editing = open ? sections.find((s) => s.id === open) : null;
@@ -107,7 +160,9 @@ export function PageEditor({ id }: { id: string }) {
     const before = data.sections.find((b) => b.id === s.id);
     return !before || sectionText(before) !== sectionText(s);
   });
-  const removed = data.sections.filter((b) => !sections.some((s) => s.id === b.id));
+  const removed = data.sections.filter(
+    (b) => !sections.some((s) => s.id === b.id),
+  );
 
   const move = (i: number, d: -1 | 1) => {
     const next = [...sections];
@@ -115,22 +170,52 @@ export function PageEditor({ id }: { id: string }) {
     next.splice(i + d, 0, s!);
     setSections(next);
   };
-  const patch = (sid: string, p: Partial<Section>) => setSections(sections.map((s) => (s.id === sid ? { ...s, ...p } : s)));
+  const patch = (sid: string, p: Partial<Section>) =>
+    setSections(sections.map((s) => (s.id === sid ? { ...s, ...p } : s)));
 
   return (
     <div>
       <nav className="mb-3 text-sm text-stone">
-        Website › {parent ? <Link href={parent[1]} className="hover:text-ink">{parent[0]}</Link> : data.title}
+        Website ›{" "}
+        {parent ? (
+          <Link href={parent[1]} className="hover:text-ink">
+            {parent[0]}
+          </Link>
+        ) : (
+          data.title
+        )}
         {parent && <> › {data.title}</>}
       </nav>
       <PageHeader
         title={data.title}
-        chip={<StatusPill tone={data.status === "live" ? "dot" : data.status === "scheduled" ? "amber" : "outline"}>{data.status === "live" ? "Live" : data.status === "scheduled" ? "Scheduled" : "Draft"}</StatusPill>}
+        chip={
+          <StatusPill
+            tone={
+              data.status === "live"
+                ? "dot"
+                : data.status === "scheduled"
+                  ? "amber"
+                  : "outline"
+            }
+          >
+            {data.status === "live"
+              ? "Live"
+              : data.status === "scheduled"
+                ? "Scheduled"
+                : "Draft"}
+          </StatusPill>
+        }
         meta={
           <>
             spaajibade.com{data.path === "/" ? "" : data.path} ·{" "}
-            {data.status === "scheduled" && data.scheduledFor ? `Publishes ${fmtDayTime(data.scheduledFor)}` : `Published ${fmtAgo(data.publishedAt)} by ${data.publishedBy}`}
-            {(dirty || data.hasDraft) && <span className="ml-2 font-medium text-amber-700">· {dirty ? "Unsaved changes" : "Draft not published yet"}</span>}
+            {data.status === "scheduled" && data.scheduledFor
+              ? `Publishes ${fmtDayTime(data.scheduledFor)}`
+              : `Published ${fmtAgo(data.publishedAt)} by ${data.publishedBy}`}
+            {(dirty || data.hasDraft) && (
+              <span className="ml-2 font-medium text-amber-700">
+                · {dirty ? "Unsaved changes" : "Draft not published yet"}
+              </span>
+            )}
           </>
         }
         actions={
@@ -148,17 +233,33 @@ export function PageEditor({ id }: { id: string }) {
               <Button
                 variant="ghost"
                 disabled={busy}
-                onClick={() => window.confirm("Discard the saved draft? The live page stays as it is.") && run(() => discardLiveDraft(data), "Draft discarded.")}
+                onClick={() =>
+                  window.confirm(
+                    "Discard the saved draft? The live page stays as it is.",
+                  ) && run(() => discardLiveDraft(data), "Draft discarded.")
+                }
               >
                 Discard draft
               </Button>
             )}
             {!DEMO && dirty && (
-              <Button disabled={busy} onClick={() => run(() => saveLiveDraft(data, sections), "Saved as a draft. The live site hasn't changed.")}>
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  run(
+                    () => saveLiveDraft(data, sections),
+                    "Saved as a draft. The live site hasn't changed.",
+                  )
+                }
+              >
                 Save draft
               </Button>
             )}
-            <Button variant="primary" onClick={() => setDialog("publish")} disabled={!dirty && !data.hasDraft}>
+            <Button
+              variant="primary"
+              onClick={() => setDialog("publish")}
+              disabled={!dirty && !data.hasDraft}
+            >
               Publish
             </Button>
           </>
@@ -167,33 +268,93 @@ export function PageEditor({ id }: { id: string }) {
 
       <ol className="mt-7 space-y-3">
         {sections.map((s, i) => (
-          <li key={s.id} className={cn("rounded-xl border bg-white", s.slides ? "border-black/10 bg-black/[0.02]" : "border-black/10", s.state === "hidden" && "opacity-60")}>
+          <li
+            key={s.id}
+            className={cn(
+              "rounded-xl border bg-white",
+              s.slides ? "border-black/10 bg-black/[0.02]" : "border-black/10",
+              s.state === "hidden" && "opacity-60",
+            )}
+          >
             <div className="flex items-center gap-3 px-4 pt-3">
-              <span className="text-xs tabular-nums text-stone">{String(i + 1).padStart(2, "0")}</span>
-              <button type="button" disabled={!!s.shared} onClick={() => setOpen(s.id)} className="min-w-0 flex-1 text-left text-[15px] disabled:cursor-default">
-                <span className="font-semibold">{s.title}</span> <span className="text-stone">{s.summary}</span>
+              <span className="text-xs tabular-nums text-stone">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <button
+                type="button"
+                disabled={!!s.shared}
+                onClick={() => setOpen(s.id)}
+                className="min-w-0 flex-1 text-left text-[15px] disabled:cursor-default"
+              >
+                <span className="font-semibold">{s.title}</span>{" "}
+                <span className="text-stone">{s.summary}</span>
               </button>
               {s.shared ? (
-                <Link href={`/admin/blocks/${s.shared}/`} className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium hover:bg-black/10">
+                <Link
+                  href={`/admin/blocks/${s.shared}/`}
+                  className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium hover:bg-black/10"
+                >
                   Shared · edit block
                 </Link>
               ) : s.automatic ? (
-                <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium">Automatic</span>
+                <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium">
+                  Automatic
+                </span>
               ) : (
-                <StatusPill tone={s.state === "live" ? "dot" : s.state === "draft" ? "amber" : "outline"}>{s.state === "live" ? "Live" : s.state === "draft" ? "Draft" : "Hidden"}</StatusPill>
+                <StatusPill
+                  tone={
+                    s.state === "live"
+                      ? "dot"
+                      : s.state === "draft"
+                        ? "amber"
+                        : "outline"
+                  }
+                >
+                  {s.state === "live"
+                    ? "Live"
+                    : s.state === "draft"
+                      ? "Draft"
+                      : "Hidden"}
+                </StatusPill>
               )}
               <span className="flex items-center text-stone">
-                <IconButton label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+                <IconButton
+                  label="Move up"
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                >
                   <ArrowUp className="size-4" />
                 </IconButton>
-                <IconButton label="Move down" disabled={i === sections.length - 1} onClick={() => move(i, 1)}>
+                <IconButton
+                  label="Move down"
+                  disabled={i === sections.length - 1}
+                  onClick={() => move(i, 1)}
+                >
                   <ArrowDown className="size-4" />
                 </IconButton>
-                <IconButton label={s.state === "hidden" ? `Show ${s.title}` : `Hide ${s.title}`} onClick={() => patch(s.id, { state: s.state === "hidden" ? "live" : "hidden" })}>
-                  {s.state === "hidden" ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                <IconButton
+                  label={
+                    s.state === "hidden" ? `Show ${s.title}` : `Hide ${s.title}`
+                  }
+                  onClick={() =>
+                    patch(s.id, {
+                      state: s.state === "hidden" ? "live" : "hidden",
+                    })
+                  }
+                >
+                  {s.state === "hidden" ? (
+                    <EyeOff className="size-4" />
+                  ) : (
+                    <Eye className="size-4" />
+                  )}
                 </IconButton>
                 {!s.shared && !s.automatic && (
-                  <IconButton label={`Remove ${s.title}`} onClick={() => setSections(sections.filter((x) => x.id !== s.id))}>
+                  <IconButton
+                    label={`Remove ${s.title}`}
+                    onClick={() =>
+                      setSections(sections.filter((x) => x.id !== s.id))
+                    }
+                  >
                     <Trash2 className="size-4" />
                   </IconButton>
                 )}
@@ -202,10 +363,29 @@ export function PageEditor({ id }: { id: string }) {
             {s.slides ? (
               <div className="grid gap-3 p-4 sm:grid-cols-4">
                 {s.slides.map((sl, n) => (
-                  <button key={sl.id} type="button" onClick={() => (setOpenSlide(n), setOpen(s.id))} className="overflow-hidden rounded-lg border border-black/10 bg-white text-left hover:border-black/30">
+                  <button
+                    key={sl.id}
+                    type="button"
+                    onClick={() => (setOpenSlide(n), setOpen(s.id))}
+                    className="overflow-hidden rounded-lg border border-black/10 bg-white text-left hover:border-black/30"
+                  >
                     <span className="flex items-center justify-between px-3 py-2 text-sm font-medium">
                       Slide {n + 1}
-                      <StatusPill tone={sl.state === "live" ? "dot" : sl.state === "draft" ? "amber" : "outline"}>{sl.state === "live" ? "Live" : sl.state === "draft" ? "Draft" : "Hidden"}</StatusPill>
+                      <StatusPill
+                        tone={
+                          sl.state === "live"
+                            ? "dot"
+                            : sl.state === "draft"
+                              ? "amber"
+                              : "outline"
+                        }
+                      >
+                        {sl.state === "live"
+                          ? "Live"
+                          : sl.state === "draft"
+                            ? "Draft"
+                            : "Hidden"}
+                      </StatusPill>
                     </span>
                     <Wire look="hero" dark src={imageOf(sl.fields)} />
                   </button>
@@ -213,7 +393,20 @@ export function PageEditor({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => {
-                    patch(s.id, { slides: [...s.slides!, { id: `new-${Date.now()}`, title: "New slide", state: "draft", fields: s.slides![0]!.fields.map((x) => ({ ...x, value: "" })) }] });
+                    patch(s.id, {
+                      slides: [
+                        ...s.slides!,
+                        {
+                          id: `new-${Date.now()}`,
+                          title: "New slide",
+                          state: "draft",
+                          fields: s.slides![0]!.fields.map((x) => ({
+                            ...x,
+                            value: "",
+                          })),
+                        },
+                      ],
+                    });
                     setOpenSlide(s.slides!.length);
                     setOpen(s.id);
                   }}
@@ -223,7 +416,12 @@ export function PageEditor({ id }: { id: string }) {
                 </button>
               </div>
             ) : (
-              <button type="button" disabled={!!s.shared || !!s.automatic} onClick={() => (setOpenSlide(0), setOpen(s.id))} className="block w-full p-4 text-left disabled:cursor-default">
+              <button
+                type="button"
+                disabled={!!s.shared || !!s.automatic}
+                onClick={() => (setOpenSlide(0), setOpen(s.id))}
+                className="block w-full p-4 text-left disabled:cursor-default"
+              >
                 <Wire look={s.look} src={imageOf(s.fields)} />
               </button>
             )}
@@ -257,15 +455,28 @@ export function PageEditor({ id }: { id: string }) {
               show("Saved as a draft. Publish the page when it's ready.");
               return;
             }
-            if (await run(() => saveLiveDraft(data, all), "Saved as a draft. The live site hasn't changed.")) setOpen(null);
+            if (
+              await run(
+                () => saveLiveDraft(data, all),
+                "Saved as a draft. The live site hasn't changed.",
+              )
+            )
+              setOpen(null);
           }}
           onPublish={async (next, at) => {
             const all = sections.map((s) => (s.id === next.id ? next : s));
             const note = `${next.title} changed`;
             if (DEMO) await publishPage(data.id, all, { by: "you", note, at });
-            else await publishLive(data, all, { note, at }).catch((e) => Promise.reject(new Error(saveError(e))));
+            else
+              await publishLive(data, all, { note, at }).catch((e) =>
+                Promise.reject(new Error(saveError(e))),
+              );
             setOpen(null);
-            show(at ? `Scheduled for ${fmtDayTime(at)}.` : `${next.title} is live.`);
+            show(
+              at
+                ? `Scheduled for ${fmtDayTime(at)}.`
+                : `${next.title} is live.`,
+            );
             reload();
           }}
         />
@@ -273,15 +484,36 @@ export function PageEditor({ id }: { id: string }) {
       {dialog === "publish" && (
         <PublishDialog
           title={`Publish ${data.title}?`}
-          changes={[...changedTitles.map((s): [string, string] => [s.title, data.sections.some((b) => b.id === s.id) ? (s.state === "hidden" ? "Hidden" : "Changed") : "New section"]), ...removed.map((s): [string, string] => [s.title, "Removed"])]}
+          changes={[
+            ...changedTitles.map((s): [string, string] => [
+              s.title,
+              data.sections.some((b) => b.id === s.id)
+                ? s.state === "hidden"
+                  ? "Hidden"
+                  : "Changed"
+                : "New section",
+            ]),
+            ...removed.map((s): [string, string] => [s.title, "Removed"]),
+          ]}
           issues={accessibilityIssues(sections)}
           onClose={() => setDialog(null)}
           onConfirm={async (at) => {
-            const note = changedTitles.map((s) => s.title).join(", ") || (dirty ? "Sections reordered" : "Draft published");
-            if (DEMO) await publishPage(data.id, sections, { by: "you", note, at });
-            else await publishLive(data, dirty ? sections : null, { note, at }).catch((e) => Promise.reject(new Error(saveError(e))));
+            const note =
+              changedTitles.map((s) => s.title).join(", ") ||
+              (dirty ? "Sections reordered" : "Draft published");
+            if (DEMO)
+              await publishPage(data.id, sections, { by: "you", note, at });
+            else
+              await publishLive(data, dirty ? sections : null, {
+                note,
+                at,
+              }).catch((e) => Promise.reject(new Error(saveError(e))));
             setDialog(null);
-            show(at ? `Scheduled for ${fmtDayTime(at)}.` : `${data.title} is live.`);
+            show(
+              at
+                ? `Scheduled for ${fmtDayTime(at)}.`
+                : `${data.title} is live.`,
+            );
             reload();
           }}
         />
@@ -306,14 +538,28 @@ export function PageEditor({ id }: { id: string }) {
             if (DEMO) {
               setSections(structuredClone(v.sections));
               setDialog(null);
-              show(`Restored the version from ${fmtDayTime(v.at)}. Publish to make it live.`);
+              show(
+                `Restored the version from ${fmtDayTime(v.at)}. Publish to make it live.`,
+              );
               return;
             }
-            if (await run(() => restoreLive(data, v.number!), `The version from ${fmtDayTime(v.at)} is live again.`)) setDialog(null);
+            if (
+              await run(
+                () => restoreLive(data, v.number!),
+                `The version from ${fmtDayTime(v.at)} is live again.`,
+              )
+            )
+              setDialog(null);
           }}
         />
       )}
-      {dialog === "preview" && <PreviewDialog title={data.title} sections={sections} onClose={() => setDialog(null)} />}
+      {dialog === "preview" && (
+        <PreviewDialog
+          title={data.title}
+          sections={sections}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {toast}
     </div>
   );
@@ -332,8 +578,18 @@ export function useLeaveGuard(dirty: boolean) {
     const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement).closest("a");
-      if (!a || a.target === "_blank" || !a.href || a.href.startsWith("javascript")) return;
-      if (!window.confirm("Leave without publishing? Your changes on this page will be lost.")) {
+      if (
+        !a ||
+        a.target === "_blank" ||
+        !a.href ||
+        a.href.startsWith("javascript")
+      )
+        return;
+      if (
+        !window.confirm(
+          "Leave without publishing? Your changes on this page will be lost.",
+        )
+      ) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -347,9 +603,19 @@ export function useLeaveGuard(dirty: boolean) {
   }, [dirty]);
 }
 
-function IconButton({ label, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+function IconButton({
+  label,
+  children,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button type="button" aria-label={label} title={label} {...props} className="rounded p-1.5 hover:bg-black/[0.05] hover:text-ink disabled:opacity-30">
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className="rounded p-1.5 hover:bg-black/[0.05] hover:text-ink disabled:opacity-30"
+    >
       {children}
     </button>
   );
@@ -357,15 +623,45 @@ function IconButton({ label, children, ...props }: React.ButtonHTMLAttributes<HT
 
 /** Grey wireframe of a section, used on cards and in the preview. */
 /** The first image in a set of fields, for previews. */
-const imageOf = (fields: SectionField[]) => fields.find((x) => x.type === "image" && x.src)?.src;
+const imageOf = (fields: SectionField[]) =>
+  fields.find((x) => x.type === "image" && x.src)?.src;
 
 /** An image filling its box, or nothing while there is none. */
-function Pic({ src, className, whole }: { src?: string; className?: string; whole?: boolean }) {
-  return src ? <img src={src} alt="" loading="lazy" className={cn("size-full", whole ? "object-contain" : "object-cover", className)} /> : null;
+function Pic({
+  src,
+  className,
+  whole,
+}: {
+  src?: string;
+  className?: string;
+  whole?: boolean;
+}) {
+  return src ? (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      className={cn(
+        "size-full",
+        whole ? "object-contain" : "object-cover",
+        className,
+      )}
+    />
+  ) : null;
 }
 
-function Wire({ look, dark, src }: { look: Section["look"]; dark?: boolean; src?: string }) {
-  const bar = (w: string, c = "bg-black/10") => <span className={cn("block h-2.5 rounded", c)} style={{ width: w }} />;
+function Wire({
+  look,
+  dark,
+  src,
+}: {
+  look: Section["look"];
+  dark?: boolean;
+  src?: string;
+}) {
+  const bar = (w: string, c = "bg-black/10") => (
+    <span className={cn("block h-2.5 rounded", c)} style={{ width: w }} />
+  );
   if (look === "header")
     return (
       <span className="flex items-center gap-4">
@@ -378,21 +674,41 @@ function Wire({ look, dark, src }: { look: Section["look"]; dark?: boolean; src?
     );
   if (dark || look === "hero" || look === "cta")
     return (
-      <span className={cn("relative flex h-24 flex-col justify-end gap-1.5 overflow-hidden rounded-md p-3", dark || look === "cta" || src ? "bg-ink" : "bg-black/[0.06]")}>
+      <span
+        className={cn(
+          "relative flex h-24 flex-col justify-end gap-1.5 overflow-hidden rounded-md p-3",
+          dark || look === "cta" || src ? "bg-ink" : "bg-black/[0.06]",
+        )}
+      >
         {src && (
           <>
             <Pic src={src} className="absolute inset-0" />
             <span className="absolute inset-0 bg-gradient-to-t from-black/60 to-black/10" />
           </>
         )}
-        {bar("60%", dark || look === "cta" || src ? "relative bg-white/50" : "bg-black/20")}
-        {bar("40%", dark || look === "cta" || src ? "relative bg-white/30" : "bg-black/10")}
+        {bar(
+          "60%",
+          dark || look === "cta" || src
+            ? "relative bg-white/50"
+            : "bg-black/20",
+        )}
+        {bar(
+          "40%",
+          dark || look === "cta" || src
+            ? "relative bg-white/30"
+            : "bg-black/10",
+        )}
       </span>
     );
   if (look === "split" || look === "quote" || look === "profile")
     return (
       <span className="grid grid-cols-2 gap-4">
-        <span className={cn("block overflow-hidden rounded-md bg-black/[0.06]", look === "profile" ? "h-28 w-24" : "h-20")}>
+        <span
+          className={cn(
+            "block overflow-hidden rounded-md bg-black/[0.06]",
+            look === "profile" ? "h-28 w-24" : "h-20",
+          )}
+        >
           <Pic src={src} />
         </span>
         <span className="space-y-2 pt-2">
@@ -421,30 +737,119 @@ function Wire({ look, dark, src }: { look: Section["look"]; dark?: boolean; src?
 }
 
 /** Renders a section's fields as a rough version of the live page. */
-function LivePreview({ section, phone, slide: shown, onSlide }: { section: Section; phone?: boolean; slide?: number; onSlide?: (n: number) => void }) {
+// Short facts shown as "Label  value" rows under the text, like the contact block on a profile.
+const DETAIL_KEYS = ["areas", "email", "linkedin", "phone", "address"];
+
+/** Content the site fills in by itself, such as recent insights or the offices in the footer. */
+function ItemsPreview({ section }: { section: Section }) {
+  const items = section.items ?? [];
+  return (
+    <div className="rounded-xl border border-black/10 bg-white p-6">
+      <p className="mb-4 text-xs text-stone">{section.title}</p>
+      {items.length === 0 ? (
+        <p className="text-sm text-stone">Nothing to show yet.</p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-3">
+          {items.map((item, index) => (
+            <li key={index} className="rounded-lg bg-black/[0.03] p-4">
+              <p className="line-clamp-3 text-sm font-medium">{item.title}</p>
+              {item.text && (
+                <p className="mt-2 line-clamp-4 whitespace-pre-line text-xs leading-5 text-stone">
+                  {item.text}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function LivePreview({
+  section,
+  phone,
+  slide: shown,
+  onSlide,
+}: {
+  section: Section;
+  phone?: boolean;
+  slide?: number;
+  onSlide?: (n: number) => void;
+}) {
   const [own, setOwn] = useState(0);
   const slide = shown ?? own;
   const setSlide = onSlide ?? setOwn;
-  const fields = section.slides ? (section.slides[slide]?.fields ?? []) : section.fields;
+  const fields = section.slides
+    ? (section.slides[slide]?.fields ?? [])
+    : section.fields;
   const v = (k: string) => fields.find((x) => x.key === k)?.value ?? "";
-  const dark = !!section.slides || section.look === "hero" || section.look === "cta";
+  const dark =
+    !!section.slides || section.look === "hero" || section.look === "cta";
   const img = fields.find((x) => x.type === "image");
   const behind = dark && !!img?.src;
+  const details = fields.filter(
+    (field) => DETAIL_KEYS.includes(field.key) && field.value,
+  );
   return (
     <div className={cn("mx-auto", phone ? "w-[300px]" : "w-full")}>
-      <div className={cn("relative overflow-hidden rounded-xl", dark ? "bg-[#1f2328] text-white" : "border border-black/10 bg-white")}>
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-xl",
+          dark ? "bg-[#1f2328] text-white" : "border border-black/10 bg-white",
+        )}
+      >
         {behind && (
           <>
             <Pic src={img.src} className="absolute inset-0" />
-            <span className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" aria-hidden />
+            <span
+              className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10"
+              aria-hidden
+            />
           </>
         )}
-        <div className={cn("relative p-6", phone && "p-5", behind && (phone ? "min-h-[320px]" : "min-h-[300px]"), behind && "flex flex-col justify-end")}>
-          {v("label") && <p className="text-xs uppercase opacity-70">{v("label")}</p>}
+        <div
+          className={cn(
+            "relative p-6",
+            phone && "p-5",
+            behind && (phone ? "min-h-[320px]" : "min-h-[300px]"),
+            behind && "flex flex-col justify-end",
+          )}
+        >
+          {v("label") && (
+            <p className="text-xs uppercase opacity-70">{v("label")}</p>
+          )}
           {v("role") && <p className="text-sm opacity-70">{v("role")}</p>}
-          <p className={cn("font-semibold leading-tight", phone ? "text-xl" : "text-[28px]")}>{v("headline") || v("name") || section.title}</p>
-          {(v("paragraph") || v("intro") || v("text") || v("quote") || v("bio")) && (
-            <p className="mt-3 whitespace-pre-line text-sm leading-6 opacity-80">{v("paragraph") || v("intro") || v("text") || v("quote") || v("bio")}</p>
+          <p
+            className={cn(
+              "font-semibold leading-tight",
+              phone ? "text-xl" : "text-[28px]",
+            )}
+          >
+            {v("headline") || v("name") || section.title}
+          </p>
+          {(v("paragraph") ||
+            v("intro") ||
+            v("text") ||
+            v("quote") ||
+            v("bio")) && (
+            <p className="mt-3 whitespace-pre-line text-sm leading-6 opacity-80">
+              {v("paragraph") ||
+                v("intro") ||
+                v("text") ||
+                v("quote") ||
+                v("bio")}
+            </p>
+          )}
+          {details.length > 0 && (
+            <dl className="mt-4 space-y-1 text-sm">
+              {details.map((field) => (
+                <div key={field.key} className="flex gap-3">
+                  <dt className="w-32 shrink-0 opacity-60">{field.label}</dt>
+                  <dd className="min-w-0 break-words">{field.value}</dd>
+                </div>
+              ))}
+            </dl>
           )}
           {fields
             .filter((x) => x.type === "list" && x.value)
@@ -459,31 +864,75 @@ function LivePreview({ section, phone, slide: shown, onSlide }: { section: Secti
             {fields
               .filter((x) => x.type === "link" && x.value)
               .map((x, i) => (
-                <span key={x.key} className={cn("rounded-full px-4 py-1.5 text-xs font-medium", i === 0 ? (dark ? "bg-white text-ink" : "bg-ink text-white") : "border border-current")}>
+                <span
+                  key={x.key}
+                  className={cn(
+                    "rounded-full px-4 py-1.5 text-xs font-medium",
+                    i === 0
+                      ? dark
+                        ? "bg-white text-ink"
+                        : "bg-ink text-white"
+                      : "border border-current",
+                  )}
+                >
                   {x.value.split("→")[0]?.trim()}
                 </span>
               ))}
           </div>
         </div>
-        {img && !behind &&
+        {img &&
+          !behind &&
           (img.src ? (
-            <div className={cn("relative", section.look === "profile" ? (phone ? "h-80 bg-[#e9ecef]" : "h-96 bg-[#e9ecef]") : phone ? "h-44" : "h-64")}>
+            <div
+              className={cn(
+                "relative",
+                section.look === "profile"
+                  ? phone
+                    ? "h-80 bg-[#e9ecef]"
+                    : "h-96 bg-[#e9ecef]"
+                  : phone
+                    ? "h-44"
+                    : "h-64",
+              )}
+            >
               {/* Portraits are shown whole, not cropped to a strip. */}
-              <Pic src={img.src} className="absolute inset-0" whole={section.look === "profile"} />
+              <Pic
+                src={img.src}
+                className="absolute inset-0"
+                whole={section.look === "profile"}
+              />
             </div>
           ) : (
-            <div className={cn("flex h-28 items-center justify-center gap-2 text-xs", dark ? "bg-white/10" : "bg-black/[0.04] text-stone")}>
-              <ImageIcon className="size-4" aria-hidden /> {img.value.split(" · ")[0] || "No image"}
+            <div
+              className={cn(
+                "flex h-28 items-center justify-center gap-2 text-xs",
+                dark ? "bg-white/10" : "bg-black/[0.04] text-stone",
+              )}
+            >
+              <ImageIcon className="size-4" aria-hidden />{" "}
+              {img.value.split(" · ")[0] || "No image"}
             </div>
           ))}
       </div>
       {section.slides && (
         <div className="mt-3 flex items-center justify-center gap-3 text-sm text-stone">
-          <button type="button" onClick={() => setSlide(Math.max(0, slide - 1))} aria-label="Previous slide" className="px-2">
+          <button
+            type="button"
+            onClick={() => setSlide(Math.max(0, slide - 1))}
+            aria-label="Previous slide"
+            className="px-2"
+          >
             ‹
           </button>
           Slide {slide + 1} of {section.slides.length}
-          <button type="button" onClick={() => setSlide(Math.min(section.slides!.length - 1, slide + 1))} aria-label="Next slide" className="px-2">
+          <button
+            type="button"
+            onClick={() =>
+              setSlide(Math.min(section.slides!.length - 1, slide + 1))
+            }
+            aria-label="Next slide"
+            className="px-2"
+          >
             ›
           </button>
         </div>
@@ -492,27 +941,65 @@ function LivePreview({ section, phone, slide: shown, onSlide }: { section: Secti
   );
 }
 
-function FieldInput({ field, onChange }: { field: SectionField; onChange: (v: string) => void }) {
+function FieldInput({
+  field,
+  onChange,
+}: {
+  field: SectionField;
+  onChange: (v: string) => void;
+}) {
   const over = field.max && field.value.length > field.max;
   return (
-    <Field label={field.label} hint={field.type === "list" ? "One item per line." : field.type === "link" ? "Button text → address" : field.hint}>
+    <Field
+      label={field.label}
+      hint={
+        field.type === "list"
+          ? "One item per line."
+          : field.type === "link"
+            ? "Button text → address"
+            : field.hint
+      }
+    >
       {field.type === "long" || field.type === "list" ? (
-        <textarea rows={field.type === "list" ? 4 : 4} value={field.value} onChange={(e) => onChange(e.target.value)} className={textareaClass} />
+        <textarea
+          rows={field.type === "list" ? 4 : 4}
+          value={field.value}
+          onChange={(e) => onChange(e.target.value)}
+          className={textareaClass}
+        />
       ) : field.type === "image" ? (
         <span className="flex items-center gap-3 rounded-lg border border-black/15 bg-white p-2">
           <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded bg-black/[0.06]">
-            {field.src ? <Pic src={field.src} /> : <ImageIcon className="size-4 text-stone" aria-hidden />}
+            {field.src ? (
+              <Pic src={field.src} />
+            ) : (
+              <ImageIcon className="size-4 text-stone" aria-hidden />
+            )}
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm">{field.value || "No image"}</span>
-          <Link href="/admin/media/" className="px-2 text-sm font-medium underline">
+          <span className="min-w-0 flex-1 truncate text-sm">
+            {field.value || "No image"}
+          </span>
+          <Link
+            href="/admin/media/"
+            className="px-2 text-sm font-medium underline"
+          >
             Replace
           </Link>
         </span>
       ) : (
-        <input value={field.value} onChange={(e) => onChange(e.target.value)} className={inputClass} />
+        <input
+          value={field.value}
+          onChange={(e) => onChange(e.target.value)}
+          className={inputClass}
+        />
       )}
       {field.max && (
-        <span className={cn("mt-1 block text-right text-xs", over ? "text-danger" : "text-stone")}>
+        <span
+          className={cn(
+            "mt-1 block text-right text-xs",
+            over ? "text-danger" : "text-stone",
+          )}
+        >
           {field.value.length} / {field.max}
         </span>
       )}
@@ -540,47 +1027,99 @@ function SectionEditor({
 }) {
   const [draft, setDraft] = useState<Section>(() => structuredClone(section));
   const [phone, setPhone] = useState(false);
-  const [slide, setSlide] = useState(() => Math.min(startSlide, (section.slides?.length ?? 1) - 1));
+  const [slide, setSlide] = useState(() =>
+    Math.min(startSlide, (section.slides?.length ?? 1) - 1),
+  );
   const [confirm, setConfirm] = useState(false);
   const dirty = sectionText(draft) !== sectionText(section);
   useLeaveGuard(dirty);
 
   const close = useCallback(() => {
-    if (dirty && !window.confirm("Leave without saving? Your changes to this section will be lost.")) return;
+    if (
+      dirty &&
+      !window.confirm(
+        "Leave without saving? Your changes to this section will be lost.",
+      )
+    )
+      return;
     onClose();
   }, [dirty, onClose]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !confirm && close();
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !confirm && close();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [close, confirm]);
 
   const setField = (key: string, value: string) => {
     if (draft.slides) {
-      setDraft({ ...draft, slides: draft.slides.map((sl, i) => (i === slide ? { ...sl, fields: sl.fields.map((x) => (x.key === key ? { ...x, value } : x)) } : sl)) });
-    } else setDraft({ ...draft, fields: draft.fields.map((x) => (x.key === key ? { ...x, value } : x)) });
+      setDraft({
+        ...draft,
+        slides: draft.slides.map((sl, i) =>
+          i === slide
+            ? {
+                ...sl,
+                fields: sl.fields.map((x) =>
+                  x.key === key ? { ...x, value } : x,
+                ),
+              }
+            : sl,
+        ),
+      });
+    } else
+      setDraft({
+        ...draft,
+        fields: draft.fields.map((x) => (x.key === key ? { ...x, value } : x)),
+      });
   };
-  const fields = draft.slides ? (draft.slides[slide]?.fields ?? []) : draft.fields;
-  const before = original ? (original.slides ? (original.slides[slide]?.fields ?? []) : original.fields) : [];
-  const changes = fields.filter((x) => before.find((b) => b.key === x.key)?.value !== x.value).map((x): [string, string] => [x.label, x.value.slice(0, 120) || "(empty)"]);
+  const fields = draft.slides
+    ? (draft.slides[slide]?.fields ?? [])
+    : draft.fields;
+  const before = original
+    ? original.slides
+      ? (original.slides[slide]?.fields ?? [])
+      : original.fields
+    : [];
+  const changes = fields
+    .filter((x) => before.find((b) => b.key === x.key)?.value !== x.value)
+    .map((x): [string, string] => [
+      x.label,
+      x.value.slice(0, 120) || "(empty)",
+    ]);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#f6f5f2]" role="dialog" aria-modal="true" aria-label={`Edit ${draft.title}`}>
+    <div
+      className="fixed inset-0 z-40 flex flex-col bg-[#f6f5f2]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Edit ${draft.title}`}
+    >
       <header className="flex items-center justify-between border-b border-black/10 bg-white px-6 py-3">
         <div>
           <p className="text-xs text-stone">
             {page.title} · {draft.slides ? "Hero carousel" : `Section`}
           </p>
-          <h2 className="text-lg font-semibold">{draft.slides ? (draft.slides[slide]?.title ?? draft.title) : draft.title}</h2>
+          <h2 className="text-lg font-semibold">
+            {draft.slides
+              ? (draft.slides[slide]?.title ?? draft.title)
+              : draft.title}
+          </h2>
         </div>
-        <button type="button" onClick={close} aria-label="Close" className="p-1 text-stone hover:text-ink">
+        <button
+          type="button"
+          onClick={close}
+          aria-label="Close"
+          className="p-1 text-stone hover:text-ink"
+        >
           <X className="size-5" />
         </button>
       </header>
       <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_440px]">
         <div className="overflow-y-auto p-6">
           <div className="mb-4 flex items-center justify-between">
-            <span className="text-xs font-medium uppercase text-stone">Live preview</span>
+            <span className="text-xs font-medium uppercase text-stone">
+              Live preview
+            </span>
             <Segmented
               options={[
                 { value: "desktop", label: "Desktop" },
@@ -590,15 +1129,29 @@ function SectionEditor({
               onChange={(v) => setPhone(v === "phone")}
             />
           </div>
-          <LivePreview section={draft} phone={phone} slide={slide} onSlide={setSlide} />
+          <LivePreview
+            section={draft}
+            phone={phone}
+            slide={slide}
+            onSlide={setSlide}
+          />
           <p className="mt-3 flex items-center justify-center gap-1 text-xs text-stone">
-            {phone ? <Smartphone className="size-3.5" aria-hidden /> : <Monitor className="size-3.5" aria-hidden />} Updates as you type
+            {phone ? (
+              <Smartphone className="size-3.5" aria-hidden />
+            ) : (
+              <Monitor className="size-3.5" aria-hidden />
+            )}{" "}
+            Updates as you type
           </p>
         </div>
         <div className="space-y-5 overflow-y-auto border-l border-black/10 bg-white p-6">
           {draft.slides && (
             <Field label="Slide">
-              <select value={slide} onChange={(e) => setSlide(Number(e.target.value))} className={inputClass}>
+              <select
+                value={slide}
+                onChange={(e) => setSlide(Number(e.target.value))}
+                className={inputClass}
+              >
                 {draft.slides.map((sl, i) => (
                   <option key={sl.id} value={i}>
                     Slide {i + 1} · {sl.title}
@@ -608,35 +1161,73 @@ function SectionEditor({
             </Field>
           )}
           {!draft.slides && (
-            <Field label="Section name" hint="Only you see this, on the page's list of sections.">
-              <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className={inputClass} />
+            <Field
+              label="Section name"
+              hint="Only you see this, on the page's list of sections."
+            >
+              <input
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                className={inputClass}
+              />
             </Field>
           )}
           {fields.map((x) => (
-            <FieldInput key={x.key} field={x} onChange={(v) => setField(x.key, v)} />
+            <FieldInput
+              key={x.key}
+              field={x}
+              onChange={(v) => setField(x.key, v)}
+            />
           ))}
           {draft.slides && (
             <Card title="Carousel">
               {draft.fields.map((x) => (
-                <label key={x.key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                <label
+                  key={x.key}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
+                >
                   {x.label}
                   <input
                     value={x.value}
-                    onChange={(e) => setDraft({ ...draft, fields: draft.fields.map((y) => (y.key === x.key ? { ...y, value: e.target.value } : y)) })}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        fields: draft.fields.map((y) =>
+                          y.key === x.key ? { ...y, value: e.target.value } : y,
+                        ),
+                      })
+                    }
                     className="h-8 w-20 rounded border border-black/15 px-2 text-right"
                   />
                 </label>
               ))}
               <div className="flex gap-2 px-4 py-3">
                 <Button
-                  onClick={() => setDraft({ ...draft, slides: draft.slides!.map((sl, i) => (i === slide ? { ...sl, state: sl.state === "hidden" ? "live" : "hidden" } : sl)) })}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      slides: draft.slides!.map((sl, i) =>
+                        i === slide
+                          ? {
+                              ...sl,
+                              state: sl.state === "hidden" ? "live" : "hidden",
+                            }
+                          : sl,
+                      ),
+                    })
+                  }
                 >
-                  {draft.slides[slide]?.state === "hidden" ? "Show this slide" : "Hide this slide"}
+                  {draft.slides[slide]?.state === "hidden"
+                    ? "Show this slide"
+                    : "Hide this slide"}
                 </Button>
                 <Button
                   disabled={draft.slides.length < 2}
                   onClick={() => {
-                    setDraft({ ...draft, slides: draft.slides!.filter((_, i) => i !== slide) });
+                    setDraft({
+                      ...draft,
+                      slides: draft.slides!.filter((_, i) => i !== slide),
+                    });
                     setSlide(0);
                   }}
                 >
@@ -648,15 +1239,35 @@ function SectionEditor({
         </div>
       </div>
       <footer className="flex items-center justify-between border-t border-black/10 bg-white px-6 py-3">
-        <span className="text-sm text-stone">{dirty ? "● Unsaved changes" : `Published ${fmtAgo(page.publishedAt)} by ${page.publishedBy}`}</span>
+        <span className="text-sm text-stone">
+          {dirty
+            ? "● Unsaved changes"
+            : `Published ${fmtAgo(page.publishedAt)} by ${page.publishedBy}`}
+        </span>
         <span className="flex gap-2">
-          <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(structuredClone(section))}>
+          <Button
+            variant="ghost"
+            disabled={!dirty}
+            onClick={() => setDraft(structuredClone(section))}
+          >
             Discard
           </Button>
-          <Button disabled={!dirty} onClick={() => onSave({ ...draft, state: draft.state === "hidden" ? "hidden" : "draft" })}>
+          <Button
+            disabled={!dirty}
+            onClick={() =>
+              onSave({
+                ...draft,
+                state: draft.state === "hidden" ? "hidden" : "draft",
+              })
+            }
+          >
             Save draft
           </Button>
-          <Button variant="primary" disabled={!dirty && section.state !== "draft"} onClick={() => setConfirm(true)}>
+          <Button
+            variant="primary"
+            disabled={!dirty && section.state !== "draft"}
+            onClick={() => setConfirm(true)}
+          >
             Publish
           </Button>
         </span>
@@ -667,7 +1278,19 @@ function SectionEditor({
           changes={changes}
           issues={accessibilityIssues([draft])}
           onClose={() => setConfirm(false)}
-          onConfirm={(at) => onPublish({ ...draft, state: draft.state === "hidden" ? "hidden" : "live", slides: draft.slides?.map((sl) => ({ ...sl, state: sl.state === "draft" ? "live" : sl.state })) }, at)}
+          onConfirm={(at) =>
+            onPublish(
+              {
+                ...draft,
+                state: draft.state === "hidden" ? "hidden" : "live",
+                slides: draft.slides?.map((sl) => ({
+                  ...sl,
+                  state: sl.state === "draft" ? "live" : sl.state,
+                })),
+              },
+              at,
+            )
+          }
         />
       )}
     </div>
@@ -692,7 +1315,9 @@ export function PublishDialog({
   const [at, setAt] = useState(() => {
     const d = new Date(Date.now() + 86400000);
     d.setHours(9, 0, 0, 0);
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -700,7 +1325,9 @@ export function PublishDialog({
     setBusy(true);
     setErr(null);
     try {
-      await onConfirm(when === "later" ? new Date(at).toISOString() : undefined);
+      await onConfirm(
+        when === "later" ? new Date(at).toISOString() : undefined,
+      );
     } catch (e) {
       setErr(errorText(e));
       setBusy(false);
@@ -722,7 +1349,10 @@ export function PublishDialog({
         </>
       }
     >
-      <p className="text-sm text-stone">Visitors see it as soon as it&apos;s published. You can go back to the old version from Version history.</p>
+      <p className="text-sm text-stone">
+        Visitors see it as soon as it&apos;s published. You can go back to the
+        old version from Version history.
+      </p>
       {changes.length > 0 && (
         <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
           {changes.map(([k, v], i) => (
@@ -733,9 +1363,15 @@ export function PublishDialog({
           ))}
         </div>
       )}
-      <div className={cn("mt-4 rounded-xl px-4 py-3 text-sm", issues.length ? "bg-amber-50 text-amber-900" : "bg-black/[0.03]")}>
+      <div
+        className={cn(
+          "mt-4 rounded-xl px-4 py-3 text-sm",
+          issues.length ? "bg-amber-50 text-amber-900" : "bg-black/[0.03]",
+        )}
+      >
         <p className="flex items-center gap-2 font-medium">
-          <ShieldCheck className="size-4" aria-hidden /> Accessibility check · {issues.length ? `${issues.length} to look at` : "nothing to fix"}
+          <ShieldCheck className="size-4" aria-hidden /> Accessibility check ·{" "}
+          {issues.length ? `${issues.length} to look at` : "nothing to fix"}
         </p>
         {issues.length > 0 && (
           <ul className="mt-1.5 list-disc pl-6 text-[13px] leading-5">
@@ -756,13 +1392,29 @@ export function PublishDialog({
           onChange={setWhen}
         />
       </div>
-      {when === "later" && <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={cn(inputClass, "mt-3")} aria-label="Publish at" />}
+      {when === "later" && (
+        <input
+          type="datetime-local"
+          value={at}
+          onChange={(e) => setAt(e.target.value)}
+          className={cn(inputClass, "mt-3")}
+          aria-label="Publish at"
+        />
+      )}
       {err && <p className="mt-3 text-sm text-danger">{err}</p>}
     </Dialog>
   );
 }
 
-function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClose: () => void; onSaved: () => void }) {
+function PageSettingsDialog({
+  page,
+  onClose,
+  onSaved,
+}: {
+  page: SitePage;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [title, setTitle] = useState(page.title);
   const [path, setPath] = useState(page.path);
   const [description, setDescription] = useState(page.description);
@@ -780,7 +1432,14 @@ function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClos
           <Button
             variant="primary"
             onClick={() =>
-              (DEMO ? savePageSettings(page.id, { title: title.trim() || page.title, path, description }) : saveLiveSeo(page, { title: title.trim(), description }))
+              (DEMO
+                ? savePageSettings(page.id, {
+                    title: title.trim() || page.title,
+                    path,
+                    description,
+                  })
+                : saveLiveSeo(page, { title: title.trim(), description })
+              )
                 .then(onSaved)
                 .catch((e) => setErr(saveError(e)))
             }
@@ -790,14 +1449,41 @@ function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClos
         </>
       }
     >
-      <Field label={DEMO ? "Page title" : "Title in search results"} hint={DEMO ? undefined : "Leave empty to use the page's name."}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+      <Field
+        label={DEMO ? "Page title" : "Title in search results"}
+        hint={DEMO ? undefined : "Leave empty to use the page's name."}
+      >
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className={inputClass}
+        />
       </Field>
-      <Field label="Address" hint={!DEMO || page.path === "/" ? "This page's address is fixed." : "Changing it adds a redirect from the old address."}>
-        <input value={path} disabled={!DEMO || page.path === "/"} onChange={(e) => setPath(e.target.value)} className={inputClass} />
+      <Field
+        label="Address"
+        hint={
+          !DEMO || page.path === "/"
+            ? "This page's address is fixed."
+            : "Changing it adds a redirect from the old address."
+        }
+      >
+        <input
+          value={path}
+          disabled={!DEMO || page.path === "/"}
+          onChange={(e) => setPath(e.target.value)}
+          className={inputClass}
+        />
       </Field>
-      <Field label="Description for search and link previews" hint={`${description.length} / 160`}>
-        <textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} className={textareaClass} />
+      <Field
+        label="Description for search and link previews"
+        hint={`${description.length} / 160`}
+      >
+        <textarea
+          rows={3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className={textareaClass}
+        />
       </Field>
       {err && <p className="mt-3 text-sm text-danger">{err}</p>}
     </Dialog>
@@ -805,40 +1491,83 @@ function PageSettingsDialog({ page, onClose, onSaved }: { page: SitePage; onClos
 }
 
 /** Lists published versions; pick one to compare with what you have now, then restore it if you want. */
-function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; current: Section[]; onClose: () => void; onRestore: (v: PageVersion) => void }) {
+function HistoryDialog({
+  page,
+  current,
+  onClose,
+  onRestore,
+}: {
+  page: SitePage;
+  current: Section[];
+  onClose: () => void;
+  onRestore: (v: PageVersion) => void;
+}) {
   const [pick, setPickRaw] = useState<PageVersion | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const setPick = (v: PageVersion | null) => {
     setLoadErr(null);
-    if (!v || DEMO || v.sections.length || v.number === undefined) return setPickRaw(v);
+    if (!v || DEMO || v.sections.length || v.number === undefined)
+      return setPickRaw(v);
     getLiveVersionSections(page.id, v.number)
       .then((sections) => setPickRaw({ ...v, sections }))
       .catch((e) => (setPickRaw(v), setLoadErr(errorText(e))));
   };
   const diff = useMemo(() => {
     if (!pick) return [];
-    const rows: { section: string; field: string; was: string; now: string }[] = [];
+    const rows: { section: string; field: string; was: string; now: string }[] =
+      [];
     for (const s of current) {
       const old = pick.sections.find((o) => o.id === s.id);
       if (!old) {
-        rows.push({ section: s.title, field: "Section", was: "(not there)", now: "Added" });
+        rows.push({
+          section: s.title,
+          field: "Section",
+          was: "(not there)",
+          now: "Added",
+        });
         continue;
       }
       for (const x of s.fields) {
         const was = old.fields.find((o) => o.key === x.key)?.value ?? "";
-        if (was !== x.value) rows.push({ section: s.title, field: x.label, was, now: x.value });
+        if (was !== x.value)
+          rows.push({ section: s.title, field: x.label, was, now: x.value });
       }
       (s.slides ?? []).forEach((sl, n) => {
         const was = old.slides?.find((o) => o.id === sl.id);
-        if (!was) return rows.push({ section: s.title, field: `Slide ${n + 1}`, was: "(not there)", now: "Added" });
+        if (!was)
+          return rows.push({
+            section: s.title,
+            field: `Slide ${n + 1}`,
+            was: "(not there)",
+            now: "Added",
+          });
         for (const x of sl.fields) {
           const v = was.fields.find((o) => o.key === x.key)?.value ?? "";
-          if (v !== x.value) rows.push({ section: `${s.title} · Slide ${n + 1}`, field: x.label, was: v, now: x.value });
+          if (v !== x.value)
+            rows.push({
+              section: `${s.title} · Slide ${n + 1}`,
+              field: x.label,
+              was: v,
+              now: x.value,
+            });
         }
       });
-      if (old.state !== s.state) rows.push({ section: s.title, field: "Shown", was: old.state, now: s.state });
+      if (old.state !== s.state)
+        rows.push({
+          section: s.title,
+          field: "Shown",
+          was: old.state,
+          now: s.state,
+        });
     }
-    for (const o of pick.sections) if (!current.some((s) => s.id === o.id)) rows.push({ section: o.title, field: "Section", was: "There", now: "(removed)" });
+    for (const o of pick.sections)
+      if (!current.some((s) => s.id === o.id))
+        rows.push({
+          section: o.title,
+          field: "Section",
+          was: "There",
+          now: "(removed)",
+        });
     return rows;
   }, [pick, current]);
 
@@ -864,10 +1593,18 @@ function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; 
         page.versions.length ? (
           <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
             {page.versions.map((v, i) => (
-              <li key={v.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <li
+                key={v.id}
+                className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+              >
                 <span>
                   <span className="block font-medium">
-                    {fmtDayTime(v.at)} {i === 0 && <span className="ml-1 text-xs font-normal text-stone">· live now</span>}
+                    {fmtDayTime(v.at)}{" "}
+                    {i === 0 && (
+                      <span className="ml-1 text-xs font-normal text-stone">
+                        · live now
+                      </span>
+                    )}
                   </span>
                   <span className="text-stone">
                     {v.by} · {v.note}
@@ -883,16 +1620,25 @@ function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; 
       ) : loadErr ? (
         <p className="text-sm text-danger">{loadErr}</p>
       ) : diff.length === 0 ? (
-        <p className="text-sm text-stone">This version is the same as what you have now.</p>
+        <p className="text-sm text-stone">
+          This version is the same as what you have now.
+        </p>
       ) : (
         <ul className="space-y-3">
           {diff.map((d, i) => (
-            <li key={i} className="rounded-xl border border-black/10 p-3 text-sm">
+            <li
+              key={i}
+              className="rounded-xl border border-black/10 p-3 text-sm"
+            >
               <p className="font-medium">
                 {d.section} · {d.field}
               </p>
-              <p className="mt-1.5 rounded bg-red-50 px-2 py-1 text-red-900 line-through decoration-red-300">{d.was || "(empty)"}</p>
-              <p className="mt-1 rounded bg-green-50 px-2 py-1 text-green-900">{d.now || "(empty)"}</p>
+              <p className="mt-1.5 rounded bg-red-50 px-2 py-1 text-red-900 line-through decoration-red-300">
+                {d.was || "(empty)"}
+              </p>
+              <p className="mt-1 rounded bg-green-50 px-2 py-1 text-green-900">
+                {d.now || "(empty)"}
+              </p>
             </li>
           ))}
         </ul>
@@ -901,10 +1647,23 @@ function HistoryDialog({ page, current, onClose, onRestore }: { page: SitePage; 
   );
 }
 
-function PreviewDialog({ title, sections, onClose }: { title: string; sections: Section[]; onClose: () => void }) {
+function PreviewDialog({
+  title,
+  sections,
+  onClose,
+}: {
+  title: string;
+  sections: Section[];
+  onClose: () => void;
+}) {
   const [phone, setPhone] = useState(false);
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#f6f5f2]" role="dialog" aria-modal="true" aria-label={`Preview ${title}`}>
+    <div
+      className="fixed inset-0 z-50 flex flex-col bg-[#f6f5f2]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Preview ${title}`}
+    >
       <header className="flex items-center justify-between border-b border-black/10 bg-white px-6 py-3">
         <h2 className="text-lg font-semibold">Preview · {title}</h2>
         <span className="flex items-center gap-3">
@@ -916,18 +1675,33 @@ function PreviewDialog({ title, sections, onClose }: { title: string; sections: 
             value={phone ? "phone" : "desktop"}
             onChange={(v) => setPhone(v === "phone")}
           />
-          <button type="button" onClick={onClose} aria-label="Close preview" className="p-1 text-stone hover:text-ink">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close preview"
+            className="p-1 text-stone hover:text-ink"
+          >
             <X className="size-5" />
           </button>
         </span>
       </header>
       <div className="flex-1 overflow-y-auto p-6">
-        <div className={cn("mx-auto space-y-3", phone ? "w-[320px]" : "max-w-[900px]")}>
+        <div
+          className={cn(
+            "mx-auto space-y-3",
+            phone ? "w-[320px]" : "max-w-[900px]",
+          )}
+        >
           {sections
             .filter((s) => s.state !== "hidden")
             .map((s) =>
-              s.shared || s.automatic || !s.fields.length ? (
-                <div key={s.id} className="rounded-xl border border-black/10 bg-white p-4">
+              s.items ? (
+                <ItemsPreview key={s.id} section={s} />
+              ) : s.shared || s.automatic || !s.fields.length ? (
+                <div
+                  key={s.id}
+                  className="rounded-xl border border-black/10 bg-white p-4"
+                >
                   <p className="mb-3 text-xs text-stone">{s.title}</p>
                   <Wire look={s.look} src={imageOf(s.fields)} />
                 </div>
@@ -940,4 +1714,3 @@ function PreviewDialog({ title, sections, onClose }: { title: string; sections: 
     </div>
   );
 }
-
