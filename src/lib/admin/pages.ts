@@ -28,7 +28,7 @@ export type Section = {
   slides?: { id: string; title: string; state: SectionState; fields: SectionField[] }[];
   updatedAt?: string;
   /** Content the site fills in by itself (recent insights, offices), shown read-only in previews. */
-  items?: { title: string; text?: string }[];
+  items?: { title: string; text?: string; image?: string }[];
 };
 export type PageVersion = { id: string; at: string; by: string; note: string; sections: Section[]; /** API version number (live mode). */ number?: number };
 export type PageKind = "page" | "practice-area" | "person" | "legal";

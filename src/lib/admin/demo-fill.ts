@@ -9,9 +9,14 @@ import {
   getSimpleBlock,
   listFaqs,
 } from "@/lib/admin/content";
-import type { PersonGroup, Section, SitePage } from "@/lib/admin/pages";
+import type {
+  PersonGroup,
+  Section,
+  SectionField,
+  SitePage,
+} from "@/lib/admin/pages";
 
-type Item = { title: string; text?: string };
+type Item = { title: string; text?: string; image?: string };
 
 type PublicProfile = {
   displayName: string;
@@ -28,6 +33,7 @@ export type PublicPerson = {
   slug: string;
   displayName: string;
   roleLabel: string | null;
+  photo: { url: string } | null;
   practiceAreas: { title: string }[];
 };
 
@@ -79,6 +85,69 @@ export async function fillFromPublicSite(page: SitePage) {
   if (page.kind === "person") {
     await fillPerson(page);
   }
+  await fillHero(page);
+}
+
+// Admin page ids and the matching page on the live site.
+const LIVE_PAGE_KEYS: Record<string, string> = {
+  about: "about",
+  "people-landing": "people",
+  "practice-landing": "practice-areas",
+  "careers-landing": "careers",
+};
+
+type PublicHero = {
+  title?: string;
+  subtitle?: string;
+  images?: { url: string; alt: string }[];
+};
+
+/** Landing pages: the hero headline, intro and picture the live site shows today. */
+async function fillHero(page: SitePage) {
+  const key = LIVE_PAGE_KEYS[page.id];
+  if (!key) return;
+
+  const livePage = await getPublic<{ hero?: PublicHero }>(`/pages/${key}`);
+  const hero = livePage?.hero;
+  const section = page.sections.find((s) => s.title === "Hero");
+  if (!hero || !section) return;
+
+  if (hero.title) {
+    setField(section, "headline", "Headline", "text", hero.title);
+    section.summary = `“${hero.title}”`;
+  }
+  if (hero.subtitle) {
+    setField(section, "intro", "Intro", "long", hero.subtitle);
+  }
+  const image = hero.images?.[0];
+  if (image) {
+    const name = image.url.split("/").pop() ?? "";
+    const field = setField(
+      section,
+      "image",
+      "Image",
+      "image",
+      `${name} · ${image.alt}`,
+    );
+    field.src = image.url;
+  }
+}
+
+/** Updates a field on a section, adding it when the sample page doesn't have it yet. */
+function setField(
+  section: Section,
+  key: string,
+  label: string,
+  type: SectionField["type"],
+  value: string,
+) {
+  let field = section.fields.find((f) => f.key === key);
+  if (!field) {
+    field = { key, label, type, value };
+    section.fields.push(field);
+  }
+  field.value = value;
+  return field;
 }
 
 /** What a shared block shows, taken from the block itself (Library › Shared blocks). */
@@ -140,18 +209,11 @@ async function automaticItems(
   if (section.title === "People grid") {
     const people = await fetchPublicPeople();
     if (people.length === 0) return null;
-    const groups: PersonGroup[] = [
-      "Management",
-      "Partners",
-      "Associates",
-      "Consultants",
-    ];
-    return groups.map((group) => {
-      const names = people
-        .filter((person) => groupForRole(person.roleLabel ?? "") === group)
-        .map((person) => person.displayName);
-      return { title: `${group} (${names.length})`, text: names.join(", ") };
-    });
+    return people.map((person) => ({
+      title: person.displayName,
+      text: person.roleLabel ?? "",
+      image: person.photo?.url,
+    }));
   }
 
   if (section.title === "Areas grid") {

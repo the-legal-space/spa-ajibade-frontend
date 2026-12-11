@@ -762,6 +762,29 @@ function SectionSummary({ section }: { section: Section }) {
     return <Wire look={section.look} />;
   }
 
+  // A grid of people: show their faces in a row rather than a list of names.
+  const withPhotos = items.filter((item) => item.image);
+  if (withPhotos.length > 0) {
+    const shown = withPhotos.slice(0, 12);
+    const hidden = items.length - shown.length;
+    return (
+      <span className="flex items-center gap-2">
+        {shown.map((item, index) => (
+          <span
+            key={index}
+            title={item.title}
+            className="block size-12 shrink-0 overflow-hidden rounded-full bg-black/[0.06]"
+          >
+            <Pic src={item.image} className="object-top" />
+          </span>
+        ))}
+        {hidden > 0 && (
+          <span className="ml-1 text-sm text-stone">+{hidden} more</span>
+        )}
+      </span>
+    );
+  }
+
   return (
     <span className="flex gap-4">
       {image && (
@@ -804,6 +827,27 @@ const DETAIL_KEYS = ["areas", "email", "linkedin", "phone", "address"];
 /** Content the site fills in by itself, such as recent insights or the offices in the footer. */
 function ItemsPreview({ section }: { section: Section }) {
   const items = section.items ?? [];
+  const hasPhotos = items.some((item) => item.image);
+
+  if (hasPhotos) {
+    return (
+      <div className="rounded-xl border border-black/10 bg-white p-6">
+        <p className="mb-4 text-xs text-stone">{section.title}</p>
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {items.map((item, index) => (
+            <li key={index}>
+              <div className="aspect-[4/5] overflow-hidden rounded-lg bg-[#e9ecef]">
+                <Pic src={item.image} className="object-top" />
+              </div>
+              <p className="mt-2 text-sm font-medium">{item.title}</p>
+              {item.text && <p className="text-xs text-stone">{item.text}</p>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-xl border border-black/10 bg-white p-6">
       <p className="mb-4 text-xs text-stone">{section.title}</p>
