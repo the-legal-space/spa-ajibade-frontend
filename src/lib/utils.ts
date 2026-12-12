@@ -15,7 +15,12 @@ export function formatMonthYear(iso: string | null | undefined) {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }).formatToParts(d);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Africa/Lagos",
+  }).formatToParts(d);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${ordinal(Number(get("day")))} ${get("month")}, ${get("year")}.`;
 }
@@ -24,7 +29,12 @@ export function formatLongDate(iso: string | null | undefined) {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Africa/Lagos",
+  });
 }
 
 export function initials(name: string) {
@@ -58,7 +68,14 @@ export function readPage(value: string | string[] | undefined) {
 }
 
 /** Label the CMS navigation uses for a route, so back links read the same as the menu. */
-export function navLabel(nav: { label: string; href: string; children?: { label: string; href: string }[] }[], href: string) {
+export function navLabel(
+  nav: {
+    label: string;
+    href: string;
+    children?: { label: string; href: string }[];
+  }[],
+  href: string,
+) {
   for (const item of nav) {
     if (item.href === href) return item.label;
     const child = item.children?.find((c) => c.href === href);
@@ -72,7 +89,9 @@ export function navLabel(nav: { label: string; href: string; children?: { label:
  * deliberate crop set with `object-*` classes. Treat that default as "no focal point"; any
  * focal point an editor actually set still wins.
  */
-export function withoutDefaultFocus<T extends { focalPoint?: { x: number; y: number } | null }>(img: T): T {
+export function withoutDefaultFocus<
+  T extends { focalPoint?: { x: number; y: number } | null },
+>(img: T): T {
   const f = img.focalPoint;
   return f && f.x === 0.5 && f.y === 0.5 ? { ...img, focalPoint: null } : img;
 }
@@ -81,9 +100,18 @@ export function withoutDefaultFocus<T extends { focalPoint?: { x: number; y: num
 export const LAGOS_TZ = "Africa/Lagos";
 
 /** A date and/or time in Lagos time, e.g. "Thu, 18 Dec 2026, 10:00". Empty for a missing or invalid value. */
-export function formatLagos(iso: string | null | undefined, options: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" }) {
+export function formatLagos(
+  iso: string | null | undefined,
+  options: Intl.DateTimeFormatOptions = {
+    dateStyle: "medium",
+    timeStyle: "short",
+  },
+) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-GB", { timeZone: LAGOS_TZ, ...options }).format(d);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: LAGOS_TZ,
+    ...options,
+  }).format(d);
 }
