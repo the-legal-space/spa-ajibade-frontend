@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Permission } from "@/lib/admin/api";
+import { DESIGN_ONLY } from "@/lib/admin/features";
 
 export type AdminNavItem = {
   label: string;
@@ -34,6 +35,14 @@ export type AdminNavItem = {
 };
 
 export type AdminNavGroup = { label: string; items: AdminNavItem[] };
+
+const AI_CHATS: AdminNavItem = {
+  label: "AI chats",
+  href: "/admin/chats/",
+  icon: Sparkles,
+  ready: true,
+  needs: ["bookings_messages"],
+};
 
 /** The sidebar, in the order and grouping of the admin design. */
 export const ADMIN_NAV: AdminNavGroup[] = [
@@ -63,7 +72,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { label: "Bookings", href: "/admin/bookings/", icon: Calendar, ready: true, needs: ["bookings_messages"], badge: "bookings" },
       { label: "Messages", href: "/admin/messages/", icon: Mail, ready: true, needs: ["bookings_messages"], badge: "messages" },
       // The API has no chats yet, so they show with the sample data only.
-      ...(DESIGN_ONLY ? [{ label: "AI chats", href: "/admin/chats/", icon: Sparkles, ready: true, needs: ["bookings_messages"] }] : []),
+      ...(DESIGN_ONLY ? [AI_CHATS] : []),
       { label: "Subscribers", href: "/admin/subscribers/", icon: Inbox, ready: true, needs: ["bookings_messages"] },
     ],
   },
