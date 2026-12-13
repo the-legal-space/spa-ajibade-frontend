@@ -1,11 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
-import { createPage, listOtherPages, listPages, slugify, type PageKind, type PersonGroup, type SitePage } from "@/lib/admin/pages";
-import { LAWYERS } from "@/lib/admin/data";
-import { PageEditor } from "@/components/admin/page-editor";
+import { ArrowDownUp, Plus } from "lucide-react";
+import { can } from "@/lib/admin/api";
+import {
+  ROLES,
+  createPerson,
+  createPracticeArea,
+  orderContent,
+} from "@/lib/admin/content-live";
+import { DEMO } from "@/lib/admin/demo";
+import type { SectionField } from "@/lib/admin/fields";
+import {
+  createCustomPage,
+  createLegalPage,
+  listLegalSections,
+} from "@/lib/admin/more-pages-live";
+import {
+  createPage,
+  listOtherPages,
+  listPages,
+  slugify,
+  type PageKind,
+  type PersonGroup,
+  type SitePage,
+} from "@/lib/admin/pages";
+import { useAdminAuth } from "@/components/admin/auth";
+import { FieldList } from "@/components/admin/field-input";
+import { OrderDialog } from "@/components/admin/order-dialog";
+import { PageEditor, PageStatus } from "@/components/admin/page-editor";
 import {
   Button,
   Chips,
@@ -18,29 +42,53 @@ import {
   RowLink,
   SearchBox,
   Segmented,
-  StatusPill,
   Table,
-  ToggleRow,
   errorText,
   fmtAgo,
   inputClass,
-  textareaClass,
   useAsync,
+  useToast,
 } from "@/components/admin/ui";
 
-const EDIT_BASE: Record<PageKind, string> = { "practice-area": "/admin/practice-areas/edit/", person: "/admin/people/edit/", legal: "/admin/legal/edit/", page: "/admin/pages/edit/" };
+const EDIT_BASE: Record<PageKind, string> = {
+  "practice-area": "/admin/practice-areas/edit/",
+  person: "/admin/people/edit/",
+  legal: "/admin/legal/edit/",
+  page: "/admin/pages/edit/",
+};
 /** The editor for a page, under its own sidebar section so the sidebar and breadcrumb stay right. */
-export const editHref = (p: Pick<SitePage, "id" | "kind">) => `${EDIT_BASE[p.kind]}?id=${encodeURIComponent(p.id)}`;
-const statusPill = (p: SitePage) => <StatusPill tone={p.status === "live" ? "dot" : p.status === "scheduled" ? "amber" : "outline"}>{p.status === "live" ? "Live" : p.status === "scheduled" ? "Scheduled" : "Draft"}</StatusPill>;
+export const editHref = (p: Pick<SitePage, "id" | "kind">) =>
+  `${EDIT_BASE[p.kind]}?id=${encodeURIComponent(p.id)}`;
 
 /** "Landing page | All …" switch used by Practice Areas, Our People, Insights and Careers. */
-export function LandingTabs<T extends string>({ landingId, tabs, value, onChange, children }: { landingId: string; tabs: { value: T; label: string }[]; value: T | "landing"; onChange: (v: T | "landing") => void; children: React.ReactNode }) {
+export function LandingTabs<T extends string>({
+  landingId,
+  tabs,
+  value,
+  onChange,
+  children,
+}: {
+  landingId: string;
+  tabs: { value: T; label: string }[];
+  value: T | "landing";
+  onChange: (v: T | "landing") => void;
+  children: React.ReactNode;
+}) {
   return (
     <>
       <div className="mt-6">
-        <Segmented options={[{ value: "landing" as T | "landing", label: "Landing page" }, ...tabs]} value={value} onChange={onChange} />
+        <Segmented
+          options={[
+            { value: "landing" as T | "landing", label: "Landing page" },
+            ...tabs,
+          ]}
+          value={value}
+          onChange={onChange}
+        />
       </div>
-      <div className="mt-5">{value === "landing" ? <PageEditor id={landingId} /> : children}</div>
+      <div className="mt-5">
+        {value === "landing" ? <PageEditor id={landingId} /> : children}
+      </div>
     </>
   );
 }
@@ -48,274 +96,470 @@ export function LandingTabs<T extends string>({ landingId, tabs, value, onChange
 /* Practice Areas */
 
 export function PracticeAreasView() {
-  const { data, error, loading, reload } = useAsync(() => listPages("practice-area"), [], "pages:practice-area");
+  const { user } = useAdminAuth();
+  const { data, error, loading, reload } = useAsync(
+    () => listPages("practice-area"),
+    [],
+    "pages:practice-area",
+  );
   const [tab, setTab] = useState<"all" | "landing">("all");
   const [q, setQ] = useState("");
-  const [adding, setAdding] = useState(false);
-  const rows = (data ?? []).filter((p) => p.title.toLowerCase().includes(q.toLowerCase()));
+  const [dialog, setDialog] = useState<"add" | "order" | null>(null);
+  const [toast, showToast] = useToast();
+  const rows = (data ?? []).filter((page) =>
+    page.title.toLowerCase().includes(q.trim().toLowerCase()),
+  );
   return (
     <div>
       <PageHeader
         title="Practice Areas"
         chip={<CountChip>{data?.length ?? "…"} areas</CountChip>}
-        meta="Each area has its own page · Published 2 days ago by Ada"
+        meta="Each area has its own page"
         actions={
-          <Button variant="primary" onClick={() => setAdding(true)}>
-            <Plus className="size-4" aria-hidden /> Add practice area
-          </Button>
+          <ListButtons
+            canOrder={can(user, "publish_pages") && !DEMO}
+            addLabel="Add practice area"
+            onOrder={() => setDialog("order")}
+            onAdd={() => setDialog("add")}
+          />
         }
       />
-      <LandingTabs landingId="practice-landing" tabs={[{ value: "all", label: `All practice areas (${data?.length ?? 0})` }]} value={tab} onChange={setTab}>
-        <SearchBox value={q} onChange={setQ} placeholder="Search practice areas" />
-        <LoadState loading={loading} error={error} onRetry={reload} label="practice areas" />
+      <LandingTabs
+        landingId="practice-landing"
+        tabs={[{ value: "all", label: "All practice areas" }]}
+        value={tab}
+        onChange={setTab}
+      >
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          placeholder="Search practice areas"
+        />
+        <LoadState
+          loading={loading && !data}
+          error={error}
+          onRetry={reload}
+          label="practice areas"
+        />
         {data && (
           <div className="mt-4">
-            <Table head={["Practice area", "Key contacts", "Tagged posts", "Status"]} footer={<p className="border-t border-black/10 px-5 py-3 text-xs text-stone">Click an area to edit its page. New areas start from the same template, so every area page has the same 8 sections.</p>}>
-              {rows.length ? rows.map((p) => <RowLink key={p.id} href={editHref(p)} cells={[p.title, p.sections.find((s) => s.title === "Key contacts")?.summary || "—", p.sections.find((s) => s.title === "Related insights")?.summary ?? "—", statusPill(p)]} />) : <EmptyRow colSpan={4}>No practice area matches “{q}”.</EmptyRow>}
-            </Table>
-          </div>
-        )}
-      </LandingTabs>
-      {adding && <NewPracticeArea onClose={() => setAdding(false)} />}
-    </div>
-  );
-}
-
-function Steps({ step, of }: { step: number; of: number }) {
-  return (
-    <div className="mb-5 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${of}, 1fr)` }}>
-      {Array.from({ length: of }, (_, i) => (
-        <span key={i} className={i < step ? "h-1 rounded bg-ink" : "h-1 rounded bg-black/10"} />
-      ))}
-    </div>
-  );
-}
-
-function NewPracticeArea({ onClose }: { onClose: () => void }) {
-  const router = useRouter();
-  const [step, setStep] = useState(1);
-  const [title, setTitle] = useState("");
-  const [slug, setSlug] = useState("");
-  const [contacts, setContacts] = useState<string[]>([]);
-  const [summary, setSummary] = useState("");
-  const [onLanding, setOnLanding] = useState(true);
-  const [onHome, setOnHome] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const create = () =>
-    createPage("practice-area", { title: title.trim(), slug: slug || slugify(title), meta: { contacts: contacts.join(", "), summary, landing: String(onLanding), home: String(onHome) } })
-      .then((p) => router.push(editHref(p)))
-      .catch((e) => setErr(errorText(e)));
-  return (
-    <Dialog
-      title={["Name and address", "Key contacts", "Card for the landing grid"][step - 1]!}
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <Button variant="ghost" onClick={step === 1 ? onClose : () => setStep(step - 1)}>
-            {step === 1 ? "Cancel" : "Back"}
-          </Button>
-          {step < 3 ? (
-            <Button variant="primary" disabled={!title.trim()} onClick={() => setStep(step + 1)}>
-              Next
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={create}>
-              Create draft page
-            </Button>
-          )}
-        </>
-      }
-    >
-      <Steps step={step} of={3} />
-      {step === 1 && (
-        <>
-          <Field label="Practice area name">
-            <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Aviation" className={inputClass} />
-          </Field>
-          <Field label="Address" hint="The address is made from the name. You can change it here.">
-            <span className="flex items-center rounded-lg border border-black/15 bg-white pl-3 text-[15px] text-stone">
-              spaajibade.com/practice-areas/
-              <input value={slug || slugify(title)} onChange={(e) => setSlug(slugify(e.target.value))} className="h-11 min-w-0 flex-1 bg-transparent pr-3 text-ink outline-none" aria-label="Address" />
-            </span>
-          </Field>
-          <p className="mt-4 rounded-lg bg-black/[0.03] px-4 py-3 text-sm">Starts from the practice area template · 8 sections</p>
-        </>
-      )}
-      {step === 2 && (
-        <div className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
-          {LAWYERS.map((l) => (
-            <label key={l.id} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
-              <input type="checkbox" checked={contacts.includes(l.name)} onChange={(e) => setContacts(e.target.checked ? [...contacts, l.name] : contacts.filter((c) => c !== l.name))} className="size-4 accent-[#526d80]" />
-              {l.name}
-            </label>
-          ))}
-          <p className="px-4 py-3 text-xs text-stone">Key contacts show at the bottom of the area page with their email.</p>
-        </div>
-      )}
-      {step === 3 && (
-        <>
-          <Field label="Summary" hint="One line, shown on the card.">
-            <textarea rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} className={textareaClass} />
-          </Field>
-          <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
-            <ToggleRow label="Add to the landing grid" checked={onLanding} onChange={setOnLanding} />
-            <ToggleRow label="Add to the Home grid" checked={onHome} onChange={setOnHome} />
-          </div>
-          <p className="mt-2 text-xs text-stone">It is saved as a draft. Nothing is public until you publish.</p>
-        </>
-      )}
-      {err && <p className="mt-3 text-sm text-danger">{err}</p>}
-    </Dialog>
-  );
-}
-
-/* Our People */
-
-const GROUPS: PersonGroup[] = ["Management", "Partners", "Associates", "Consultants"];
-
-export function PeopleView() {
-  const { data, error, loading, reload } = useAsync(() => listPages("person"), [], "pages:person");
-  const [tab, setTab] = useState<"all" | "landing">("all");
-  const [group, setGroup] = useState<PersonGroup | "all">("all");
-  const [q, setQ] = useState("");
-  const [adding, setAdding] = useState(false);
-  const rows = useMemo(
-    () => (data ?? []).filter((p) => (group === "all" || p.meta?.group === group) && `${p.title} ${p.meta?.title} ${p.meta?.areas}`.toLowerCase().includes(q.toLowerCase())),
-    [data, group, q],
-  );
-  return (
-    <div>
-      <PageHeader
-        title="Our People"
-        chip={<CountChip>{data?.length ?? "…"} profiles</CountChip>}
-        meta="4 groups · Published 2 days ago by Ada"
-        actions={
-          <Button variant="primary" onClick={() => setAdding(true)}>
-            <Plus className="size-4" aria-hidden /> Add person
-          </Button>
-        }
-      />
-      <LandingTabs landingId="people-landing" tabs={[{ value: "all", label: `All people (${data?.length ?? 0})` }]} value={tab} onChange={setTab}>
-        <SearchBox value={q} onChange={setQ} placeholder="Search people by name, title or practice area" />
-        <div className="mt-4">
-          <Chips options={[{ value: "all" as const, label: `All ${data?.length ?? ""}` }, ...GROUPS.map((g) => ({ value: g, label: g }))]} value={group} onChange={setGroup} />
-        </div>
-        <LoadState loading={loading} error={error} onRetry={reload} label="people" />
-        {data && (
-          <div className="mt-4">
-            <Table head={["Name", "Group", "Title", "Practice areas", "Status"]}>
-              {rows.length ? (
-                rows.map((p) => (
-                  <RowLink
-                    key={p.id}
-                    href={editHref(p)}
-                    cells={[
-                      <span key="n" className="flex items-center gap-3">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#526d80] text-xs font-semibold text-white">
-                          {p.title
-                            .replace(/^Dr\. /, "")
-                            .split(" ")
-                            .slice(0, 2)
-                            .map((w) => w[0])
-                            .join("")}
-                        </span>
-                        {p.title}
-                      </span>,
-                      p.meta?.group,
-                      p.meta?.title,
-                      p.meta?.areas,
-                      statusPill(p),
-                    ]}
-                  />
-                ))
-              ) : (
-                <EmptyRow colSpan={5}>Nobody matches.</EmptyRow>
+            <Table head={["Practice area", "Key contacts", "Posts", "Status"]}>
+              {rows.map((page) => (
+                <RowLink
+                  key={page.id}
+                  href={editHref(page)}
+                  cells={[
+                    page.title,
+                    page.meta?.contacts || "—",
+                    page.meta?.posts ?? "—",
+                    <PageStatus key="status" page={page} />,
+                  ]}
+                />
+              ))}
+              {!rows.length && (
+                <EmptyRow colSpan={4}>
+                  {q ? `No practice area matches “${q}”.` : "No areas yet."}
+                </EmptyRow>
               )}
             </Table>
           </div>
         )}
       </LandingTabs>
-      {adding && <NewPerson onClose={() => setAdding(false)} />}
+      {dialog === "add" && <NewPracticeArea onClose={() => setDialog(null)} />}
+      {dialog === "order" && data && (
+        <OrderDialog
+          title="Order of the practice areas"
+          items={data.map(({ id, title }) => ({ id, name: title }))}
+          onClose={() => setDialog(null)}
+          onSave={async (ids) => {
+            await orderContent("practice-area", ids);
+            setDialog(null);
+            showToast("The new order is live.");
+            reload();
+          }}
+        />
+      )}
+      {toast}
     </div>
   );
 }
 
-function NewPerson({ onClose }: { onClose: () => void }) {
+function ListButtons({
+  canOrder,
+  addLabel,
+  onOrder,
+  onAdd,
+}: {
+  canOrder: boolean;
+  addLabel: string;
+  onOrder: () => void;
+  onAdd: () => void;
+}) {
+  return (
+    <>
+      {canOrder && (
+        <Button onClick={onOrder}>
+          <ArrowDownUp className="size-4" aria-hidden /> Change the order
+        </Button>
+      )}
+      <Button variant="primary" onClick={onAdd}>
+        <Plus className="size-4" aria-hidden /> {addLabel}
+      </Button>
+    </>
+  );
+}
+
+/** A dialog that makes a new page, then opens it. */
+function CreateDialog({
+  title,
+  action,
+  disabled,
+  create,
+  onClose,
+  children,
+}: {
+  title: string;
+  action: string;
+  disabled: boolean;
+  create: () => Promise<string>;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
-  const [name, setName] = useState("");
-  const [title, setTitle] = useState("Associate");
-  const [group, setGroup] = useState<PersonGroup>("Associates");
-  const [areas, setAreas] = useState("");
-  const [bio, setBio] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const create = () =>
-    createPage("person", { title: name.trim(), slug: slugify(name), meta: { group, title, areas, bio } })
-      .then((p) => router.push(editHref(p)))
-      .catch((e) => setErr(errorText(e)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      router.push(await create());
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
   return (
     <Dialog
-      title={["Their details", "Portrait and areas", "Biography"][step - 1]!}
+      title={title}
       onClose={onClose}
       wide
       footer={
         <>
-          <Button variant="ghost" onClick={step === 1 ? onClose : () => setStep(step - 1)}>
-            {step === 1 ? "Cancel" : "Back"}
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
           </Button>
-          {step < 3 ? (
-            <Button variant="primary" disabled={!name.trim()} onClick={() => setStep(step + 1)}>
-              Next
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={create}>
-              Create draft profile
-            </Button>
-          )}
+          <Button variant="primary" disabled={busy || disabled} onClick={go}>
+            {action}
+          </Button>
         </>
       }
     >
-      <Steps step={step} of={3} />
-      {step === 1 && (
-        <>
-          <Field label="Name with post-nominals">
-            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ada Obi, FCIArb" className={inputClass} />
-          </Field>
-          <Field label="Title">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
-          </Field>
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm font-medium">
-            Group
-            <Segmented options={GROUPS.map((g) => ({ value: g, label: g }))} value={group} onChange={setGroup} />
-          </div>
-        </>
+      {children}
+      <p className="mt-4 text-xs text-stone">
+        It starts as a draft. Nothing is public until it&apos;s published.
+      </p>
+      {error && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {error}
+        </p>
       )}
-      {step === 2 && (
-        <>
-          <Field label="Portrait" hint="Use the firm's backdrop, shoulders up, 4:5. Upload it in Media first.">
-            <span className="flex h-11 items-center rounded-lg border border-dashed border-black/20 px-3 text-sm text-stone">No portrait yet · initials show until there is one</span>
-          </Field>
-          <Field label="Practice areas" hint="Separate with commas.">
-            <input value={areas} onChange={(e) => setAreas(e.target.value)} className={inputClass} />
-          </Field>
-        </>
-      )}
-      {step === 3 && (
-        <Field label="Biography" hint="You can format it in the profile editor later.">
-          <textarea rows={6} value={bio} onChange={(e) => setBio(e.target.value)} className={textareaClass} />
-        </Field>
-      )}
-      {err && <p className="mt-3 text-sm text-danger">{err}</p>}
     </Dialog>
+  );
+}
+
+const valueOf = (fields: SectionField[], key: string) =>
+  fields.find((field) => field.key === key)?.value ?? "";
+
+function NewPracticeArea({ onClose }: { onClose: () => void }) {
+  const [title, setTitle] = useState("");
+  const [fields, setFields] = useState<SectionField[]>([
+    {
+      key: "contacts",
+      label: "Key contacts (optional)",
+      type: "pick",
+      from: "people",
+      limit: 6,
+      value: "[]",
+      hint: "The first one is the main contact.",
+    },
+  ]);
+  return (
+    <CreateDialog
+      title="New practice area"
+      action="Create the page"
+      disabled={!title.trim()}
+      onClose={onClose}
+      create={async () => {
+        const name = title.trim();
+        const contacts = JSON.parse(valueOf(fields, "contacts")) as string[];
+        return editHref(
+          DEMO
+            ? await createPage("practice-area", {
+                title: name,
+                slug: slugify(name),
+              })
+            : await createPracticeArea(name, contacts),
+        );
+      }}
+    >
+      <Field
+        label="Name"
+        hint={
+          title
+            ? `spaajibade.com/practice-areas/${slugify(title)}/`
+            : "The rest of the page is filled in from the template."
+        }
+      >
+        <input
+          autoFocus
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="For example: Aviation"
+          className={`${inputClass} mb-4`}
+        />
+      </Field>
+      <FieldList fields={fields} onChange={setFields} />
+    </CreateDialog>
+  );
+}
+
+/* Our People */
+
+const GROUPS: PersonGroup[] = [
+  "Management",
+  "Partners",
+  "Associates",
+  "Consultants",
+];
+
+const initials = (name: string) =>
+  name
+    .replace(/^(Dr|Mr|Mrs|Ms|Prof)\.? /, "")
+    .split(" ")
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("");
+
+export function PeopleView() {
+  const { user } = useAdminAuth();
+  const { data, error, loading, reload } = useAsync(
+    () => listPages("person"),
+    [],
+    "pages:person",
+  );
+  const [tab, setTab] = useState<"all" | "landing">("all");
+  const [group, setGroup] = useState<PersonGroup | "all">("all");
+  const [q, setQ] = useState("");
+  const [dialog, setDialog] = useState<"add" | "order" | null>(null);
+  const [toast, showToast] = useToast();
+  // Someone who may only edit their own profile sees just that one.
+  const everyone = can(user, "edit_any_profile");
+  const needle = q.trim().toLowerCase();
+  const people = (data ?? []).filter(
+    (page) => everyone || !user?.person || page.id.endsWith(user.person),
+  );
+  const rows = people.filter(
+    ({ title, meta }) =>
+      (group === "all" || meta?.group === group) &&
+      `${title} ${meta?.title} ${meta?.areas}`.toLowerCase().includes(needle),
+  );
+  return (
+    <div>
+      <PageHeader
+        title="Our People"
+        chip={<CountChip>{data ? people.length : "…"} profiles</CountChip>}
+        actions={
+          everyone && (
+            <ListButtons
+              canOrder={can(user, "publish_pages") && !DEMO}
+              addLabel="Add person"
+              onOrder={() => setDialog("order")}
+              onAdd={() => setDialog("add")}
+            />
+          )
+        }
+      />
+      <LandingTabs
+        landingId="people-landing"
+        tabs={[{ value: "all", label: "All people" }]}
+        value={tab}
+        onChange={setTab}
+      >
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          placeholder="Search by name, title or practice area"
+        />
+        <div className="mt-4">
+          <Chips
+            options={[
+              { value: "all" as const, label: "All" },
+              ...GROUPS.map((name) => ({ value: name, label: name })),
+            ]}
+            value={group}
+            onChange={setGroup}
+          />
+        </div>
+        <LoadState
+          loading={loading && !data}
+          error={error}
+          onRetry={reload}
+          label="people"
+        />
+        {data && (
+          <div className="mt-4">
+            <Table
+              head={["Name", "Group", "Title", "Practice areas", "Status"]}
+            >
+              {rows.map((page) => (
+                <RowLink
+                  key={page.id}
+                  href={editHref(page)}
+                  cells={[
+                    <span key="name" className="flex items-center gap-3">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#526d80] text-xs font-semibold text-white">
+                        {initials(page.title)}
+                      </span>
+                      {page.title}
+                    </span>,
+                    page.meta?.group,
+                    page.meta?.title,
+                    page.meta?.areas || "—",
+                    <PageStatus key="status" page={page} />,
+                  ]}
+                />
+              ))}
+              {!rows.length && <EmptyRow colSpan={5}>Nobody matches.</EmptyRow>}
+            </Table>
+          </div>
+        )}
+      </LandingTabs>
+      {dialog === "add" && <NewPerson onClose={() => setDialog(null)} />}
+      {dialog === "order" && data && (
+        <OrderDialog
+          title="Order of the people"
+          items={data.map(({ id, title, meta }) => ({
+            id,
+            name: title,
+            hint: meta?.group,
+          }))}
+          onClose={() => setDialog(null)}
+          onSave={async (ids) => {
+            await orderContent("person", ids);
+            setDialog(null);
+            showToast("The new order is saved.");
+            reload();
+          }}
+        />
+      )}
+      {toast}
+    </div>
+  );
+}
+
+const NEW_PERSON: SectionField[] = [
+  {
+    key: "honorific",
+    label: "Title (optional)",
+    type: "choice",
+    value: "",
+    options: ["Dr.", "Mr.", "Mrs.", "Ms.", "Prof."].map((t) => [t, t]),
+  },
+  { key: "firstName", label: "First name", type: "text", value: "" },
+  { key: "lastName", label: "Last name", type: "text", value: "" },
+  {
+    key: "postNominals",
+    label: "Letters after the name (optional)",
+    type: "text",
+    value: "",
+    hint: "For example SAN, FCIArb.",
+  },
+  {
+    key: "role",
+    label: "Role",
+    type: "choice",
+    value: "associate",
+    options: ROLES.map(([role, name]) => [role, name]),
+  },
+  { key: "email", label: "Email (optional)", type: "text", value: "" },
+  {
+    key: "practiceAreas",
+    label: "Practice areas",
+    type: "pick",
+    from: "areas",
+    value: "[]",
+  },
+  {
+    key: "photo",
+    label: "Portrait",
+    type: "image",
+    value: "",
+    hint: "Initials show until there is one.",
+  },
+];
+
+function NewPerson({ onClose }: { onClose: () => void }) {
+  const [fields, setFields] = useState(NEW_PERSON);
+  const value = (key: string) => valueOf(fields, key);
+  return (
+    <CreateDialog
+      title="New person"
+      action="Create the profile"
+      disabled={!value("firstName").trim() || !value("lastName").trim()}
+      onClose={onClose}
+      create={async () => {
+        if (!DEMO) {
+          return editHref(
+            await createPerson({
+              honorific: value("honorific"),
+              firstName: value("firstName"),
+              lastName: value("lastName"),
+              postNominals: value("postNominals"),
+              role: value("role"),
+              email: value("email"),
+              practiceAreas: JSON.parse(value("practiceAreas")),
+              photo: value("photo") || null,
+            }),
+          );
+        }
+        const role = ROLES.find(([key]) => key === value("role"))!;
+        const name = `${value("firstName")} ${value("lastName")}`.trim();
+        return editHref(
+          await createPage("person", {
+            title: name,
+            slug: slugify(name),
+            meta: { title: role[1], group: role[2], areas: "" },
+          }),
+        );
+      }}
+    >
+      <FieldList fields={fields} onChange={setFields} />
+    </CreateDialog>
   );
 }
 
 /* Terms & Privacy and Other pages */
 
-export function PageListView({ kind, title, meta, newLabel, intro }: { kind: PageKind | "other"; title: string; meta: string; newLabel: string; intro: string }) {
-  const { data, error, loading, reload } = useAsync(() => (kind === "other" ? listOtherPages() : listPages(kind)), [kind], `pages:${kind}`);
+export function PageListView({
+  kind,
+  title,
+  meta,
+  newLabel,
+  intro,
+}: {
+  kind: PageKind | "other";
+  title: string;
+  meta: string;
+  newLabel: string;
+  intro: string;
+}) {
+  const { data, error, loading, reload } = useAsync(
+    () => (kind === "other" ? listOtherPages() : listPages(kind)),
+    [kind],
+    `pages:${kind}`,
+  );
   const [adding, setAdding] = useState(false);
+  const closeDialog = () => setAdding(false);
   return (
     <div>
       <PageHeader
@@ -328,53 +572,233 @@ export function PageListView({ kind, title, meta, newLabel, intro }: { kind: Pag
           </Button>
         }
       />
-      <LoadState loading={loading} error={error} onRetry={reload} label="pages" />
+      <LoadState
+        loading={loading && !data}
+        error={error}
+        onRetry={reload}
+        label="pages"
+      />
       {data && (
         <div className="mt-7">
-          <Table head={["Page", "Sections", "Last updated", "Address", "Status"]} footer={<p className="border-t border-black/10 px-5 py-3 text-xs text-stone">{intro}</p>}>
-            {data.map((p) => (
-              <RowLink key={p.id} href={editHref(p)} cells={[p.title, `${p.sections.length} sections`, `Updated ${fmtAgo(p.publishedAt)}`, <span key="a" className="text-sm text-stone">spaajibade.com{p.path}</span>, statusPill(p)]} />
+          <Table
+            head={["Page", "Sections", "Last updated", "Address", "Status"]}
+            footer={
+              <p className="border-t border-black/10 px-5 py-3 text-xs text-stone">
+                {intro}
+              </p>
+            }
+          >
+            {data.map((page) => (
+              <RowLink
+                key={page.id}
+                href={editHref(page)}
+                cells={[
+                  page.title,
+                  page.meta?.sections ?? page.sections.length,
+                  fmtAgo(page.publishedAt),
+                  <span key="address" className="text-sm text-stone">
+                    spaajibade.com{page.path}
+                  </span>,
+                  <PageStatus key="status" page={page} />,
+                ]}
+              />
             ))}
           </Table>
         </div>
       )}
-      {adding && <NewPageDialog kind={kind === "other" ? "page" : kind} onClose={() => setAdding(false)} />}
+      {adding &&
+        (kind === "legal" ? (
+          <NewLegalPage pages={data ?? []} onClose={closeDialog} />
+        ) : (
+          <NewCustomPage onClose={closeDialog} />
+        ))}
     </div>
   );
 }
 
-function NewPageDialog({ kind, onClose }: { kind: PageKind; onClose: () => void }) {
-  const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [err, setErr] = useState<string | null>(null);
+const TEMPLATES = [
+  ["blank", "Blank", "Add sections one by one"],
+  ["landing", "Event or campaign", "Header, details, agenda, speakers, button"],
+  ["legal", "Plain text", "One long text, like a policy"],
+] as const;
+
+function NewCustomPage({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState("");
+  const [template, setTemplate] =
+    useState<(typeof TEMPLATES)[number][0]>("landing");
   return (
-    <Dialog
-      title={kind === "legal" ? "New legal page" : "New page"}
+    <CreateDialog
+      title="New page"
+      action="Create the page"
+      disabled={!name.trim()}
       onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!title.trim()}
-            onClick={() =>
-              createPage(kind, { title: title.trim(), slug: slugify(title) })
-                .then((p) => router.push(editHref(p)))
-                .catch((e) => setErr(errorText(e)))
-            }
-          >
-            Create draft
-          </Button>
-        </>
-      }
+      create={async () => {
+        const title = name.trim();
+        return editHref(
+          DEMO
+            ? await createPage("page", { title, slug: slugify(title) })
+            : await createCustomPage(title, template),
+        );
+      }}
     >
-      <Field label="Page title" hint={title ? `spaajibade.com/${slugify(title)}/` : undefined}>
-        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === "legal" ? "e.g. Cookie Policy" : "e.g. Alumni"} className={inputClass} />
+      <Field
+        label="Page name"
+        hint={name ? `spaajibade.com/${slugify(name)}/` : undefined}
+      >
+        <input
+          autoFocus
+          maxLength={200}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="For example: 19th Annual Business Luncheon"
+          className={inputClass}
+        />
       </Field>
-      {kind === "legal" && <p className="mt-3 text-xs text-stone">Starts with a contents list and a “Last updated” line, both kept up to date for you.</p>}
-      {err && <p className="mt-3 text-sm text-danger">{err}</p>}
-    </Dialog>
+      <fieldset className="mt-4">
+        <legend className="text-sm font-medium">Start from</legend>
+        <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+          {TEMPLATES.map(([value, label, about]) => (
+            <label
+              key={value}
+              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-black/[0.02]"
+            >
+              <input
+                type="radio"
+                name="template"
+                checked={template === value}
+                onChange={() => setTemplate(value)}
+                className="size-4 accent-[#526d80]"
+              />
+              <span className="text-[15px]">
+                {label}
+                <span className="block text-xs text-stone">{about}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </CreateDialog>
+  );
+}
+
+function NewLegalPage({
+  pages,
+  onClose,
+}: {
+  pages: SitePage[];
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [template, setTemplate] = useState<"blank" | "cookie_policy">("blank");
+  const [copyFrom, setCopyFrom] = useState("");
+  const [section, setSection] = useState("");
+  const [into, setInto] = useState("1");
+  const { data: sections } = useAsync(
+    () => (copyFrom ? listLegalSections(copyFrom) : Promise.resolve([])),
+    [copyFrom],
+  );
+  const key = slugify(title).slice(0, 40).replace(/-$/, "");
+  // Only the text of a page that's live can be copied.
+  const sources = pages.filter((page) => page.status !== "draft");
+  return (
+    <CreateDialog
+      title="New legal page"
+      action="Create the page"
+      disabled={!key || (!!copyFrom && (!section || !(Number(into) > 0)))}
+      onClose={onClose}
+      create={async () => {
+        const name = title.trim();
+        if (DEMO) {
+          return editHref(
+            await createPage("legal", { title: name, slug: key }),
+          );
+        }
+        const id = await createLegalPage({
+          title: name,
+          key,
+          template,
+          copy: copyFrom
+            ? {
+                from: copyFrom.replace(/^legal-/, ""),
+                section,
+                into: Number(into),
+              }
+            : undefined,
+        });
+        return editHref({ id, kind: "legal" });
+      }}
+    >
+      <Field label="Title" hint={key ? `spaajibade.com/${key}/` : undefined}>
+        <input
+          autoFocus
+          maxLength={200}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="For example: Cookie Policy"
+          className={inputClass}
+        />
+      </Field>
+      <div className="mt-4 flex items-center justify-between gap-3 text-sm font-medium">
+        Start from
+        <Segmented
+          value={template}
+          onChange={setTemplate}
+          options={[
+            { value: "blank", label: "Blank" },
+            { value: "cookie_policy", label: "Cookie policy" },
+          ]}
+        />
+      </div>
+      {!DEMO && (
+        <Field label="Copy a section from another page (optional)">
+          <select
+            value={copyFrom}
+            onChange={(e) => {
+              setCopyFrom(e.target.value);
+              setSection("");
+            }}
+            className={inputClass}
+          >
+            <option value="">No, thanks</option>
+            {sources.map((page) => (
+              <option key={page.id} value={page.id}>
+                {page.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {copyFrom && (
+        <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
+          <Field label="Which section">
+            <select
+              value={section}
+              onChange={(e) => setSection(e.target.value)}
+              className={inputClass}
+            >
+              <option value="">Choose one</option>
+              {sections?.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Into section">
+            <input
+              type="number"
+              min={1}
+              value={into}
+              onChange={(e) => setInto(e.target.value)}
+              className={inputClass}
+            />
+          </Field>
+        </div>
+      )}
+      <p className="mt-4 text-xs text-stone">
+        It&apos;s hidden from search engines at first, and isn&apos;t in the
+        footer until you add it there.
+      </p>
+    </CreateDialog>
   );
 }
