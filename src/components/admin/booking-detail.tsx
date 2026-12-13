@@ -6,17 +6,21 @@ import { Loader2, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   BOOKING_STATUS_LABEL,
-  LAWYERS,
   getBooking,
   lawyerById,
+  listFreeLawyers,
+  listFreeSlots,
   updateBooking,
   type Booking,
   type BookingChange,
   type BookingStatus,
+  type Lawyer,
 } from "@/lib/admin/data";
+import { DESIGN_ONLY } from "@/lib/admin/features";
 import {
   BackLink,
   Button,
+  CheckRow,
   Dialog,
   Field,
   InfoCard,
@@ -24,15 +28,17 @@ import {
   errorText,
   fmtDayTime,
   fmtReceived,
+  fmtTime,
   inputClass,
+  textareaClass,
   useAsync,
   useToast,
 } from "@/components/admin/ui";
 import { BookingStatusPill } from "@/components/admin/bookings";
 
-const STEPS: BookingStatus[] = ["new", "confirmed", "met", "engaged", "declined"];
+const STEPS: BookingStatus[] = ["new", "on_hold", "confirmed", "met", "engaged", "declined"];
 
-type Action = "reschedule" | "reassign" | "decline" | "cancel" | null;
+type Action = "reschedule" | "reassign" | "decline" | "cancel" | "hold" | null;
 
 /** One booking: the client's brief, contact details, meeting, conflict check, notes and history. */
 export function BookingDetail() {
@@ -66,7 +72,7 @@ export function BookingDetail() {
   }
 
   const lawyer = lawyerById(booking.lawyerId);
-  const open = booking.status === "new" || booking.status === "confirmed";
+  const open = booking.status === "new" || booking.status === "on_hold" || booking.status === "confirmed";
 
   return (
     <div>
@@ -78,13 +84,23 @@ export function BookingDetail() {
               Cancel
             </Button>
           )}
-          <Button onClick={() => setAction("reassign")} disabled={busy}>
+          <Button onClick={() => setAction("reassign")} disabled={busy || !open}>
             Reassign
           </Button>
           <Button onClick={() => setAction("reschedule")} disabled={busy || !open}>
             Reschedule
           </Button>
-          {booking.status === "new" && (
+          {(booking.status === "new" || booking.status === "confirmed") && (
+            <Button onClick={() => setAction("hold")} disabled={busy}>
+              Put on hold
+            </Button>
+          )}
+          {(booking.status === "declined" || booking.status === "cancelled") && (
+            <Button disabled={busy} onClick={() => apply({ type: "status", status: "new" }, "Reopened. It's back in New.")}>
+              Reopen
+            </Button>
+          )}
+          {(booking.status === "new" || booking.status === "on_hold") && (
             <Button variant="primary" disabled={busy} onClick={() => apply({ type: "status", status: "confirmed" }, "Booking confirmed. The client was emailed.")}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden />} Confirm
             </Button>
@@ -170,11 +186,16 @@ export function BookingDetail() {
             </div>
             <div className="flex justify-between gap-4 px-4 py-3 text-[15px]">
               <span>Where</span>
-              <span className="text-right text-stone">{booking.where} · link sent on confirmation</span>
+              <span className="text-right text-stone">{booking.where}</span>
             </div>
           </InfoCard>
 
-          <div>
+          {booking.conflict.state === "flagged" && !DESIGN_ONLY && (
+            <InfoCard title="On hold">
+              <p className="px-4 py-3 text-[15px]">{booking.conflict.note}</p>
+            </InfoCard>
+          )}
+          {DESIGN_ONLY && <div>
             <InfoCard title="Conflict check">
               <div className="flex justify-between gap-4 px-4 py-3 text-[15px]">
                 <span>Result</span>
@@ -196,11 +217,11 @@ export function BookingDetail() {
               </button>
             </InfoCard>
             <p className="mt-2 text-xs text-stone">Searches the firm&apos;s matters for the client and the other side.</p>
-          </div>
+          </div>}
 
           <Notes booking={booking} busy={busy} onAdd={(text) => apply({ type: "note", text }, "Note added.")} />
 
-          {(booking.status === "new" || booking.status === "confirmed") && (
+          {(open || booking.status === "met") && (
             <button type="button" onClick={() => setAction("decline")} className="text-sm font-medium text-danger hover:underline">
               Decline this booking
             </button>
@@ -209,15 +230,16 @@ export function BookingDetail() {
       </div>
 
       {action === "reschedule" && <RescheduleDialog booking={booking} busy={busy} onClose={() => setAction(null)} onSave={(start) => apply({ type: "reschedule", start }, "Moved. The client was told the new time.")} />}
-      {action === "reassign" && <ReassignDialog booking={booking} busy={busy} onClose={() => setAction(null)} onSave={(lawyerId) => apply({ type: "reassign", lawyerId }, `Reassigned to ${lawyerById(lawyerId)?.name}.`)} />}
+      {action === "reassign" && <ReassignDialog booking={booking} busy={busy} onClose={() => setAction(null)} onSave={(to, tellClient) => apply({ type: "reassign", lawyerId: to.id, tellClient }, `Reassigned to ${to.name}. They were emailed.`)} />}
+      {action === "hold" && <HoldDialog busy={busy} onClose={() => setAction(null)} onSave={(note) => apply({ type: "status", status: "on_hold", note }, "On hold. The lawyer was told; the client wasn't.")} />}
       {(action === "decline" || action === "cancel") && (
         <ReasonDialog
           kind={action}
           busy={busy}
           onClose={() => setAction(null)}
-          onSave={(message) =>
+          onSave={(reason, message) =>
             apply(
-              { type: "status", status: action === "decline" ? "declined" : "cancelled", message },
+              { type: "status", status: action === "decline" ? "declined" : "cancelled", reason, message },
               action === "decline" ? "Declined. The client was sent your message." : "Cancelled. The client was told.",
             )
           }
@@ -265,92 +287,123 @@ function Notes({ booking, busy, onAdd }: { booking: Booking; busy: boolean; onAd
   );
 }
 
-/** Free 30-minute slots over the next two weeks, weekdays 09:00 to 17:00, for the booked lawyer. */
-function freeSlots(from: string) {
-  const out: string[] = [];
-  const d = new Date();
-  d.setMinutes(0, 0, 0);
-  for (let day = 1; out.length < 12 && day < 15; day++) {
-    const x = new Date(d);
-    x.setDate(d.getDate() + day);
-    if (x.getDay() === 0 || x.getDay() === 6) continue;
-    for (const h of [10, 12, 15]) {
-      x.setHours(h, 0, 0, 0);
-      if (x.toISOString() !== from) out.push(x.toISOString());
-    }
-  }
-  return out;
+function DialogButtons({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  return (
+    <>
+      <Button variant="ghost" onClick={onClose}>
+        Cancel
+      </Button>
+      {children}
+    </>
+  );
 }
 
+/** Times the booked lawyer is free, a day at a time. */
 function RescheduleDialog({ booking, busy, onClose, onSave }: { booking: Booking; busy: boolean; onClose: () => void; onSave: (start: string) => void }) {
-  const slots = freeSlots(booking.start);
-  const [pick, setPick] = useState(slots[0]);
+  const { data: slots, error, loading, reload } = useAsync(() => listFreeSlots(booking), [booking.id]);
+  const [pick, setPick] = useState<string | null>(null);
+  const days = new Map<string, string[]>();
+  for (const slot of slots ?? []) {
+    const day = fmtDayTime(slot).split(",").slice(0, -1).join(",");
+    days.set(day, [...(days.get(day) ?? []), slot]);
+  }
   return (
     <Dialog
       title="Pick a free slot"
       onClose={onClose}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
+        <DialogButtons onClose={onClose}>
           <Button variant="primary" disabled={busy || !pick} onClick={() => pick && onSave(pick)}>
             Move and tell the client
           </Button>
-        </>
+        </DialogButtons>
       }
     >
-      <p className="text-sm text-stone">Free times for {lawyerById(booking.lawyerId)?.name}. The client gets an email with the new time.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        {slots.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setPick(s)}
-            aria-pressed={pick === s}
-            className={cn("rounded-lg border px-3 py-2 text-left text-sm hover:border-ink/40", pick === s ? "border-ink bg-ink text-white" : "border-black/15")}
-          >
-            {fmtDayTime(s)}
-          </button>
+      <p className="text-sm text-stone">Free times for {lawyerById(booking.lawyerId)?.name}, Lagos time. The client gets an email with the new time.</p>
+      <LoadState loading={loading} error={error} onRetry={reload} label="free times" />
+      {slots && !slots.length && <p className="mt-4 text-sm">No free times in the next four weeks. Reassign the booking, or change the lawyer&apos;s hours in Booking settings.</p>}
+      <div className="mt-4 max-h-[46vh] space-y-4 overflow-y-auto">
+        {[...days].map(([day, times]) => (
+          <div key={day}>
+            <p className="text-sm font-medium">{day}</p>
+            <div className="mt-1.5 grid grid-cols-4 gap-2">
+              {times.map((slot) => (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setPick(slot)}
+                  aria-pressed={pick === slot}
+                  className={cn("rounded-lg border py-2 text-center text-sm hover:border-ink/40", pick === slot ? "border-ink bg-ink text-white" : "border-black/15")}
+                >
+                  {fmtTime(slot)}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
     </Dialog>
   );
 }
 
-function ReassignDialog({ booking, busy, onClose, onSave }: { booking: Booking; busy: boolean; onClose: () => void; onSave: (lawyerId: string) => void }) {
-  const others = LAWYERS.filter((l) => l.id !== booking.lawyerId);
-  const [pick, setPick] = useState(others[0]?.id);
+function ReassignDialog({ booking, busy, onClose, onSave }: { booking: Booking; busy: boolean; onClose: () => void; onSave: (to: Lawyer, tellClient: boolean) => void }) {
+  const { data: lawyers, error, loading, reload } = useAsync(() => listFreeLawyers(booking), [booking.id]);
+  const [pick, setPick] = useState<Lawyer | null>(null);
+  const [tellClient, setTellClient] = useState(true);
   return (
     <Dialog
       title="Pick a free lawyer"
       onClose={onClose}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" disabled={busy || !pick} onClick={() => pick && onSave(pick)}>
+        <DialogButtons onClose={onClose}>
+          <Button variant="primary" disabled={busy || !pick} onClick={() => pick && onSave(pick, tellClient)}>
             Reassign
           </Button>
-        </>
+        </DialogButtons>
       }
     >
-      <p className="text-sm text-stone">Lawyers free at {fmtDayTime(booking.start)}. They get the booking by email.</p>
+      <p className="text-sm text-stone">Lawyers free at {fmtDayTime(booking.start)}. Both lawyers get an email.</p>
+      <LoadState loading={loading} error={error} onRetry={reload} label="free lawyers" />
+      {lawyers && !lawyers.length && <p className="mt-4 text-sm">Nobody else is free then. Reschedule the booking instead.</p>}
       <div className="mt-4 space-y-2">
-        {others.map((l) => (
-          <label key={l.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 hover:border-ink/40", pick === l.id ? "border-ink" : "border-black/15")}>
-            <input type="radio" name="lawyer" checked={pick === l.id} onChange={() => setPick(l.id)} />
+        {lawyers?.map((l) => (
+          <label key={l.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 hover:border-ink/40", pick?.id === l.id ? "border-ink" : "border-black/15")}>
+            <input type="radio" name="lawyer" checked={pick?.id === l.id} onChange={() => setPick(l)} />
             <span className="font-medium">{l.name}</span>
             <span className="ml-auto text-sm text-stone">{l.office}</span>
           </label>
         ))}
       </div>
+      <div className="mt-3 rounded-xl border border-black/10">
+        <CheckRow label="Tell the client who they're meeting now" checked={tellClient} onChange={setTellClient} />
+      </div>
     </Dialog>
   );
 }
 
-function ReasonDialog({ kind, busy, onClose, onSave }: { kind: "decline" | "cancel"; busy: boolean; onClose: () => void; onSave: (message: string) => void }) {
+/** Holding a booking needs a note for the lawyer. The client isn't told. */
+function HoldDialog({ busy, onClose, onSave }: { busy: boolean; onClose: () => void; onSave: (note: string) => void }) {
+  const [note, setNote] = useState("");
+  return (
+    <Dialog
+      title="Put on hold"
+      onClose={onClose}
+      footer={
+        <DialogButtons onClose={onClose}>
+          <Button variant="primary" disabled={busy || !note.trim()} onClick={() => onSave(note.trim())}>
+            Put on hold
+          </Button>
+        </DialogButtons>
+      }
+    >
+      <Field label="Note for the lawyer" hint="Why it's waiting, e.g. a possible conflict. The client isn't told.">
+        <textarea autoFocus rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className={textareaClass} />
+      </Field>
+    </Dialog>
+  );
+}
+
+function ReasonDialog({ kind, busy, onClose, onSave }: { kind: "decline" | "cancel"; busy: boolean; onClose: () => void; onSave: (reason: string, message: string) => void }) {
   const [reason, setReason] = useState(kind === "decline" ? "Outside our practice areas" : "The client asked to cancel");
   const [message, setMessage] = useState(
     kind === "decline"
@@ -371,7 +424,7 @@ function ReasonDialog({ kind, busy, onClose, onSave }: { kind: "decline" | "canc
           <Button variant="ghost" onClick={onClose}>
             Back
           </Button>
-          <Button variant="danger" disabled={busy || !message.trim()} onClick={() => onSave(`${reason}: ${message}`)}>
+          <Button variant="danger" disabled={busy || !message.trim()} onClick={() => onSave(reason, message)}>
             {kind === "decline" ? "Decline and send" : "Cancel and send"}
           </Button>
         </>

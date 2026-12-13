@@ -19,8 +19,10 @@ import {
   Button,
   Chips,
   CountChip,
+  CheckRow,
   Dialog,
   EmptyRow,
+  Field,
   InfoCard,
   LoadState,
   PageHeader,
@@ -30,6 +32,7 @@ import {
   Table,
   errorText,
   fmtReceived,
+  textareaClass,
   useAsync,
   useToast,
   type Tone,
@@ -55,7 +58,7 @@ export function MessagesView() {
     <div>
       <PageHeader title="Messages" chip={data && <CountChip tone="blue">{fresh} new</CountChip>} meta="From “Message the firm” in the FAQs" />
       <div className="mt-7">
-        <SearchBox value={q} onChange={setQ} placeholder="Search messages" />
+        <SearchBox value={q} onChange={setQ} placeholder="Search by name, email or message" />
       </div>
       <div className="mt-4">
         <Chips
@@ -105,6 +108,8 @@ export function MessageDetail() {
   const { data: message, setData, error, loading, reload } = useAsync(() => getMessage(id), [id]);
   const [dialog, setDialog] = useState<"reply" | "forward" | null>(null);
   const [busy, setBusy] = useState(false);
+  // Kept here so closing the reply box by accident doesn't lose what was typed.
+  const [reply, setReply] = useState<string | null>(null);
   const [toast, showToast] = useToast();
 
   async function apply(change: MessageChange, done: string) {
@@ -112,6 +117,7 @@ export function MessageDetail() {
     try {
       setData(await updateMessage(id, change));
       setDialog(null);
+      if (change.type === "reply") setReply(null);
       showToast(done);
     } catch (err) {
       showToast(errorText(err));
@@ -135,9 +141,15 @@ export function MessageDetail() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-4">
         <BackLink href="/admin/messages/">Messages</BackLink>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={busy || message.status === "handled"} onClick={() => apply({ type: "handled" }, "Marked as handled.")} className="border-transparent bg-black/[0.05]">
-            Mark handled
-          </Button>
+          {message.status === "handled" ? (
+            <Button disabled={busy} onClick={() => apply({ type: "reopen" }, "Moved back to New.")} className="border-transparent bg-black/[0.05]">
+              Reopen
+            </Button>
+          ) : (
+            <Button disabled={busy} onClick={() => apply({ type: "handled" }, "Marked as handled.")} className="border-transparent bg-black/[0.05]">
+              Mark handled
+            </Button>
+          )}
           <Button disabled={busy} onClick={() => setDialog("forward")}>
             Forward
           </Button>
@@ -161,11 +173,23 @@ export function MessageDetail() {
           {message.replies.map((r, i) => (
             <article key={i} className="ml-6 mt-3 rounded-xl border border-black/10 bg-[#f3f2ee] p-4">
               <div className="flex justify-between gap-4 text-sm">
-                <span className="font-semibold">Your reply</span>
+                <span className="font-semibold">Reply from {r.by}</span>
                 <span className="text-stone">{fmtReceived(r.at)}</span>
               </div>
               <p className="mt-2 whitespace-pre-line text-[15px] leading-6">{r.text}</p>
             </article>
+          ))}
+          {message.forwards.map((f, i) => (
+            <div key={i} className="ml-6 mt-3 rounded-xl border border-dashed border-black/15 p-4 text-sm">
+              <div className="flex justify-between gap-4">
+                <span>
+                  {f.by} forwarded this to the <b className="font-semibold">{f.office}</b> office
+                </span>
+                <span className="shrink-0 text-stone">{fmtReceived(f.at)}</span>
+              </div>
+              {f.note && <p className="mt-1 text-stone">“{f.note}”</p>}
+              {f.toldSender && <p className="mt-1 text-xs text-stone">The sender was told.</p>}
+            </div>
           ))}
         </div>
         <div className="space-y-6">
@@ -177,19 +201,41 @@ export function MessageDetail() {
               ["Phone", message.phone ? <a key="p" href={`tel:${message.phone.replace(/\s/g, "")}`} className="hover:underline">{message.phone}</a> : "None given"],
             ]}
           />
-          <InfoCard title="Status" rows={[["Status", <Pill key="s" status={message.status} />], ["Office", message.office]]} />
+          <InfoCard
+            title="Status"
+            rows={[
+              ["Status", <Pill key="s" status={message.status} />],
+              ["Office", message.office],
+              ...(message.reference ? ([["Reference", message.reference]] as [string, string][]) : []),
+            ]}
+          />
         </div>
       </div>
 
-      {dialog === "reply" && <ReplyDialog message={message} busy={busy} onClose={() => setDialog(null)} onSend={(text) => apply({ type: "reply", text }, `Reply sent to ${message.email}.`)} />}
-      {dialog === "forward" && <ForwardDialog message={message} busy={busy} onClose={() => setDialog(null)} onSend={(office) => apply({ type: "forward", office }, `Forwarded to the ${office} office.`)} />}
+      {dialog === "reply" && <ReplyDialog message={message} text={reply} onText={setReply} busy={busy} onClose={() => setDialog(null)} onSend={(text) => apply({ type: "reply", text }, `Reply sent to ${message.email}.`)} />}
+      {dialog === "forward" && <ForwardDialog message={message} busy={busy} onClose={() => setDialog(null)} onSend={(forward) => apply({ type: "forward", ...forward }, `Forwarded to the ${forward.office} office.`)} />}
       {toast}
     </div>
   );
 }
 
-function ReplyDialog({ message, busy, onClose, onSend }: { message: FirmMessage; busy: boolean; onClose: () => void; onSend: (text: string) => void }) {
-  const [text, setText] = useState(`Dear ${message.name.split(" ")[0]},\n\nThank you for writing to SPA Ajibade & Co.\n\n`);
+function ReplyDialog({
+  message,
+  text: typed,
+  onText,
+  busy,
+  onClose,
+  onSend,
+}: {
+  message: FirmMessage;
+  text: string | null;
+  onText: (text: string) => void;
+  busy: boolean;
+  onClose: () => void;
+  onSend: (text: string) => void;
+}) {
+  const start = `Dear ${message.name.split(" ")[0]},\n\nThank you for writing to SPA Ajibade & Co.\n\n`;
+  const text = typed ?? start;
   return (
     <Dialog
       title={`Reply to ${message.name}`}
@@ -200,19 +246,21 @@ function ReplyDialog({ message, busy, onClose, onSend }: { message: FirmMessage;
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || text.trim().length < 20} onClick={() => onSend(text.trim())}>
+          <Button variant="primary" disabled={busy || text.trim() === start.trim() || !text.trim()} onClick={() => onSend(text.trim())}>
             Send reply
           </Button>
         </>
       }
     >
-      <p className="text-sm text-stone">Sent to {message.email} from the firm&apos;s address, with their message quoted below.</p>
-      <textarea autoFocus onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)} value={text} onChange={(e) => setText(e.target.value)} rows={8} className="mt-3 w-full rounded-lg border border-black/15 p-3 text-[15px] leading-6 outline-none focus:border-ink" />
+      <p className="text-sm text-stone">Sent to {message.email} from the {message.office} office&apos;s address, and kept here with the message.</p>
+      <textarea autoFocus onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)} value={text} onChange={(e) => onText(e.target.value)} maxLength={10000} rows={8} className="mt-3 w-full rounded-lg border border-black/15 p-3 text-[15px] leading-6 outline-none focus:border-ink" />
     </Dialog>
   );
 }
 
-function ForwardDialog({ message, busy, onClose, onSend }: { message: FirmMessage; busy: boolean; onClose: () => void; onSend: (office: Office) => void }) {
+function ForwardDialog({ message, busy, onClose, onSend }: { message: FirmMessage; busy: boolean; onClose: () => void; onSend: (forward: { office: Office; note: string; tellSender: boolean }) => void }) {
+  const [note, setNote] = useState("");
+  const [tellSender, setTellSender] = useState(false);
   const [office, setOffice] = useState<Office>(OFFICES.find((o) => o !== message.office) ?? "Abuja");
   return (
     <Dialog
@@ -223,7 +271,7 @@ function ForwardDialog({ message, busy, onClose, onSend }: { message: FirmMessag
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => onSend(office)}>
+          <Button variant="primary" disabled={busy} onClick={() => onSend({ office, note, tellSender })}>
             Forward
           </Button>
         </>
@@ -237,6 +285,12 @@ function ForwardDialog({ message, busy, onClose, onSend }: { message: FirmMessag
             {o === message.office && <span className="ml-auto text-sm text-stone">Current</span>}
           </label>
         ))}
+      </div>
+      <Field label="Note for the office" hint="Only the firm sees this.">
+        <textarea rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} className={textareaClass} />
+      </Field>
+      <div className="mt-3 rounded-xl border border-black/10">
+        <CheckRow label={`Tell ${message.name.split(" ")[0]} which office has their message`} checked={tellSender} onChange={setTellSender} />
       </div>
     </Dialog>
   );

@@ -14,7 +14,9 @@ import {
   type Booking,
   type BookingStatus,
 } from "@/lib/admin/data";
-import { thisMonday } from "@/lib/admin/demo";
+import { DEMO, thisMonday } from "@/lib/admin/demo";
+import { DESIGN_ONLY } from "@/lib/admin/features";
+import { exportLiveBookings } from "@/lib/admin/inbox-live";
 import {
   Button,
   Chips,
@@ -27,8 +29,11 @@ import {
   Segmented,
   StatusPill,
   Table,
+  downloadBlob,
+  errorText,
   fmtDayTime,
   fmtTime,
+  lagosDay,
   useAsync,
   useToast,
   type Tone,
@@ -62,18 +67,24 @@ export function BookingsView() {
   const bookings = data?.bookings ?? [];
   const fresh = bookings.filter((b) => b.status === "new").length;
 
-  function exportCsv() {
+  async function exportCsv() {
+    const filename = `spa-bookings-${lagosDay(new Date())}.csv`;
+    if (!DEMO) {
+      try {
+        downloadBlob(await exportLiveBookings(), filename);
+        showToast("Downloaded the bookings as a spreadsheet.");
+      } catch (err) {
+        showToast(errorText(err));
+      }
+      return;
+    }
     const rows = bookings.map((b) =>
       [b.clientName, b.company ?? "", b.email, lawyerById(b.lawyerId)?.name ?? "", b.start, b.office, BOOKING_STATUS_LABEL[b.status], conflictLabel(b)]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(","),
     );
     const blob = new Blob([["Client,Company,Email,Lawyer,When,Office,Status,Conflict check", ...rows].join("\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `spa-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlob(blob, filename);
     showToast("Downloaded the bookings as a spreadsheet.");
   }
 
@@ -134,7 +145,8 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
   const friday = new Date(monday);
   friday.setDate(monday.getDate() + 4);
   const range = `${monday.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – ${friday.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
-  const todayKey = new Date().toDateString();
+  const todayKey = lagosDay(new Date());
+  const keyOf = (d: Date) => d.toLocaleDateString("en-CA");
 
   const shown = bookings.filter(
     (b) =>
@@ -146,9 +158,9 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
   const shownBlocks = blocks.filter((k) => lawyer === "all" || k.lawyerId === lawyer);
 
   const place = (iso: string, minutes: number) => {
-    const d = new Date(iso);
-    const top = (d.getHours() - FIRST_HOUR + d.getMinutes() / 60) * ROW;
-    return { day: d.toDateString(), top, height: Math.max(22, (minutes / 60) * ROW - 4) };
+    const [hour = 0, minute = 0] = fmtTime(iso).split(":").map(Number);
+    const top = (hour - FIRST_HOUR + minute / 60) * ROW;
+    return { day: lagosDay(iso), top, height: Math.max(22, (minutes / 60) * ROW - 4) };
   };
 
   return (
@@ -168,7 +180,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <FilterSelect label="Lawyer" value={lawyer} onChange={setLawyer} options={LAWYERS.map((l) => [l.id, l.name])} />
         <FilterSelect label="Office" value={office} onChange={setOffice} options={OFFICES.map((o) => [o, o])} />
-        <FilterSelect label="Status" value={status} onChange={setStatus} options={(["new", "confirmed", "met", "engaged", "declined"] as const).map((s) => [s, BOOKING_STATUS_LABEL[s]])} />
+        <FilterSelect label="Status" value={status} onChange={setStatus} options={(["new", "on_hold", "confirmed", "met", "engaged", "declined"] as const).map((s) => [s, BOOKING_STATUS_LABEL[s]])} />
         <div className="ml-auto flex flex-wrap items-center gap-2 text-xs text-stone">
           <StatusPill tone="new">New</StatusPill> waiting for you
           <StatusPill tone="dot">Confirmed</StatusPill>
@@ -181,7 +193,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
           <div className="border-b border-black/10" />
           {days.map((d) => (
             <div key={d.toISOString()} className="border-b border-l border-black/10 px-3 py-2.5">
-              <p className={cn("text-sm font-semibold", d.toDateString() === todayKey && "text-card-blue")}>
+              <p className={cn("text-sm font-semibold", keyOf(d) === todayKey && "text-card-blue")}>
                 {d.toLocaleDateString("en-GB", { weekday: "short" })}
               </p>
               <p className="text-xs text-stone">{d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>
@@ -201,7 +213,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
               ))}
               {shownBlocks
                 .map((k) => ({ k, p: place(k.start, k.minutes) }))
-                .filter(({ p }) => p.day === d.toDateString())
+                .filter(({ p }) => p.day === keyOf(d))
                 .map(({ k, p }) => (
                   <div
                     key={k.id}
@@ -213,7 +225,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
                 ))}
               {shown
                 .map((b) => ({ b, p: place(b.start, b.minutes) }))
-                .filter(({ p }) => p.day === d.toDateString())
+                .filter(({ p }) => p.day === keyOf(d))
                 .map(({ b, p }) => (
                   <Link
                     key={b.id}
@@ -283,15 +295,17 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
           options={[
             { value: "all", label: "All" },
             { value: "new", label: `New (${count("new")})` },
+            { value: "on_hold", label: `On hold (${count("on_hold")})` },
             { value: "confirmed", label: "Confirmed" },
             { value: "met", label: "Met" },
             { value: "engaged", label: "Engaged" },
             { value: "declined", label: "Declined" },
+            { value: "cancelled", label: "Cancelled" },
           ]}
         />
       </div>
       <div className="mt-4">
-        <Table head={["Client", "Lawyer", "When", "Office", "Status", "Conflict check"]}>
+        <Table head={["Client", "Lawyer", "When", "Office", "Status", ...(DESIGN_ONLY ? ["Conflict check"] : [])]}>
           {rows.map((b) => (
             <RowLink
               key={b.id}
@@ -305,7 +319,13 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
                 <span key="w" className="whitespace-nowrap text-stone">{fmtDayTime(b.start)}</span>,
                 <span key="o" className="text-stone">{b.office}</span>,
                 <BookingStatusPill key="s" status={b.status} />,
-                <span key="c" className={cn("text-stone", b.conflict.state === "flagged" && "text-danger")}>{conflictLabel(b)}</span>,
+                ...(DESIGN_ONLY
+                  ? [
+                      <span key="c" className={cn("text-stone", b.conflict.state === "flagged" && "text-danger")}>
+                        {conflictLabel(b)}
+                      </span>,
+                    ]
+                  : []),
               ]}
             />
           ))}

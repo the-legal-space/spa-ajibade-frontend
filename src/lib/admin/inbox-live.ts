@@ -1,7 +1,8 @@
 // Bookings (/admin/bookings, /admin/booking-lawyers) and Messages (/admin/messages) against the real API.
 // The screens keep the same Booking and FirmMessage shapes as in demo mode.
 
-import { adminJson, type Page } from "@/lib/admin/api";
+import { API_BASE_URL } from "@/lib/env";
+import { adminFetch, adminJson, type Page } from "@/lib/admin/api";
 import {
   LAWYERS,
   OFFICES,
@@ -81,8 +82,8 @@ async function loadLawyers() {
         .split(" ")
         .pop() ?? "";
     for (const off of lawyer.timeOff) {
-      const day = new Date(`${off.from}T09:00:00`);
-      const last = new Date(`${off.to}T09:00:00`);
+      const day = new Date(`${off.from}T09:00:00+01:00`);
+      const last = new Date(`${off.to}T09:00:00+01:00`);
       while (day <= last) {
         blocks.push({
           id: `${off.id}-${day.toISOString().slice(0, 10)}`,
@@ -121,6 +122,15 @@ type ApiBooking = {
 };
 
 function toBooking(b: ApiBooking): Booking {
+  // A lawyer taken out of bookings since still needs their name on past ones.
+  if (b.lawyer && !LAWYERS.some((l) => l.id === b.lawyer!.id)) {
+    LAWYERS.push({
+      id: b.lawyer.id,
+      name: b.lawyer.displayName,
+      initials: initials(b.lawyer.displayName),
+      office: toOffice(b.office?.name),
+    });
+  }
   const office = toOffice(b.office?.name);
   return {
     id: b.id,
@@ -166,33 +176,74 @@ export async function getLiveBooking(id: string) {
   return toBooking(data);
 }
 
+const day = (daysFromNow: number) =>
+  new Date(Date.now() + daysFromNow * 86_400_000).toISOString().slice(0, 10);
+
+/** The booked lawyer's free times over the next four weeks. */
+export async function listLiveFreeSlots(id: string) {
+  const { data } = await adminJson<{ data: { slots: { start: string }[] } }>(
+    `/admin/bookings/${id}/slots`,
+    { query: { from: day(0), to: day(28) }, fresh: true },
+  );
+  return data.slots.map((slot) => slot.start);
+}
+
+/** Other lawyers free at this booking's time. */
+export async function listLiveFreeLawyers(id: string): Promise<Lawyer[]> {
+  const { data } = await adminJson<{ data: ApiLawyer[] }>(
+    `/admin/bookings/${id}/lawyers`,
+    { fresh: true },
+  );
+  return data.map((l) => {
+    const name = l.person?.displayName ?? "Unnamed lawyer";
+    return {
+      id: l.id,
+      name,
+      initials: initials(name),
+      office: toOffice(l.office?.name),
+    };
+  });
+}
+
+/** Every booking as a spreadsheet, straight from the API. */
+export async function exportLiveBookings() {
+  const res = await adminFetch("/admin/bookings/export");
+  return res.blob();
+}
+
 /** One step on a booking: a status move, reschedule, reassign or a note. The client is emailed where the API does so. */
 export async function updateLiveBooking(id: string, change: BookingChange) {
   const path = `/admin/bookings/${id}`;
   if (change.type === "status") {
     const message = change.message?.trim();
-    const needsReason =
-      change.status === "declined" || change.status === "cancelled";
     await adminJson(`${path}/status`, {
       method: "POST",
       body: json({
         status: change.status,
-        ...(needsReason ? { reason: (message || "No reason given").slice(0, 200) } : {}),
-        ...(change.status === "on_hold"
-          ? { note: message || "Put on hold" }
-          : {}),
+        ...(change.reason ? { reason: change.reason.slice(0, 200) } : {}),
+        ...(change.note ? { note: change.note } : {}),
         ...(message ? { message, notifyClient: true } : {}),
       }),
     });
   } else if (change.type === "reschedule") {
+    const message = change.message?.trim();
     await adminJson(`${path}/reschedule`, {
       method: "POST",
-      body: json({ startsAt: change.start, notifyClient: true }),
+      body: json({
+        startsAt: change.start,
+        notifyClient: true,
+        ...(message ? { message } : {}),
+      }),
     });
   } else if (change.type === "reassign") {
     await adminJson(`${path}/reassign`, {
       method: "POST",
-      body: json({ lawyer: change.lawyerId, notifyClient: true }),
+      body: json({
+        lawyer: change.lawyerId,
+        notifyNewLawyer: true,
+        notifyPreviousLawyer: true,
+        notifyClient: change.tellClient,
+      }),
     });
   } else if (change.type === "conflict") {
     // The API has no conflict check yet: record that it was done, as a note.
@@ -213,19 +264,24 @@ export async function updateLiveBooking(id: string, change: BookingChange) {
 
 type ApiMessage = {
   id: string;
+  reference: string;
   fullName: string;
   email: string;
   phone: string | null;
   subject: string | null;
   message: string;
-  status: "new" | "in_review" | "closed";
+  sentFrom: string | null;
+  status: MessageStatus;
+  office: { id: string; name: string } | null;
+  replies: { text: string; byName: string | null; at: string }[];
+  forwards: {
+    office: { name: string } | null;
+    note: string | null;
+    toldSender: boolean;
+    byName: string | null;
+    at: string;
+  }[];
   createdAt: string;
-};
-
-const MESSAGE_STATUS: Record<ApiMessage["status"], MessageStatus> = {
-  new: "new",
-  in_review: "forwarded",
-  closed: "handled",
 };
 
 function toMessage(m: ApiMessage): FirmMessage {
@@ -236,12 +292,24 @@ function toMessage(m: ApiMessage): FirmMessage {
     phone: m.phone,
     subject: m.subject || "(no subject)",
     body: m.message,
-    // Messages aren't routed to offices in the API yet: they all go to the Lagos inbox.
-    office: "Lagos",
+    reference: m.reference,
+    // A message with no office yet is with Lagos, the default inbox.
+    office: toOffice(m.office?.name),
     receivedAt: m.createdAt,
-    status: MESSAGE_STATUS[m.status],
-    source: "Message the firm",
-    replies: [],
+    status: m.status,
+    source: m.sentFrom ?? "the website",
+    replies: m.replies.map((reply) => ({
+      at: reply.at,
+      text: reply.text,
+      by: reply.byName ?? "The firm",
+    })),
+    forwards: m.forwards.map((forward) => ({
+      at: forward.at,
+      office: forward.office?.name ?? "another office",
+      note: forward.note ?? "",
+      toldSender: forward.toldSender,
+      by: forward.byName ?? "The firm",
+    })),
   };
 }
 
@@ -257,30 +325,60 @@ export async function getLiveMessage(id: string) {
   return toMessage(data);
 }
 
-/** Handled closes the message; forwarding marks it in review. Replies are sent from your own email for now. */
+/**
+ * An office's id, from the public list: the people who handle messages may not have access to edit offices.
+ */
+export async function officeIdByName(name: Office) {
+  const res = await fetch(`${API_BASE_URL}/offices`);
+  if (!res.ok) throw new Error("Couldn't load the offices. Try again.");
+  const { data } = (await res.json()) as {
+    data: { id: string; name: string }[];
+  };
+  const found = data.find((office) => office.name === name);
+  if (!found) throw new Error(`The ${name} office isn't on the site yet.`);
+  return found.id;
+}
+
+/** Reply by email, forward to another office, or change the status. Each returns the message as it is now. */
 export async function updateLiveMessage(id: string, change: MessageChange) {
+  const path = `/admin/messages/${id}`;
   if (change.type === "reply") {
-    throw new Error(
-      "Replying from the admin isn't in the API yet. Reply from your email, then mark it handled.",
-    );
+    await adminJson(`${path}/reply`, {
+      method: "POST",
+      body: json({ text: change.text }),
+    });
+  } else if (change.type === "forward") {
+    const note = change.note.trim();
+    await adminJson(`${path}/forward`, {
+      method: "POST",
+      body: json({
+        office: await officeIdByName(change.office),
+        ...(note ? { note } : {}),
+        tellSender: change.tellSender,
+      }),
+    });
+  } else {
+    await adminJson(path, {
+      method: "PATCH",
+      body: json({ status: change.type === "handled" ? "handled" : "new" }),
+    });
   }
-  await adminJson(`/admin/messages/${id}`, {
-    method: "PATCH",
-    body: json({ status: change.type === "handled" ? "closed" : "in_review" }),
-  });
   return getLiveMessage(id);
 }
 
 // --- Sidebar badges ----------------------------------------------------------------------------------------
 
+/** How many are new, for the badges. The API counts them whatever page or filter is asked for. */
 export async function liveInboxCounts() {
+  const newCount = async (path: string) => {
+    const { meta } = await adminJson<{ meta: { newCount: number } }>(path, {
+      query: { pageSize: 1 },
+    });
+    return meta.newCount;
+  };
   const [bookings, messages] = await Promise.all([
-    adminJson<Page<unknown>>("/admin/bookings", {
-      query: { status: "new", pageSize: 1 },
-    }),
-    adminJson<Page<unknown>>("/admin/messages", {
-      query: { status: "new", pageSize: 1 },
-    }),
+    newCount("/admin/bookings"),
+    newCount("/admin/messages"),
   ]);
-  return { bookings: bookings.meta.total, messages: messages.meta.total };
+  return { bookings, messages };
 }

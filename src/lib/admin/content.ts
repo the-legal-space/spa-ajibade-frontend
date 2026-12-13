@@ -26,6 +26,15 @@ import {
   saveLiveNotifications,
   searchLive,
 } from "@/lib/admin/settings-live";
+import {
+  addLiveTimeOff,
+  getLiveBookingSettings,
+  listLivePeopleToAdd,
+  saveLiveBookable,
+  saveLiveEmail,
+  saveLiveReminders,
+  saveLiveRules,
+} from "@/lib/admin/booking-live";
 
 /**
  * Sample data for AI chats, shared blocks, site settings and global search, shaped after part 2 of the admin
@@ -301,8 +310,12 @@ export const listBlocks = async () => (DEMO ? demo("Shared blocks", () => BLOCKS
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as const;
 export type Hours = { day: (typeof WEEKDAYS)[number]; from: string; to: string; off: boolean };
 export type TimeOff = { id: string; from: string; to: string; type: "Leave" | "Court" | "Other" };
+/** Someone from Our People who can be made bookable. */
+export type PersonOption = { id: string; name: string; role: string };
 export type Bookable = {
   id: string;
+  /** Their Our People profile, when they're being added. */
+  personId?: string;
   name: string;
   role: string;
   office: Office;
@@ -319,18 +332,18 @@ let BOOKABLE: Bookable[] = [
   { id: "l-mayomi", name: "Kolawole Mayomi", role: "Partner", office: "Abuja", hours: week("09:00", "15:00"), timeOff: [], teams: true, inPerson: true, bookable: true },
   { id: "l-olalere", name: "Peter Olalere", role: "Partner", office: "Ibadan", hours: week("10:00", "15:00", ["Monday"]), timeOff: [], teams: true, inPerson: false, bookable: true },
 ];
-export type MeetingRules = { minutes: 30 | 45 | 60; gap: number; weeksAhead: number; earliest: string };
-let RULES: MeetingRules = { minutes: 30, gap: 15, weeksAhead: 6, earliest: "Next working day" };
+export type MeetingRules = { minutes: 30 | 45 | 60; gap: number; weeksAhead: number; earliest: string; /** yyyy-mm-dd, blocked for everyone. */ holidays: string[] };
+let RULES: MeetingRules = { minutes: 30, gap: 15, weeksAhead: 6, earliest: "Next working day", holidays: ["2026-12-25", "2026-12-26", "2027-01-01"] };
 export type EmailTemplate = { id: string; name: string; when: string; subject: string; body: string; ics?: boolean };
 let EMAILS: EmailTemplate[] = [
   { id: "e0", name: "On-screen confirmation", when: "“Thank you. Your request has been sent.”", subject: "", body: "Thank you. Your request has been sent. We'll email you when a lawyer confirms." },
-  { id: "e1", name: "Client: booking received", when: "Sent at once", subject: "We've got your request", body: "Dear [first name],\n\nThanks for booking with S.P.A. Ajibade & Co. [lawyer] will confirm your meeting shortly.\n\nS.P.A. Ajibade & Co." },
-  { id: "e2", name: "Client: booking confirmed", when: "Sent when you confirm", subject: "Your meeting with [lawyer] is confirmed", body: "Dear [first name],\n\nYour meeting with [lawyer] is confirmed for [date and time] (Lagos time).\n\nJoin on Microsoft Teams: [meeting link]\n\nWe will remind you the day before.\n\nS.P.A. Ajibade & Co.", ics: true },
-  { id: "e3", name: "Lawyer: new booking", when: "Sent at once", subject: "New booking: [client name], [date and time]", body: "[client name] booked a meeting with you for [date and time].\n\nTheir brief: [brief]" },
-  { id: "e4", name: "Client: reminder", when: "The day before, 09:00", subject: "Reminder: your meeting with [lawyer] tomorrow", body: "Dear [first name], a reminder of your meeting tomorrow, [date and time] (Lagos time).\nJoin on Microsoft Teams: [meeting link]\nNeed to change it? Reply to this email." },
+  { id: "e1", name: "Client: booking received", when: "Sent at once", subject: "We've got your request", body: "Dear {firstName},\n\nThanks for booking with S.P.A. Ajibade & Co. {lawyer} will confirm your meeting shortly.\n\nS.P.A. Ajibade & Co." },
+  { id: "e2", name: "Client: booking confirmed", when: "Sent when you confirm", subject: "Your meeting with {lawyer} is confirmed", body: "Dear {firstName},\n\nYour meeting with {lawyer} is confirmed for {dateTime} (Lagos time).\n\nWhere: {where}\n\nWe will remind you the day before.\n\nS.P.A. Ajibade & Co.", ics: true },
+  { id: "e3", name: "Lawyer: new booking", when: "Sent at once", subject: "New booking {reference}", body: "{lawyer},\n\nA client has booked a meeting with you on {dateTime} (Lagos time), reference {reference}.\n\nOpen it in the dashboard: {link}" },
+  { id: "e4", name: "Client: reminder", when: "The day before, 09:00", subject: "Reminder: your meeting with {lawyer} tomorrow", body: "Dear {firstName}, a reminder of your meeting tomorrow, {dateTime} (Lagos time).\nWhere: {where}\nNeed to change it? Reply to this email." },
 ];
-export type Reminders = { teams: boolean; zoom: boolean; sms: boolean; whatsapp: boolean };
-let REMINDERS: Reminders = { teams: true, zoom: false, sms: false, whatsapp: false };
+export type Reminders = { email: boolean; replyTo: string; teams: boolean; zoom: boolean; sms: boolean; whatsapp: boolean };
+let REMINDERS: Reminders = { email: true, replyTo: "lagosoffice@spaajibade.com", teams: true, zoom: false, sms: false, whatsapp: false };
 export type BookingForm = { steps: string[]; fields: { label: string; required: boolean }[] };
 const FORM: BookingForm = {
   steps: ["Your Info", "Select Staff", "Book Time"],
@@ -343,13 +356,27 @@ const FORM: BookingForm = {
     { label: "Brief description of the matter", required: true },
   ],
 };
-export const getBookingSettings = () =>
-  demo("Booking settings", () => ({ lawyers: BOOKABLE, rules: RULES, emails: EMAILS, reminders: REMINDERS, form: FORM }));
+export const getBookingSettings = async () =>
+  !DEMO ? { ...(await getLiveBookingSettings()), form: FORM } : demo("Booking settings", () => ({ lawyers: BOOKABLE, rules: RULES, emails: EMAILS, reminders: REMINDERS, form: FORM }));
 export const saveBookable = (l: Bookable) =>
-  demo("Saving lawyers", () => ((BOOKABLE = BOOKABLE.some((x) => x.id === l.id) ? BOOKABLE.map((x) => (x.id === l.id ? l : x)) : [...BOOKABLE, l]), l));
-export const saveRules = (r: MeetingRules) => demo("Saving meeting rules", () => (RULES = r));
-export const saveEmail = (e: EmailTemplate) => demo("Saving emails", () => ((EMAILS = EMAILS.map((x) => (x.id === e.id ? e : x))), e));
-export const saveReminders = (r: Reminders) => demo("Saving reminders", () => (REMINDERS = r));
+  !DEMO ? saveLiveBookable(l) : demo("Saving lawyers", () => ((BOOKABLE = BOOKABLE.some((x) => x.id === l.id) ? BOOKABLE.map((x) => (x.id === l.id ? l : x)) : [...BOOKABLE, l]), l));
+export const saveRules = (r: MeetingRules) => !DEMO ? saveLiveRules(r) : demo("Saving meeting rules", () => (RULES = r));
+export const saveEmail = (e: EmailTemplate) => !DEMO ? saveLiveEmail(e) : demo("Saving emails", () => ((EMAILS = EMAILS.map((x) => (x.id === e.id ? e : x))), e));
+export const saveReminders = (r: Reminders) => !DEMO ? saveLiveReminders(r) : demo("Saving reminders", () => (REMINDERS = r));
+/** Who can be added to Select Staff. */
+export const listPeopleToAdd = () =>
+  DEMO
+    ? demo("Our People", (): PersonOption[] => [
+        { id: "p-faruq", name: "Faruq Anifowose", role: "Associate" },
+        { id: "p-sandra", name: "Sandra Eke", role: "Senior Associate" },
+      ])
+    : listLivePeopleToAdd();
+/** Adds time off, and says how many bookings the lawyer already has then. */
+export async function addTimeOff(l: Bookable, t: TimeOff) {
+  if (!DEMO) return addLiveTimeOff(l.id, t);
+  const clashing = await bookingsClashing(l.id, t.from, t.to);
+  return { lawyer: await saveBookable({ ...l, timeOff: [...l.timeOff, t] }), affected: clashing.length };
+}
 /** Bookings that fall inside a lawyer's time off, so they can be moved. */
 export async function bookingsClashing(lawyerId: string, from: string, to: string) {
   const { bookings } = await listBookings();

@@ -369,23 +369,35 @@ export function useToast() {
   return [node, setMessage] as const;
 }
 
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const dayTimeFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+/** Saves a file the admin made or the API sent. */
+export function downloadBlob(blob: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// Every date and time shows in Lagos time, whatever the computer is set to.
+const timeZone = "Africa/Lagos";
+const dateFmt = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short", year: "numeric" });
+const dayTimeFmt = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit" });
 
 export const fmtDate = (iso: string) => dateFmt.format(new Date(iso));
 export const fmtDayTime = (iso: string) => dayTimeFmt.format(new Date(iso));
 export const fmtTime = (iso: string) => timeFmt.format(new Date(iso));
 
+const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+/** The Lagos day of a moment, as yyyy-mm-dd. */
+export const lagosDay = (at: string | Date) => dayFmt.format(new Date(at));
+
 /** "Today, 09:12", "Yesterday", or a date: how the inbox shows when something arrived. */
 export function fmtReceived(iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  const yest = new Date();
-  yest.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return `Today, ${fmtTime(iso)}`;
-  if (d.toDateString() === yest.toDateString()) return "Yesterday";
-  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" }).format(d);
+  const yesterday = new Date(Date.now() - 86_400_000);
+  if (lagosDay(iso) === lagosDay(new Date())) return `Today, ${fmtTime(iso)}`;
+  if (lagosDay(iso) === lagosDay(yesterday)) return "Yesterday";
+  return new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short" }).format(new Date(iso));
 }
 
 /** "Today", "Yesterday", "3 days ago", "Last week", "2 weeks ago". */

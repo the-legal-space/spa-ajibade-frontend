@@ -3,6 +3,8 @@ import {
   getLiveBooking,
   getLiveMessage,
   listLiveBookings,
+  listLiveFreeLawyers,
+  listLiveFreeSlots,
   listLiveMessages,
   liveInboxCounts,
   updateLiveBooking,
@@ -76,6 +78,30 @@ export type Booking = {
   history: { at: string; text: string }[];
 };
 
+/** The booked lawyer's free times over the next four weeks, for rescheduling. */
+export function listFreeSlots(b: Booking): Promise<string[]> {
+  if (!DEMO) return listLiveFreeSlots(b.id);
+  return demo("Free times", () => {
+    const slots: string[] = [];
+    for (let day = 1; day < 15; day++) {
+      const at = new Date();
+      at.setDate(at.getDate() + day);
+      if (at.getDay() === 0 || at.getDay() === 6) continue;
+      for (const hour of [10, 12, 15]) {
+        at.setHours(hour, 0, 0, 0);
+        if (at.toISOString() !== b.start) slots.push(at.toISOString());
+      }
+    }
+    return slots;
+  });
+}
+
+/** Other lawyers free at a booking's time, for reassigning. */
+export function listFreeLawyers(b: Booking): Promise<Lawyer[]> {
+  if (!DEMO) return listLiveFreeLawyers(b.id);
+  return demo("Free lawyers", () => LAWYERS.filter((l) => l.id !== b.lawyerId));
+}
+
 /** Time the lawyer is busy (court, out of office), shown hatched in the calendar. */
 export type Block = { id: string; lawyerId: string; label: string; start: string; minutes: number };
 
@@ -119,13 +145,16 @@ export function getBooking(id: string) {
 }
 
 export type BookingChange =
-  | { type: "status"; status: BookingStatus; message?: string }
-  | { type: "reschedule"; start: string }
-  | { type: "reassign"; lawyerId: string }
+  /** `reason` and `note` stay inside the firm; only `message` is emailed to the client. */
+  | { type: "status"; status: BookingStatus; reason?: string; note?: string; message?: string }
+  | { type: "reschedule"; start: string; message?: string }
+  | { type: "reassign"; lawyerId: string; tellClient: boolean }
   | { type: "conflict" }
   | { type: "note"; text: string };
 
 const STATUS_HISTORY: Partial<Record<BookingStatus, string>> = {
+  new: "Reopened",
+  on_hold: "Put on hold",
   confirmed: "Confirmed, and the client was emailed",
   met: "Marked as met",
   engaged: "Moved to Engaged",
@@ -141,7 +170,8 @@ export function updateBooking(id: string, change: BookingChange) {
     const now = new Date().toISOString();
     if (change.type === "status") {
       b.status = change.status;
-      b.history.push({ at: now, text: STATUS_HISTORY[change.status] ?? `Status: ${BOOKING_STATUS_LABEL[change.status]}` });
+      const why = change.reason ?? change.note;
+      b.history.push({ at: now, text: `${STATUS_HISTORY[change.status] ?? BOOKING_STATUS_LABEL[change.status]}${why ? `: ${why}` : ""}` });
     } else if (change.type === "reschedule") {
       b.start = change.start;
       b.history.push({ at: now, text: `Moved to ${new Date(change.start).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, and the client was told` });
@@ -180,16 +210,18 @@ export type FirmMessage = {
   receivedAt: string;
   status: MessageStatus;
   source: string;
-  replies: { at: string; text: string }[];
+  reference?: string;
+  replies: { at: string; text: string; by: string }[];
+  forwards: { at: string; office: string; note: string; toldSender: boolean; by: string }[];
 };
 
 const messages: FirmMessage[] = [
-  { id: "m1", name: "Adebola Martins", email: "adebola@example.com", phone: "+234 803 000 0201", subject: "Registering a company with a foreign shareholder", body: "What documents do we need, and how long does it take?", office: "Lagos", receivedAt: daysAgo(0, 9, 12), status: "new", source: "/practice-areas/ · FAQ block", replies: [] },
-  { id: "m2", name: "Musa Ibrahim", email: "musa.ibrahim@example.com", phone: null, subject: "Land in Abuja", body: "I am buying land in Lugbe and want the title checked before I pay.", office: "Lagos", receivedAt: daysAgo(0, 8, 40), status: "new", source: "/faq/", replies: [] },
-  { id: "m3", name: "Grace Okoro", email: "grace.okoro@example.com", phone: null, subject: "Internship for law students", body: "Do you take interns in the long vacation?", office: "Lagos", receivedAt: daysAgo(1, 16, 5), status: "new", source: "/careers/", replies: [] },
-  { id: "m4", name: "Tunde Bakare", email: "tunde@example.com", phone: "+234 803 000 0204", subject: "Speaking invitation", body: "We would like a partner to speak at our fintech conference in March.", office: "Lagos", receivedAt: daysAgo(1, 11, 30), status: "new", source: "/about/", replies: [] },
-  { id: "m5", name: "Amaka Nwosu", email: "amaka@example.com", phone: null, subject: "Question about a newsletter article", body: "Your article on the NDPC framework mentions a filing deadline. Does it apply to small firms?", office: "Ibadan", receivedAt: daysAgo(3, 14, 0), status: "new", source: "/insights/", replies: [] },
-  { id: "m6", name: "Tobi Afolabi", email: "tobi.afolabi@example.com", phone: null, subject: "Probate question", body: "How do we start probate for my mother's estate?", office: "Ibadan", receivedAt: daysAgo(4, 10, 0), status: "replied", source: "/faq/", replies: [{ at: daysAgo(3, 12, 0), text: "Thank you for writing. Our Ibadan office will call you to explain the steps." }] },
+  { id: "m1", name: "Adebola Martins", email: "adebola@example.com", phone: "+234 803 000 0201", subject: "Registering a company with a foreign shareholder", body: "What documents do we need, and how long does it take?", office: "Lagos", receivedAt: daysAgo(0, 9, 12), status: "new", source: "/practice-areas/ · FAQ block", replies: [], forwards: [] },
+  { id: "m2", name: "Musa Ibrahim", email: "musa.ibrahim@example.com", phone: null, subject: "Land in Abuja", body: "I am buying land in Lugbe and want the title checked before I pay.", office: "Lagos", receivedAt: daysAgo(0, 8, 40), status: "new", source: "/faq/", replies: [], forwards: [] },
+  { id: "m3", name: "Grace Okoro", email: "grace.okoro@example.com", phone: null, subject: "Internship for law students", body: "Do you take interns in the long vacation?", office: "Lagos", receivedAt: daysAgo(1, 16, 5), status: "new", source: "/careers/", replies: [], forwards: [] },
+  { id: "m4", name: "Tunde Bakare", email: "tunde@example.com", phone: "+234 803 000 0204", subject: "Speaking invitation", body: "We would like a partner to speak at our fintech conference in March.", office: "Lagos", receivedAt: daysAgo(1, 11, 30), status: "new", source: "/about/", replies: [], forwards: [] },
+  { id: "m5", name: "Amaka Nwosu", email: "amaka@example.com", phone: null, subject: "Question about a newsletter article", body: "Your article on the NDPC framework mentions a filing deadline. Does it apply to small firms?", office: "Ibadan", receivedAt: daysAgo(3, 14, 0), status: "new", source: "/insights/", replies: [], forwards: [] },
+  { id: "m6", name: "Tobi Afolabi", email: "tobi.afolabi@example.com", phone: null, subject: "Probate question", body: "How do we start probate for my mother's estate?", office: "Ibadan", receivedAt: daysAgo(4, 10, 0), status: "replied", source: "/faq/", replies: [{ at: daysAgo(3, 12, 0), text: "Thank you for writing. Our Ibadan office will call you to explain the steps.", by: "Intake officer" }], forwards: [{ at: daysAgo(4, 11, 0), office: "Ibadan", note: "Client is in Ibadan. Please call them.", toldSender: true, by: "Intake officer" }] },
 ];
 
 export function listMessages() {
@@ -202,19 +234,26 @@ export function getMessage(id: string) {
   return demo("Messages", () => messages.find((m) => m.id === id) ?? null);
 }
 
-export type MessageChange = { type: "handled" } | { type: "forward"; office: Office } | { type: "reply"; text: string };
+export type MessageChange =
+  | { type: "handled" }
+  | { type: "reopen" }
+  | { type: "forward"; office: Office; note: string; tellSender: boolean }
+  | { type: "reply"; text: string };
 
 export function updateMessage(id: string, change: MessageChange) {
   if (!DEMO) return updateLiveMessage(id, change);
   return demo("Messages", () => {
     const m = messages.find((x) => x.id === id);
     if (!m) throw new Error("That message no longer exists.");
+    const at = new Date().toISOString();
     if (change.type === "handled") m.status = "handled";
+    else if (change.type === "reopen") m.status = "new";
     else if (change.type === "forward") {
       m.office = change.office;
       m.status = "forwarded";
+      m.forwards.push({ at, office: change.office, note: change.note, toldSender: change.tellSender, by: "You" });
     } else {
-      m.replies.push({ at: new Date().toISOString(), text: change.text });
+      m.replies.push({ at, text: change.text, by: "You" });
       m.status = "replied";
     }
     return m;
