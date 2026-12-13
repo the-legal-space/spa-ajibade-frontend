@@ -21,7 +21,8 @@ import { PeopleSortMenu } from "@/components/ui/people-sort-menu";
 import { MotionList, MotionListItem } from "@/components/ui/motion-primitives";
 import { Reveal } from "@/components/ui/reveal";
 import { buttonClass } from "@/components/ui/button";
-import { loadInsightsIndex, publicationsOf, type InsightsIndex } from "@/lib/insights-index";
+import { loadInsightsIndex, matchesInsightSearch, publicationsOf, type InsightsIndex } from "@/lib/insights-index";
+import { InsightSearch } from "@/components/sections/insight-search";
 
 type Params = Pick<URLSearchParams, "get"> | null;
 
@@ -215,8 +216,6 @@ function PeopleGrid({
 
 /* ------------------------------------------------------------------ Insights ------------------------------------------------------------------ */
 
-const INSIGHTS_PAGE_SIZE = 15;
-
 export type { InsightsIndex };
 
 const loadInsights = loadInsightsIndex;
@@ -227,6 +226,9 @@ type InsightsProps = {
   practiceAreaFilters: FilterOption[];
   /** First page of the default view (all categories, newest first), rendered into the page at build time. */
   initial: { items: Insight[]; totalPages: number };
+  /** Page size and which filters show: the editor's choice (A7). */
+  pageSize: number;
+  filters: { category: boolean; practiceArea: boolean; search: boolean };
 };
 
 export function StaticInsightsListing(props: InsightsProps) {
@@ -241,7 +243,7 @@ function InsightsFromUrl(props: InsightsProps) {
   return <InsightsView {...props} params={useSearchParams()} />;
 }
 
-function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, params }: InsightsProps & { params: Params }) {
+function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pageSize, filters, params }: InsightsProps & { params: Params }) {
   const requestedCategory = params?.get("category") ?? undefined;
   const category = categoryFilters.some((f) => f.value && f.value === requestedCategory) ? requestedCategory : undefined;
   const practiceArea = readSlug(params, "practiceArea");
@@ -249,13 +251,14 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
   const pageParam = Number(params?.get("page"));
   const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
   const authorSlug = readSlug(params, "author");
-  const isDefault = !category && !practiceArea && sort === "newest" && page === 1 && !authorSlug;
+  const q = (filters.search && !authorSlug && params?.get("q")?.trim().slice(0, 100)) || undefined;
+  const isDefault = !category && !practiceArea && sort === "newest" && page === 1 && !authorSlug && !q;
   const { data, loading, failed } = useIndex(loadInsights, !isDefault);
 
   // An unknown author slug shows everything, as on the server-rendered site.
   const authorName = authorSlug && data ? data.authors[authorSlug] : undefined;
   const author = authorName ? { slug: authorSlug!, displayName: authorName } : null;
-  const current = { category, practiceArea, sort: sort === "newest" ? undefined : sort, author: author?.slug };
+  const current = { category, practiceArea, sort: sort === "newest" ? undefined : sort, author: author?.slug, q };
 
   let items = initial.items;
   let totalPages = initial.totalPages;
@@ -264,12 +267,13 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
     let all = (author ? publicationsOf(data, author.slug) : data.items).filter(
       (i) =>
         (!category || i.categories.includes(category as Insight["categories"][number])) &&
-        (!practiceArea || i.practiceAreas.some((p) => p.slug === practiceArea)),
+        (!practiceArea || i.practiceAreas.some((p) => p.slug === practiceArea)) &&
+        (!q || matchesInsightSearch(i, q)),
     );
     if (sort === "oldest") all = [...all].reverse();
-    totalPages = Math.max(1, Math.ceil(all.length / INSIGHTS_PAGE_SIZE));
+    totalPages = Math.max(1, Math.ceil(all.length / pageSize));
     shownPage = Math.min(page, totalPages);
-    items = all.slice((shownPage - 1) * INSIGHTS_PAGE_SIZE, shownPage * INSIGHTS_PAGE_SIZE);
+    items = all.slice((shownPage - 1) * pageSize, shownPage * pageSize);
   }
   const showing = isDefault || data;
 
@@ -284,8 +288,17 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
         <span id="listing-heading">{author ? `Publications by ${author.displayName}` : title}</span>
       </Heading>
       <Reveal className="relative z-[35] mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <FilterTabs options={categoryFilters} param="category" base="/insights" current={current} label="Filter by category" />
-        <FilterMenu options={practiceAreaFilters} param="practiceArea" base="/insights" current={current} label="Practice Area" />
+        {filters.category ? (
+          <FilterTabs options={categoryFilters} param="category" base="/insights" current={current} label="Filter by category" />
+        ) : (
+          <span />
+        )}
+        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+          {filters.search && !author ? <InsightSearch q={q} current={current} /> : null}
+          {filters.practiceArea ? (
+            <FilterMenu options={practiceAreaFilters} param="practiceArea" base="/insights" current={current} label="Practice Area" />
+          ) : null}
+        </div>
       </Reveal>
 
       <ListingResults>
@@ -293,7 +306,7 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
           <LoadFailed />
         ) : items.length > 0 ? (
           <MotionList
-            key={showing ? `${category}|${practiceArea}|${sort}|${shownPage}|${author?.slug}` : "loading"}
+            key={showing ? `${category}|${practiceArea}|${sort}|${shownPage}|${author?.slug}|${q}` : "loading"}
             className="mt-4 md:mt-10 grid min-w-0 gap-x-4 gap-y-4 md:gap-y-12 md:grid-cols-2 lg:grid-cols-3"
           >
             {items.map((i) => (
@@ -303,7 +316,9 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
             ))}
           </MotionList>
         ) : (
-          <p className="mt-10 rounded-xl bg-white p-10 text-center text-stone">Nothing has been published in this category yet.</p>
+          <p className="mt-10 rounded-xl bg-white p-10 text-center text-stone">
+            {q ? `Nothing matches “${q}”.` : "Nothing has been published in this category yet."}
+          </p>
         )}
         {showing ? <Pagination page={shownPage} totalPages={totalPages} base="/insights" current={current} /> : null}
         {loading ? <span className="sr-only" role="status">Loading</span> : null}

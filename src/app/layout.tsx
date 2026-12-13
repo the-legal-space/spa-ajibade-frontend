@@ -1,9 +1,4 @@
-import {
-  DEFAULT_OG_IMAGE,
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_TITLE,
-} from "@/lib/seo";
+import { SITE_NAME, siteDefaults } from "@/lib/seo";
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter, Source_Serif_4 } from "next/font/google";
 import { getSite } from "@/lib/api/endpoints";
@@ -33,14 +28,16 @@ const inter = Inter({
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await getSite().catch(() => null);
-  const icons = { icon: "/favicon.ico", apple: "/apple-touch-icon.png" };
+  const defaults = await siteDefaults();
+  // The favicon set in Site settings (A3), else the site's own files.
+  const icons = defaults.favicon ? { icon: defaults.favicon, apple: defaults.favicon } : { icon: "/favicon.ico", apple: "/apple-touch-icon.png" };
   if (!site) return { metadataBase: new URL(SITE_URL), icons };
   const name = site.settings.firmName;
-  const description = SITE_DESCRIPTION;
+  const { title, description, image } = defaults;
   return {
     metadataBase: new URL(SITE_URL),
     title: {
-      default: SITE_TITLE,
+      default: title,
       template: `%s | ${name}`,
     },
     description,
@@ -49,13 +46,13 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       siteName: SITE_NAME,
-      title: SITE_TITLE,
+      title,
       url: "/",
       locale: "en_NG",
       description,
-      images: [DEFAULT_OG_IMAGE],
+      images: [image],
     },
-    twitter: { card: "summary_large_image", images: [DEFAULT_OG_IMAGE.url] },
+    twitter: { card: "summary_large_image", images: [image.url] },
     formatDetection: { telephone: false },
   };
 }

@@ -5,7 +5,7 @@ import { getPage, getPeople } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
 import { getCardDetails } from "@/lib/person-card";
 import { PageHero } from "@/components/sections/page-hero";
-import { PageEnd } from "@/components/sections/page-end";
+import { PageSections } from "@/components/library/page-sections";
 import { Eyebrow, Heading, Section } from "@/components/ui/primitives";
 import { StaticPeopleListing } from "@/components/static/listings";
 
@@ -22,10 +22,9 @@ export default async function PeoplePage() {
   const people = await getPeople({ role, sort: "seniority", pageSize: Infinity });
   const details = await getCardDetails(people.data);
 
-  return (
-    <>
-      <PageHero hero={content.hero} />
-
+  const blocks = {
+    hero: <PageHero hero={content.hero} />,
+    directorySection: (
       <Section tone="mist" labelledBy="directory-heading" id="directory">
         {content.directorySection.eyebrow ? <Eyebrow>{content.directorySection.eyebrow}</Eyebrow> : null}
         <Heading className="mt-1 max-w-3xl md:mt-2">
@@ -38,8 +37,8 @@ export default async function PeoplePage() {
           cardOptions={content.directoryCard}
         />
       </Section>
+    ),
+  };
 
-      <PageEnd place="people" />
-    </>
-  );
+  return <PageSections layout={content.layout} sections={content.sections} blocks={blocks} place="people" />;
 }

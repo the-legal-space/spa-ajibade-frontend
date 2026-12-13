@@ -11,6 +11,7 @@ import { SITE_URL } from "@/lib/env";
 import { navLabel } from "@/lib/utils";
 import { PageEnd } from "@/components/sections/page-end";
 import { InsightCard } from "@/components/sections/cards";
+import { StoryCard } from "@/components/responsible-business/story-card";
 import { Eyebrow, Heading, Section } from "@/components/ui/primitives";
 import { Media } from "@/components/ui/media";
 import { SocialIcon } from "@/components/ui/social-icons";
@@ -249,6 +250,21 @@ export default async function PersonPage({ params }: Props) {
               ))}
             </ScrollRail>
           </Reveal>
+        </Section>
+      ) : null}
+
+      {p.community.length > 0 ? (
+        <Section tone="white" labelledBy="person-community" id="community">
+          <Heading>
+            <span id="person-community">Community</span>
+          </Heading>
+          <ul className="mt-4 grid gap-x-4 gap-y-12 md:mt-10 md:grid-cols-2 lg:grid-cols-3">
+            {p.community.map((story) => (
+              <li key={story.slug}>
+                <StoryCard story={story} headingLevel="h3" />
+              </li>
+            ))}
+          </ul>
         </Section>
       ) : null}
 

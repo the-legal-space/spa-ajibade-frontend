@@ -50,6 +50,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
     name: site.settings.firmName,
     description: site.settings.tagline,
     url: SITE_URL,
+    logo: site.settings.logo?.url,
     foundingDate: String(site.settings.foundedYear),
     email: site.settings.email ?? undefined,
     telephone: site.settings.phone ?? undefined,
@@ -89,6 +90,7 @@ export async function SiteChrome({ children }: { children: React.ReactNode }) {
             // The header button the firm set (A3); "Discuss a Mandate" from the contact call-out until then.
             cta={site.menuButton ?? site.contactCallout.primaryCta}
             searchText={site.systemPages.search}
+            logo={site.settings.logo?.url}
           />
           <main id="main" className="bg-white">
             {children}

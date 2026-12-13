@@ -7,9 +7,6 @@ import { SocialLinks } from "@/components/ui/social-icons";
 import { NewsletterForm } from "./newsletter-form";
 import { Reveal } from "@/components/ui/reveal";
 
-/** Office order from the Figma footer. Offices the design doesn't name follow in CMS order. */
-const OFFICE_ORDER = ["lagos", "ibadan", "abuja"];
-
 const QUICK_LINKS = [
   { label: "Home", href: "/" },
   { label: "About Us", href: "/about" },
@@ -26,9 +23,8 @@ export function Footer({ site, offices }: { site: Site; offices: Office[] }) {
   const cmsHrefs = new Set(footer.links.map((l) => l.href));
   // Keep the design's labels and order, but only for pages the CMS lists (plus FAQ's, which the design adds).
   const links = QUICK_LINKS.filter((l) => l.href === "/#faq" || cmsHrefs.has(l.href));
-  const officeDetails = footer.offices
-    .map((ref) => offices.find((o) => o.id === ref.id) ?? { ...ref, address: "", phone: null, email: null })
-    .sort((a, b) => rank(a.name) - rank(b.name));
+  // In the order the firm set in the CMS.
+  const officeDetails = footer.offices.map((ref) => offices.find((o) => o.id === ref.id) ?? { ...ref, address: "", phone: null, email: null });
 
   return (
     <footer data-header-theme="dark" className="relative overflow-hidden border-t-2 border-white/20 bg-ink text-white">
@@ -133,11 +129,6 @@ export function Footer({ site, offices }: { site: Site; offices: Office[] }) {
       </Reveal>
     </footer>
   );
-}
-
-function rank(name: string) {
-  const i = OFFICE_ORDER.indexOf(name.trim().toLowerCase());
-  return i === -1 ? OFFICE_ORDER.length : i;
 }
 
 /** Legal pages live at /{key} (A10); the CMS links them as /legal/{key}. */

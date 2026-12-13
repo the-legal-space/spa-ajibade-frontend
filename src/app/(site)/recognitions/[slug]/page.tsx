@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ApiNotFoundError } from "@/lib/api/client";
-import { getRecognitionDirectory } from "@/lib/api/endpoints";
+import Link from "next/link";
+import { getPage, getRecognitionDirectory } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
-import { PageEnd } from "@/components/sections/page-end";
+import { PageSections } from "@/components/library/page-sections";
 import { Eyebrow, Heading } from "@/components/ui/primitives";
 import { Media } from "@/components/ui/media";
 import { SmartLink } from "@/components/ui/smart-link";
@@ -34,12 +35,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function RecognitionDirectoryPage({ params }: Props) {
   const { slug } = await params;
-  const page = await load(slug);
+  // The sections every directory page shares are the editor's "recognition" page (A1).
+  const [page, shared] = await Promise.all([load(slug), getPage("recognition").catch(() => null)]);
   const images = page.hero.images ?? [];
   const { name, slug: directorySlug } = page.directory;
   const heroTitle = page.hero.title === name ? directoryLabel(directorySlug, name) : page.hero.title;
 
-  return (
+  const directoryPage = (
     <>
       <HeroSlideshow count={images.length}>
         <section data-header-theme="dark" className="relative -mt-[var(--header-h)] min-h-[400px] overflow-hidden bg-ink text-white md:min-h-[493px]">
@@ -87,9 +89,19 @@ export default async function RecognitionDirectoryPage({ params }: Props) {
           <ul className="mt-5 border-t border-mist-200">
             {page.awards.map((award) => (
               <li key={award.id} className="grid min-h-[92px] grid-cols-[minmax(0,1fr)_52px_64px] items-center gap-3 border-b border-mist-200 py-3 md:grid-cols-[minmax(0,1fr)_90px_76px] md:gap-6">
-                <h2 className="font-serif text-base leading-snug md:text-xl">
-                  {relabelAwardTitle(award.title, name, directorySlug)}
-                </h2>
+                <div className="min-w-0">
+                  <h2 className="font-serif text-base leading-snug md:text-xl">
+                    {relabelAwardTitle(award.title, name, directorySlug)}
+                  </h2>
+                  {award.awardedTo ? (
+                    <p className="mt-1 text-sm text-stone">
+                      Awarded to{" "}
+                      <Link href={`/people/${award.awardedTo.slug}`} className="underline underline-offset-2 hover:text-ink">
+                        {award.awardedTo.name}
+                      </Link>
+                    </p>
+                  ) : null}
+                </div>
                 <span className="text-center text-sm font-semibold md:text-base">
                   {award.year}
                 </span>
@@ -110,7 +122,8 @@ export default async function RecognitionDirectoryPage({ params }: Props) {
         </div>
       </section>
 
-      <PageEnd />
     </>
   );
+
+  return <PageSections layout={shared?.layout} sections={shared?.sections} blocks={{ directoryPage }} />;
 }

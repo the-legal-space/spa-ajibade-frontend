@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { usePathname } from "next/navigation";
 import { CONSENT_TEXT_VERSION, MAIL_API_URL } from "@/lib/env";
 import { submitForm } from "@/lib/submit";
 import { Dialog } from "@/components/ui/dialog";
@@ -32,6 +33,7 @@ export function MessageDialog({
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
+  const pathname = usePathname();
   const turnstile = useTurnstile();
 
   const set = (k: keyof typeof empty) => (e: { target: { value: string } }) =>
@@ -79,6 +81,8 @@ export function MessageDialog({
       consentTextVersion: CONSENT_TEXT_VERSION,
       turnstileToken: turnstile.token,
       website,
+      // The page it was sent from, shown to the firm with the message (A15).
+      sentFrom: pathname.slice(0, 200),
     };
     if (values.phone.trim()) body.phone = values.phone.trim();
     if (values.subject.trim()) body.subject = values.subject.trim();

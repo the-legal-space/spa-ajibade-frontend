@@ -31,7 +31,7 @@ const csp = [
   "img-src 'self' data: blob: https:",
   "font-src 'self'",
   `connect-src 'self' ${apiOrigin}${mailOrigin ? ` ${mailOrigin}` : ""}${isDev ? " ws: wss:" : ""}`,
-  "frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://challenges.cloudflare.com",
+  "frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://www.instagram.com https://www.linkedin.com https://www.facebook.com https://www.google.com https://challenges.cloudflare.com",
   "media-src 'self' https:",
   "object-src 'none'",
   "base-uri 'self'",

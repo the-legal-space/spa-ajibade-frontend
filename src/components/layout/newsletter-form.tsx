@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { usePathname } from "next/navigation";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { CONSENT_TEXT_VERSION } from "@/lib/env";
 import { submitForm } from "@/lib/submit";
@@ -19,6 +20,7 @@ export function NewsletterForm({ successMessage }: { successMessage?: string | n
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  const pathname = usePathname();
   const turnstile = useTurnstile();
 
   function sendToBackend(address: string) {
@@ -28,6 +30,8 @@ export function NewsletterForm({ successMessage }: { successMessage?: string | n
       consentTextVersion: CONSENT_TEXT_VERSION,
       turnstileToken: turnstile.token,
       website,
+      // Where they signed up, for the firm's subscriber list (A15).
+      signedUpOn: `${pathname} · footer`.slice(-120),
     });
   }
 

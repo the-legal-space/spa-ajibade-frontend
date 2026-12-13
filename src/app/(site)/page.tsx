@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { getPage } from "@/lib/api/endpoints";
-import { pageMetadata, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/seo";
+import { pageMetadata, siteDefaults } from "@/lib/seo";
 import { PageHero } from "@/components/sections/page-hero";
-import { PageEnd } from "@/components/sections/page-end";
-import { PageSections } from "@/components/library/page-sections";
+import { PageSections, placeBefore } from "@/components/library/page-sections";
 import { HeroCarousel } from "@/components/home/hero-carousel";
-import { EventFeatureCard } from "@/components/home/event-feature";
+import { EventFeatureCard, fromEventPost } from "@/components/home/event-feature";
+import { FeaturedStory } from "@/components/responsible-business/sections";
 import { InsightCard, PersonCard } from "@/components/sections/cards";
 import { Eyebrow, Heading, Section } from "@/components/ui/primitives";
 import { Media } from "@/components/ui/media";
@@ -18,7 +18,6 @@ import { VideoShowcase } from "@/components/home/video-showcase";
 import { RecognitionFeature } from "@/components/home/recognition-feature";
 import { FIGMA, cmsOr, TEMPORARY_HOME_HERO_SECOND_SLIDE } from "@/lib/figma-assets";
 import { getCardDetails } from "@/lib/person-card";
-import { ABOUT_FIRM_PARAGRAPHS } from "@/lib/content-overrides";
 import { cn, withoutDefaultFocus } from "@/lib/utils";
 import { REVEAL } from "@/lib/motion";
 import { MotionP } from "@/components/ui/motion-p";
@@ -27,14 +26,16 @@ import { Reveal } from "@/components/ui/reveal";
 
 export async function generateMetadata(): Promise<Metadata> {
   const page = await getPage("home");
-  // The firm's approved title and description win over the CMS entry, which still has the old WordPress wording.
-  return pageMetadata({ ...page.seo, title: SITE_TITLE, description: SITE_DESCRIPTION }, { absoluteTitle: true, path: "/" });
+  const defaults = await siteDefaults();
+  return pageMetadata(page.seo, { title: defaults.title, description: defaults.description, absoluteTitle: true, path: "/" });
 }
 
 export default async function HomePage() {
   const page = await getPage("home");
-  const { whyChooseUs } = page;
-  const aboutFirm = { ...page.aboutFirm, paragraphs: ABOUT_FIRM_PARAGRAPHS };
+  const { whyChooseUs, aboutFirm } = page;
+  // The hand-made event card, else the next event post (A2). The API decides when either one shows.
+  const nextEvent = page.upcomingEvent ? fromEventPost(page.upcomingEvent) : null;
+  const event = page.eventFeature ?? nextEvent;
   // CMS hero image and slides; the Figma photograph only fills in when the CMS has none.
   const hero = {
     ...page.hero,
@@ -65,7 +66,7 @@ export default async function HomePage() {
         {/* A Firm Built On Integrity */}
         <section
           className="relative overflow-hidden bg-mist py-8 text-ink md:py-17"
-          aria-labelledby="about-firm"
+          aria-labelledby="about-firm-heading"
         >
           {/* Figma "About Image": world map at 8% behind the copy. */}
           <div
@@ -77,7 +78,7 @@ export default async function HomePage() {
           <div className="container-site relative flex flex-col items-stretch gap-2.5 md:items-start">
             {aboutFirm.eyebrow ? <Eyebrow>{aboutFirm.eyebrow}</Eyebrow> : null}
             <Heading className="max-w-166.5">
-              <span id="about-firm">{aboutFirm.title}</span>
+              <span id="about-firm-heading">{aboutFirm.title}</span>
             </Heading>
             <div className="w-full space-y-9 text-sm leading-7 text-ink md:text-xl md:leading-9">
               {aboutFirm.paragraphs.map((p, i) => (
@@ -101,7 +102,8 @@ export default async function HomePage() {
         </section>
       </>
     ),
-    eventFeature: page.eventFeature ? <EventFeatureCard feature={page.eventFeature} /> : null,
+    eventFeature: event ? <EventFeatureCard feature={event} /> : null,
+    featuredStory: page.featuredStory ? <FeaturedStory story={page.featuredStory} /> : null,
     videoShowcase: (
       <>
         <VideoShowcase showcase={page.videoShowcase} />
@@ -297,10 +299,5 @@ export default async function HomePage() {
     ),
   };
 
-  return (
-    <>
-      <PageSections layout={page.layout} sections={page.sections} blocks={blocks} />
-      <PageEnd place="home" />
-    </>
-  );
+  return <PageSections layout={placeBefore(page.layout, ["featuredStory"], ["insightsSection", "faqs", "closingBanner"])} sections={page.sections} blocks={blocks} place="home" />;
 }

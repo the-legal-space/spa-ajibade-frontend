@@ -1,4 +1,5 @@
-import type { EventFeature } from "@/lib/api/schemas";
+import type { EventFeature, InsightCard } from "@/lib/api/schemas";
+import { formatLagos } from "@/lib/utils";
 import { Media } from "@/components/ui/media";
 import { SmartLink } from "@/components/ui/smart-link";
 import { buttonClass } from "@/components/ui/button";
@@ -31,4 +32,17 @@ export function EventFeatureCard({ feature }: { feature: EventFeature }) {
       </div>
     </section>
   );
+}
+
+/** The same card for an event post (`upcomingEvent`): its cover, title, date and venue, linking to the post. */
+export function fromEventPost(post: InsightCard): EventFeature {
+  const date = formatLagos(post.event?.startsAt, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const time = formatLagos(post.event?.startsAt, { hour: "2-digit", minute: "2-digit" });
+  return {
+    flyer: post.coverImage,
+    label: "Upcoming event",
+    title: post.title,
+    caption: [date && `${date}, ${time} (Lagos time)`, post.event?.venue].filter(Boolean).join(" · ") || post.excerpt,
+    cta: { label: "View event", href: `/insights/${post.slug}`, kind: "internal" },
+  };
 }

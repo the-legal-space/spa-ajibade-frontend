@@ -4,7 +4,8 @@ import { z } from "zod";
 import { unstable_cache } from "next/cache";
 import { ALL_CONTENT_TAG, apiGet, apiList, ApiNotFoundError, REVALIDATE_SECONDS } from "./client";
 import { CURATED_PUBLICATIONS } from "@/lib/curated-publications";
-import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
+import { matchesInsightSearch } from "@/lib/insights-index";
+import { BUILT_IN_STORIES, RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 import { withAwardOverrides } from "@/lib/award-overrides";
 import {
   InsightCard,
@@ -24,6 +25,8 @@ import {
   PracticeAreaDetail,
   RecognitionDirectoryPage,
   SiteSchema,
+  StoryCard,
+  StoryDetail,
   type PageKey,
   type PageOf,
 } from "./schemas";
@@ -147,6 +150,15 @@ export const getAllInsights = cache(async (category?: z.infer<typeof InsightCate
     .filter((insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG);
 });
 
+/** The listing's search filter (A7). `GET /insights` has no search parameter, so the full list is searched here. */
+export async function searchInsights(q: string, params: { category?: string; practiceArea?: string; sort?: "newest" | "oldest"; page: number; pageSize: number }) {
+  const found = (await getAllInsights(params.category, params.practiceArea, params.sort)).filter((i) => matchesInsightSearch(i, q));
+  return {
+    data: found.slice((params.page - 1) * params.pageSize, params.page * params.pageSize),
+    meta: { page: params.page, pageSize: params.pageSize, total: found.length, totalPages: Math.max(1, Math.ceil(found.length / params.pageSize)) },
+  };
+}
+
 /** The publications a profile shows: a curated list where one exists, else the API's own (newest first). */
 export async function getProfilePublications(person: PersonDetail) {
   const curated = CURATED_PUBLICATIONS[person.slug];
@@ -191,6 +203,29 @@ export const getRecognitionDirectory = cache((slug: string) =>
     tags: ["recognitions", `recognition:${slug}`],
   }).then(withAwardOverrides),
 );
+
+/**
+ * Every Responsible Business story, newest first as the API sends them (A13), then the built-in ones the CMS
+ * doesn't have yet. The page filters and pages this list itself, so it also works in the static export.
+ */
+export const getStories = cache(async (): Promise<StoryCard[]> => {
+  const fetchPage = (page: number) => apiList("/stories", StoryCard, { query: { page, pageSize: 50 }, tags: ["stories"] });
+  const first = await fetchPage(1);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, (first.meta?.totalPages ?? 1) - 1) }, (_, i) => fetchPage(i + 2)));
+  const stories = [first, ...rest].flatMap((r) => r.data);
+  const builtIn = BUILT_IN_STORIES.filter((b) => !stories.some((s) => s.slug === b.slug)).map((b) => StoryCard.parse(b));
+  return [...stories, ...builtIn];
+});
+
+export const getStory = cache(async (slug: string): Promise<StoryDetail> => {
+  try {
+    return await apiGet(`/stories/${encodeURIComponent(slug)}`, StoryDetail, { tags: ["stories", `story:${slug}`] });
+  } catch (error) {
+    const builtIn = BUILT_IN_STORIES.find((story) => story.slug === slug);
+    if (builtIn) return builtIn;
+    throw error;
+  }
+});
 
 /**
  * Lookups that usually miss (most unknown paths have no custom page, legal page or redirect) are cached with

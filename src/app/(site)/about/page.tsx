@@ -6,7 +6,6 @@ import { pageMetadata } from "@/lib/seo";
 import { withoutDefaultFocus } from "@/lib/utils";
 import { cleanHtml } from "@/lib/sanitize";
 import { PageHero } from "@/components/sections/page-hero";
-import { PageEnd } from "@/components/sections/page-end";
 import { PageSections } from "@/components/library/page-sections";
 import { Eyebrow, Heading, Section } from "@/components/ui/primitives";
 import { Media } from "@/components/ui/media";
@@ -14,7 +13,7 @@ import { CmsIcon } from "@/components/ui/icon";
 import { FaqAccordion } from "@/components/sections/faq-accordion";
 import { MotionList, MotionListItem } from "@/components/ui/motion-primitives";
 import { personPhoto } from "@/lib/figma-assets";
-import { STORY, directoryLabel } from "@/lib/content-overrides";
+import { directoryLabel } from "@/lib/content-overrides";
 import { buttonClass } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 
@@ -25,8 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function AboutPage() {
   const page = await getPage("about");
-  const { stats, missionSection, principles } = page;
-  const story = { ...page.story, ...STORY };
+  const { story, stats, missionSection, principles } = page;
   // Only directories with awards listed by year: each row opens /recognitions/<slug>, and an empty one
   // would lead to a page with nothing on it. Rows that link out (url, no slug) are kept as they are.
   // Each row also shows that directory's most recent year of awards, so the latest rankings are visible here.
@@ -246,12 +244,7 @@ export default async function AboutPage() {
     ),
   };
 
-  return (
-    <>
-      <PageSections layout={page.layout} sections={page.sections} blocks={blocks} />
-      <PageEnd place="about" />
-    </>
-  );
+  return <PageSections layout={page.layout} sections={page.sections} blocks={blocks} place="about" ownAnchors={["story", "stats", "missionSection", "principles", "awardsList"]} />;
 }
 
 function escapeHtml(s: string) {

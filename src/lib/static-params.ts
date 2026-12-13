@@ -1,6 +1,5 @@
 import "server-only";
-import { getInsights, getJobs, getPage, getPeople, getPracticeAreas, getSite } from "@/lib/api/endpoints";
-import { MOCK_CSR_STORIES } from "@/lib/mock/csr-stories";
+import { getInsights, getJobs, getPage, getPeople, getPracticeAreas, getSite, getStories } from "@/lib/api/endpoints";
 
 /**
  * Lists every page of each dynamic route, for the static export only (scripts/build-static.sh injects
@@ -14,7 +13,9 @@ export const staticParams = {
       slugs.push(...res.data.map((i) => i.slug));
       if (page >= (res.meta?.totalPages ?? 1)) break;
     }
-    return [...new Set(slugs)].map((slug) => ({ slug }));
+    // The /insights/{category} addresses, each a redirect to the filtered listing.
+    const categories = (await getPage("insights")).categoryFilters.map((filter) => filter.value).filter(Boolean);
+    return [...new Set([...slugs, ...categories])].map((slug) => ({ slug }));
   },
   people: async () => (await getPeople({ pageSize: Infinity })).data.map((p) => ({ slug: p.slug })),
   practiceAreas: async () => (await getPracticeAreas()).map((a) => ({ slug: a.slug })),
@@ -25,7 +26,7 @@ export const staticParams = {
   },
   recognitions: async () =>
     (await getPage("about")).awardsList.items.filter((i) => i.slug).map((i) => ({ slug: i.slug as string })),
-  responsibleBusiness: async () => MOCK_CSR_STORIES.map((s) => ({ slug: s.slug })),
+  responsibleBusiness: async () => (await getStories()).map((s) => ({ slug: s.slug })),
   // The catch-all route: legal pages beyond Terms and Privacy (footer links) and custom pages the menu links
   // to. The API has no public list of custom pages, so one only linked from elsewhere isn't exported.
   extraPages: async () => {

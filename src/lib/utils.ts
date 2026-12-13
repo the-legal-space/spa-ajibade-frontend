@@ -115,3 +115,14 @@ export function formatLagos(
     ...options,
   }).format(d);
 }
+
+/** A story's dates (A13): "16 September 2025", or "16 to 18 September 2025" when it ran over several days. */
+export function formatDateRange(start: string | null | undefined, end?: string | null) {
+  const from = formatLongDate(start);
+  const to = formatLongDate(end);
+  if (!from || !to || from === to) return from ?? to;
+  const [d1, m1, y1] = from.split(" ");
+  const [, m2, y2] = to.split(" ");
+  if (y1 !== y2) return `${from} to ${to}`;
+  return m1 === m2 ? `${d1} to ${to}` : `${d1} ${m1} to ${to}`;
+}

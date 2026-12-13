@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { getInsight, getInsights, getSite } from "@/lib/api/endpoints";
+import { getInsight, getInsights, getPage, getSite } from "@/lib/api/endpoints";
 import { ApiNotFoundError } from "@/lib/api/client";
 import { cleanHtml } from "@/lib/sanitize";
 import { formatContactFooter } from "@/lib/article-contact";
@@ -25,6 +25,12 @@ import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 
 type Props = { params: Promise<{ slug: string }> };
 
+/** /insights/{category} (A7): whether the address names one of the firm's own categories, rather than a post. */
+async function isCategory(slug: string) {
+  const { categoryFilters } = await getPage("insights");
+  return categoryFilters.some((filter) => filter.value !== "" && filter.value === slug);
+}
+
 async function load(slug: string) {
   try {
     return await getInsight(slug);
@@ -37,9 +43,10 @@ async function load(slug: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) notFound();
+  if (await isCategory(slug)) return {};
   const i = await load(slug);
   // The post's own head metadata when the editor set it (A7), else its title, excerpt and cover.
-  const meta = pageMetadata(undefined, {
+  const meta = await pageMetadata(undefined, {
     title: i.seo?.title || i.title,
     description: i.seo?.description || i.excerpt,
     path: `/insights/${slug}`,
@@ -67,6 +74,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function InsightPage({ params }: Props) {
   const { slug } = await params;
   if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) notFound();
+  // The listing filtered to that category, which the menu and the filter tabs also open.
+  if (await isCategory(slug)) redirect(`/insights?category=${slug}#listing`);
 
   const [i, site, recentInsights] = await Promise.all([
     load(slug),

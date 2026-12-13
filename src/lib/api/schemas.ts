@@ -114,6 +114,21 @@ export const PersonRole = z.enum([
 ]);
 export type PersonRole = z.infer<typeof PersonRole>;
 
+/* ---------- Responsible Business stories (A13) ---------- */
+
+export const StoryCard = z.object({
+  slug: z.string(),
+  title: z.string(),
+  startDate: nullableString,
+  /** Set for a story over several days. */
+  endDate: nullableString,
+  location: nullableString,
+  summary: nullableString,
+  cover: NullableImage,
+  causes: z.array(z.object({ slug: z.string(), name: z.string() })),
+});
+export type StoryCard = z.infer<typeof StoryCard>;
+
 /** The firm's own insight categories. Known keys are listed for reference; any other key the firm adds is accepted. */
 export const KNOWN_INSIGHT_CATEGORIES = [
   "firm_news",
@@ -317,6 +332,8 @@ export const PersonDetail = PersonSummaryBase.extend({
   /** The API now names this list `recentPublications`; both keys are accepted. */
   insights: z.array(InsightCard).optional(),
   recentPublications: z.array(InsightCard).optional(),
+  /** Responsible Business stories they took part in, newest first (A6). */
+  community: z.array(StoryCard).optional().default([]),
 }).transform(withPersonOverrides);
 export type PersonDetail = z.infer<typeof PersonDetail>;
 
@@ -370,6 +387,8 @@ export const RecognitionAward = z.object({
   year: z.number().int(),
   badge: NullableImage,
   directory: RecognitionDirectory,
+  /** The person the award went to (A4); null for the firm. */
+  awardedTo: z.object({ name: z.string(), slug: z.string() }).nullable().optional(),
 });
 
 export const RecognitionDirectoryPage = z.object({
@@ -481,6 +500,11 @@ export const SiteSchema = z.object({
     email: nullableString,
     socials: Socials,
     copyright: z.string(),
+    /** Site identity set by the firm (A3); null keeps the site's own files and wording. */
+    logo: NullableImage.optional(),
+    favicon: NullableImage.optional(),
+    shareImage: NullableImage.optional(),
+    seoDefaults: z.object({ title: nullableString, description: nullableString }).nullable().optional(),
   }),
   nav: z.array(NavItem),
   footer: z.object({
@@ -618,6 +642,10 @@ export const HomePage = z.object({
     carousel: HeroCarousel.nullable().optional(),
   }),
   eventFeature: EventFeature.nullable().optional(),
+  /** The next event post, shown while there is no hand-made `eventFeature` (A2). */
+  upcomingEvent: InsightCard.nullable().optional(),
+  /** The Responsible Business story the editor chose to show on Home too, or null (A2). */
+  featuredStory: StoryCard.nullable().optional(),
   aboutFirm: z.object({
     eyebrow: nullableString.optional(),
     title: z.string(),
@@ -789,15 +817,57 @@ export const OfficesPage = z.object({
 });
 export type OfficesPage = z.infer<typeof OfficesPage>;
 
-/** "Responsible Business" (CSR): page title, carousel images and back link. The stories themselves are insights tagged `pro_bono`. */
+export const Cause = z.object({ slug: z.string(), name: z.string(), icon: nullableString, description: nullableString });
+export type Cause = z.infer<typeof Cause>;
+
+export const Partner = z.object({ slug: z.string(), name: z.string(), logo: NullableImage, website: nullableString, description: nullableString });
+export type Partner = z.infer<typeof Partner>;
+
+export const ProBonoHighlight = z.object({
+  title: z.string(),
+  practiceArea: PracticeAreaLink.nullable(),
+  summary: z.string(),
+  beneficiary: nullableString,
+  year: z.number(),
+});
+export type ProBonoHighlight = z.infer<typeof ProBonoHighlight>;
+
+/** One story, the page at /responsible-business/{slug} (A13). Empty sections are empty lists or null, and hidden. */
+export const StoryDetail = StoryCard.extend({
+  /** HTML; a `<blockquote>` is a pull quote. */
+  body: nullableString,
+  gallery: z.array(z.object({ image: ImageSchema, caption: nullableString })),
+  /** Exactly one of `video` (uploaded) and `url` (YouTube, Instagram, LinkedIn or Facebook) is set. */
+  videos: z.array(z.object({ video: VideoFileSchema.nullable(), url: nullableString, poster: NullableImage, caption: nullableString })),
+  links: z.array(z.object({ label: z.string(), url: z.string() })),
+  partners: z.array(Partner),
+  impact: z.array(z.object({ label: z.string(), value: z.number() })),
+  people: z.array(PersonSummary),
+  downloads: z.array(DocumentSchema),
+  seo: SeoSchema.optional(),
+});
+export type StoryDetail = z.infer<typeof StoryDetail>;
+
+/** "Responsible Business" (CSR). The stories grid itself is `GET /stories`, filtered by cause and year. */
 export const ResponsibleBusinessPage = z.object({
   key: z.literal("responsible-business"),
   title: z.string(),
   images: z.array(ImageSchema),
   backLink: LinkSchema,
+  intro: nullableString.optional(),
+  /** Figures totalled by the API over the live stories. */
+  impactSummary: z.object({ items: z.array(z.object({ label: z.string(), total: z.number() })) }).nullable().optional(),
+  causes: z.array(Cause).optional().default([]),
+  featuredStory: StoryCard.nullable().optional(),
+  proBono: z.array(ProBonoHighlight).optional().default([]),
+  partners: z.array(Partner).optional().default([]),
+  partnerWithUs: z.object({ headline: z.string(), text: nullableString, cta: NullableLink }).nullable().optional(),
   ...seo,
 });
 export type ResponsibleBusinessPage = z.infer<typeof ResponsibleBusinessPage>;
+
+/** The sections every /recognitions/{slug} page shares; the directory's own content comes from `GET /recognitions/{slug}`. */
+export const RecognitionPage = z.object({ key: z.literal("recognition"), ...seo });
 
 export const PageSchemas = {
   home: HomePage,
@@ -809,6 +879,7 @@ export const PageSchemas = {
   faq: FaqPage,
   offices: OfficesPage,
   "responsible-business": ResponsibleBusinessPage,
+  recognition: RecognitionPage,
 } as const;
 export type PageKey = keyof typeof PageSchemas;
 export type PageOf<K extends PageKey> = z.infer<(typeof PageSchemas)[K]>;

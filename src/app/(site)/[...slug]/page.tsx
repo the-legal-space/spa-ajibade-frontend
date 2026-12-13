@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const path = `/${slug.join("/")}`;
   if (found.kind === "legal") {
     return {
-      ...pageMetadata(undefined, { title: found.page.title, path }),
+      ...(await pageMetadata(undefined, { title: found.page.title, path })),
       // Legal pages stay out of search engines unless the firm says otherwise (A10).
       ...(found.page.noindex ? { robots: { index: false, follow: true } } : {}),
     };

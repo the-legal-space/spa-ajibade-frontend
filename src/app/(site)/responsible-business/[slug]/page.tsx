@@ -1,58 +1,62 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { Chip } from "@/components/ui/primitives";
-import { PageEnd } from "@/components/sections/page-end";
-import { MOCK_CSR_STORIES } from "@/lib/mock/csr-stories";
+import { ArrowLeft, ArrowUpRight, FileText, MapPin } from "lucide-react";
+import { ApiNotFoundError } from "@/lib/api/client";
+import { getStory } from "@/lib/api/endpoints";
+import { getCardDetails } from "@/lib/person-card";
+import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { cleanHtml } from "@/lib/sanitize";
-import { formatMonthYear } from "@/lib/utils";
 import { pageMetadata } from "@/lib/seo";
+import { formatDateRange, isPending } from "@/lib/utils";
+import {
+  ImpactFigures,
+  PartnerLogos,
+} from "@/components/responsible-business/sections";
+import { StoryGallery } from "@/components/responsible-business/story-gallery";
+import { PersonCard } from "@/components/sections/cards";
+import { PageEnd } from "@/components/sections/page-end";
+import { VideoEmbed } from "@/components/sections/video-embed";
+import { Chip, PendingNote } from "@/components/ui/primitives";
+import { Media } from "@/components/ui/media";
 
 type Props = { params: Promise<{ slug: string }> };
 
-const CSR_MEDIA_DIR = "/responsible-business-mockup-pics/";
-const csrMediaPath = (filename: string) => `${CSR_MEDIA_DIR}${encodeURIComponent(filename)}`;
-const CSR_MEDIA = [
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri.jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (1).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (2).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (3).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (4).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (5).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (6).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (7).jpg" },
-  { type: "image", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (8).jpg" },
-  { type: "video", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri.mp4" },
-  { type: "video", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (1).mp4" },
-  { type: "video", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (2).mp4" },
-  { type: "video", name: "A heartfelt thank you to our esteemed partner, SPA Ajibade & Co, @spa_ajibade for their unwaveri (3).mp4" },
-  { type: "video", name: "AQOxv1dkpYCyQ2h2JIPPhv_14AifLt5Q3NJohw8PD6UtjqRHVKsyZrMsfeqJidwkw5aykfhc3XXdRJeUmob86yc.mp4" },
-  { type: "video", name: "Today, we had the pleasure of hosting SPA Ajibade & Co @spa_ajibade at the food bank, and it was.mp4" },
-  { type: "video", name: "WhatsApp Video 2026-11-17 at 15.31.20.mp4" },
-] as const;
-
-function getStory(slug: string) {
-  const story = MOCK_CSR_STORIES.find((item) => item.slug === slug);
-  if (!story) notFound();
-  return story;
+async function load(slug: string) {
+  try {
+    return await getStory(slug);
+  } catch (error) {
+    if (error instanceof ApiNotFoundError)
+      await notFoundUnlessRedirected(`/responsible-business/${slug}`);
+    throw error;
+  }
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const story = getStory(slug);
-  return pageMetadata(undefined, {
-    title: story.title,
-    description: "SPA Ajibade & Co. community outreach with Lagos Food Bank.",
-    path: `/responsible-business/${slug}`,
-  });
+  const story = await load(slug);
+  const seo = story.seo ?? { title: null, description: null, ogImage: null };
+  return pageMetadata(
+    { ...seo, ogImage: seo.ogImage ?? story.cover },
+    {
+      title: story.title,
+      description: story.summary,
+      path: `/responsible-business/${slug}`,
+    },
+  );
 }
 
-export default async function ResponsibleBusinessStoryPage({ params }: Props) {
+/** One Responsible Business story (A13), in the article page's layout. Sections with nothing in them are left out. */
+export default async function StoryPage({ params }: Props) {
   const { slug } = await params;
-  const story = getStory(slug);
-  const date = formatMonthYear(story.publishedAt);
-  const body = cleanHtml(story.body);
+  const story = await load(slug);
+  const people = await getCardDetails(story.people);
+  const body = isPending(story.body) ? "" : cleanHtml(story.body);
+  const isEmpty =
+    !body &&
+    !story.summary &&
+    story.gallery.length === 0 &&
+    story.videos.length === 0;
+  const date = formatDateRange(story.startDate, story.endDate);
 
   return (
     <>
@@ -62,15 +66,24 @@ export default async function ResponsibleBusinessStoryPage({ params }: Props) {
             href="/responsible-business"
             className="inline-flex items-center gap-1.5 text-[13px] hover:underline"
           >
-            <ArrowLeft className="size-3.5" aria-hidden /> Back to Responsible Business
+            <ArrowLeft className="size-3.5" aria-hidden /> Back to Responsible
+            Business
           </Link>
 
           <div className="mt-8 flex items-start justify-between gap-4">
-            <Chip href={story.website.url} target="_blank" title={story.website.label} className="underline underline-offset-2">
-              {story.website.label}
-            </Chip>
-            {date ? (
-              <time dateTime={story.publishedAt}>
+            <div className="flex flex-wrap gap-1.5">
+              {story.causes.map((cause) => (
+                <Chip
+                  key={cause.slug}
+                  href={`/responsible-business?cause=${cause.slug}#stories`}
+                  className="underline underline-offset-2"
+                >
+                  {cause.name}
+                </Chip>
+              ))}
+            </div>
+            {date && story.startDate ? (
+              <time dateTime={story.startDate} className="shrink-0">
                 <Chip>{date}</Chip>
               </time>
             ) : null}
@@ -79,57 +92,155 @@ export default async function ResponsibleBusinessStoryPage({ params }: Props) {
           <h1 className="mt-5 block w-full max-w-full break-words font-sans text-[1.5rem] font-normal leading-[1.08] text-ink md:text-[2.5rem] md:leading-[1.05]">
             {story.title}
           </h1>
+          {story.location ? (
+            <p className="mt-4 flex items-center gap-2 text-sm text-stone">
+              <MapPin className="size-4 shrink-0" aria-hidden />{" "}
+              {story.location}
+            </p>
+          ) : null}
+          {story.summary ? (
+            <p className="mt-5 max-w-4xl text-lg leading-8 text-ink-700">
+              {story.summary}
+            </p>
+          ) : null}
 
-          <div
-            role="region"
-            aria-label="Lagos Food Bank outreach photos and videos"
-            tabIndex={0}
-            className="mt-8 -mx-5 overflow-x-auto px-5 pb-3 snap-x snap-mandatory focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 md:mx-0 md:px-0"
-          >
-            <div className="flex w-max gap-1">
-              {CSR_MEDIA.map((item) => {
-                const src = csrMediaPath(item.name);
-                return (
-                  <div key={item.name} className="aspect-[4/3] w-[min(82vw,440px)] shrink-0 snap-start overflow-hidden bg-mist">
-                    {item.type === "video" ? (
-                      <video
-                        src={src}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        aria-label="Lagos Food Bank community outreach video"
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <img
-                        src={src}
-                        alt="SPA Ajibade & Co. volunteering at the Lagos Food Bank"
-                        loading="lazy"
-                        className="size-full object-cover"
-                      />
-                    )}
-                  </div>
-                );
-              })}
+          {story.cover ? (
+            <div className="mt-8 aspect-[1352/540] overflow-hidden bg-mist">
+              <Media image={story.cover} priority sizes="100vw" />
             </div>
-          </div>
+          ) : null}
 
-          <div
-            className="prose-firm mt-8 min-w-0 max-w-full overflow-wrap-anywhere text-[15px] leading-8"
-            dangerouslySetInnerHTML={{ __html: body }}
-          />
+          <ImpactFigures items={story.impact} className="mt-8" />
 
-          <a
-            href={story.website.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-8 inline-flex items-center gap-1 text-sm font-medium text-blue-700 underline underline-offset-4 hover:text-blue-900"
-          >
-            Visit Website <ArrowUpRight className="size-4" aria-hidden />
-          </a>
+          {body ? (
+            <div
+              className="prose-firm mt-8 min-w-0 max-w-full overflow-wrap-anywhere text-[15px] leading-8"
+              dangerouslySetInnerHTML={{ __html: body }}
+            />
+          ) : null}
+          {isEmpty ? <PendingNote className="mt-8" /> : null}
+
+          {story.gallery.length > 0 ? (
+            <StoryBlock title="Photos">
+              <StoryGallery items={story.gallery} />
+            </StoryBlock>
+          ) : null}
+
+          {story.videos.length > 0 ? (
+            <StoryBlock title="Videos">
+              <ul className="grid gap-4 md:grid-cols-2">
+                {story.videos.map((item, i) => {
+                  const title = item.caption ?? item.video?.alt ?? story.title;
+                  return (
+                    <li key={i} className="min-w-0">
+                      {item.video ? (
+                        <video
+                          src={item.video.url}
+                          poster={
+                            item.poster?.url ??
+                            item.video.posterUrl ??
+                            undefined
+                          }
+                          controls
+                          playsInline
+                          preload="metadata"
+                          aria-label={title}
+                          className="aspect-video w-full rounded-xl bg-ink object-contain"
+                        />
+                      ) : item.url ? (
+                        <VideoEmbed
+                          url={item.url}
+                          title={title}
+                          poster={item.poster}
+                        />
+                      ) : null}
+                      {item.caption ? (
+                        <p className="mt-2 text-sm leading-6 text-stone">
+                          {item.caption}
+                        </p>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </StoryBlock>
+          ) : null}
+
+          {story.people.length > 0 ? (
+            <StoryBlock title="Our People Involved">
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {story.people.map((person) => (
+                  <li key={person.id}>
+                    <PersonCard person={person} details={people[person.slug]} />
+                  </li>
+                ))}
+              </ul>
+            </StoryBlock>
+          ) : null}
+
+          {story.partners.length > 0 ? (
+            <StoryBlock title="Partners">
+              <PartnerLogos partners={story.partners} showText />
+            </StoryBlock>
+          ) : null}
+
+          {story.downloads.length > 0 ? (
+            <StoryBlock title="Downloads">
+              <ul className="flex flex-col items-start gap-3">
+                {story.downloads.map((file) => (
+                  <li key={file.url}>
+                    <a
+                      href={file.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-[15px] underline underline-offset-4 hover:opacity-75"
+                    >
+                      <FileText className="size-4 shrink-0" aria-hidden />{" "}
+                      {file.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </StoryBlock>
+          ) : null}
+
+          {story.links.length > 0 ? (
+            <StoryBlock title="Related Links">
+              <ul className="flex flex-col items-start gap-3">
+                {story.links.map((link) => (
+                  <li key={link.url}>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 underline underline-offset-4 hover:text-blue-900"
+                    >
+                      {link.label}{" "}
+                      <ArrowUpRight className="size-4" aria-hidden />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </StoryBlock>
+          ) : null}
         </div>
       </article>
       <PageEnd />
     </>
+  );
+}
+
+function StoryBlock({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mt-12">
+      <h2 className="mb-5 font-serif text-2xl md:text-3xl">{title}</h2>
+      {children}
+    </section>
   );
 }

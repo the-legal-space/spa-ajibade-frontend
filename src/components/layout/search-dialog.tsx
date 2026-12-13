@@ -46,6 +46,7 @@ export function SearchDialog({
   firmName,
   descriptor,
   text,
+  logo,
 }: {
   open: boolean;
   onClose: () => void;
@@ -53,6 +54,7 @@ export function SearchDialog({
   descriptor: string;
   /** The firm's own helper text, no-results message and suggested links (A3); null keeps the site's copy. */
   text?: SystemPages["search"];
+  logo?: string | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -184,7 +186,7 @@ export function SearchDialog({
       <div className="sticky top-0 z-10 border-b border-mist-200 bg-white">
         <div className="container-site flex h-(--header-h) items-center gap-4">
           <Link href="/" onClick={close} className="hidden shrink-0 md:block" aria-label={`${firmName} home`}>
-            <Logo firmName={firmName} descriptor={descriptor} tone="dark" />
+            <Logo src={logo} firmName={firmName} descriptor={descriptor} tone="dark" />
           </Link>
           <div className="flex flex-1 items-center gap-3 rounded-full bg-mist px-4 md:mx-8">
             <Search className="size-4 text-stone" aria-hidden />

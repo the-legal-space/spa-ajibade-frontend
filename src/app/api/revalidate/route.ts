@@ -21,7 +21,7 @@ import { PageSchemas } from "@/lib/api/schemas";
  *
  * Tags used by the site: spa-content (everything), site, page:<key>, practice-areas, practice-area:<slug>,
  * people, person:<slug>, insights, insight:<slug>, offices, jobs, job:<id>, recognitions, recognition:<slug>,
- * custom-pages, custom-page:<slug>, legal, legal:<key>, redirects, bookings, insight-categories, faqs.
+ * stories, story:<slug>, custom-pages, custom-page:<slug>, legal, legal:<key>, redirects, bookings, insight-categories, faqs.
  * Never cached, so never tagged: /bookings/slots and POST /bookings.
  */
 export async function POST(req: NextRequest) {
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
 
 const SAFE = /^[a-z0-9:_-]{1,160}$/i;
 const PAGE_KEYS = Object.keys(PageSchemas);
-const EMBEDDED = new Set(["practice-areas", "people", "insights", "jobs", "offices", "recognitions"]);
+const EMBEDDED = new Set(["practice-areas", "people", "insights", "jobs", "offices", "recognitions", "stories"]);
 
 /** Collection names the backend may send, mapped to the site's list tag and per-item prefix. */
 const COLLECTIONS: Record<string, { list: string; item?: string }> = {
@@ -82,6 +82,15 @@ const COLLECTIONS: Record<string, { list: string; item?: string }> = {
   legal: { list: "legal", item: "legal" },
   "custom-page": { list: "custom-pages", item: "custom-page" },
   "custom-pages": { list: "custom-pages", item: "custom-page" },
+  story: { list: "stories", item: "story" },
+  stories: { list: "stories", item: "story" },
+  // Causes, partners and pro bono highlights only appear on stories and the pages that show them.
+  cause: { list: "stories" },
+  causes: { list: "stories" },
+  partner: { list: "stories" },
+  partners: { list: "stories" },
+  "pro-bono": { list: "stories" },
+  probono: { list: "stories" },
   redirect: { list: "redirects" },
   redirects: { list: "redirects" },
   booking: { list: "bookings" },

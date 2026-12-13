@@ -4,7 +4,13 @@ import {
   Eye,
   FolderLock,
   Gavel,
+  Globe,
+  GraduationCap,
   Handshake,
+  HeartHandshake,
+  HeartPulse,
+  Landmark,
+  Leaf,
   Scale,
   ShieldCheck,
   ShieldPlus,
@@ -25,6 +31,12 @@ const map: Record<string, LucideIcon> = {
   scale: Scale,
   users: Users,
   target: Target,
+  leaf: Leaf,
+  "graduation-cap": GraduationCap,
+  "heart-pulse": HeartPulse,
+  "heart-handshake": HeartHandshake,
+  globe: Globe,
+  landmark: Landmark,
 };
 
 export function CmsIcon({ name, className }: { name: string; className?: string }) {

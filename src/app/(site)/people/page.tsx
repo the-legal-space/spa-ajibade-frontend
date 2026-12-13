@@ -5,7 +5,6 @@ import { getPage, getPeople } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
 import { readString } from "@/lib/utils";
 import { PageHero } from "@/components/sections/page-hero";
-import { PageEnd } from "@/components/sections/page-end";
 import { PageSections } from "@/components/library/page-sections";
 import { PersonCard } from "@/components/sections/cards";
 import { getCardDetails } from "@/lib/person-card";
@@ -107,10 +106,5 @@ export default async function PeoplePage({ searchParams }: Props) {
     ),
   };
 
-  return (
-    <>
-      <PageSections layout={content.layout} sections={content.sections} blocks={blocks} />
-      <PageEnd place="people" />
-    </>
-  );
+  return <PageSections layout={content.layout} sections={content.sections} blocks={blocks} place="people" />;
 }

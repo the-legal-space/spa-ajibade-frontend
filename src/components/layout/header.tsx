@@ -109,12 +109,15 @@ export function Header({
   descriptor,
   cta,
   searchText,
+  logo,
 }: {
   nav: NavItem[];
   firmName: string;
   descriptor: string;
   cta: ApiLink | null;
   searchText?: SystemPages["search"];
+  /** The logo set in Site settings, if any. */
+  logo?: string | null;
 }) {
   const pathname = usePathname();
   const light = usesLightHeader(pathname);
@@ -193,7 +196,7 @@ export function Header({
       >
         <div className="container-site flex h-(--header-h) items-center justify-between gap-3 md:gap-6">
           <Link href="/" aria-label={`${firmName} home`} className="shrink-0">
-            <Logo firmName={firmName} descriptor={descriptor} tone={isDarkHeader ? "light" : "dark"} className="max-[359px]:h-[26px]" />
+            <Logo src={logo} firmName={firmName} descriptor={descriptor} tone={isDarkHeader ? "light" : "dark"} className="max-[359px]:h-[26px]" />
           </Link>
 
           <nav aria-label="Main" className="hidden lg:block">
@@ -257,7 +260,7 @@ export function Header({
           ) : null}
         </AnimatePresence>
       </header>
-      <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} firmName={firmName} descriptor={descriptor} text={searchText} />
+      <SearchDialog logo={logo} open={searchOpen} onClose={() => setSearchOpen(false)} firmName={firmName} descriptor={descriptor} text={searchText} />
     </>
   );
 }

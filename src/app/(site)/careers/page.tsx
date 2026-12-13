@@ -5,7 +5,6 @@ import { cleanHtml } from "@/lib/sanitize";
 import { pageMetadata } from "@/lib/seo";
 import { formatLongDate } from "@/lib/utils";
 import { PageHero } from "@/components/sections/page-hero";
-import { PageEnd } from "@/components/sections/page-end";
 import { PageSections } from "@/components/library/page-sections";
 import { Heading, Section } from "@/components/ui/primitives";
 import {
@@ -122,10 +121,5 @@ export default async function CareersPage() {
     ),
   };
 
-  return (
-    <>
-      <PageSections layout={page.layout} sections={page.sections} blocks={blocks} />
-      <PageEnd place="careers" />
-    </>
-  );
+  return <PageSections layout={page.layout} sections={page.sections} blocks={blocks} place="careers" />;
 }

@@ -39,3 +39,9 @@ export function publicationsOf(index: InsightsIndex, personSlug: string) {
     wanted ? wanted.has(i.slug) : i.author.type === "person" && i.author.person.slug === personSlug,
   );
 }
+
+/** The listing's search filter (A7): every word of `q` appears in the title or summary. */
+export function matchesInsightSearch(insight: Insight, q: string) {
+  const text = `${insight.title} ${insight.excerpt ?? ""}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+}

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { getPage } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
 import { PageHero } from "@/components/sections/page-hero";
-import { PageEnd } from "@/components/sections/page-end";
 import { PageSections } from "@/components/library/page-sections";
 import { HeroDots, HeroSlides, HeroSlideshow } from "@/components/sections/hero-slideshow";
 import { PracticeAreaCard } from "@/components/sections/cards";
@@ -114,10 +113,5 @@ export default async function PracticeAreasPage() {
     ),
   };
 
-  return (
-    <>
-      <PageSections layout={page.layout} sections={page.sections} blocks={blocks} />
-      <PageEnd place="practice-areas" />
-    </>
-  );
+  return <PageSections layout={page.layout} sections={page.sections} blocks={blocks} place="practice-areas" />;
 }
