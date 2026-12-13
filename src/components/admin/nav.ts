@@ -62,7 +62,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { label: "Bookings", href: "/admin/bookings/", icon: Calendar, ready: true, needs: ["bookings_messages"], badge: "bookings" },
       { label: "Messages", href: "/admin/messages/", icon: Mail, ready: true, needs: ["bookings_messages"], badge: "messages" },
-      { label: "AI chats", href: "/admin/chats/", icon: Sparkles, ready: true, needs: ["bookings_messages"] },
+      // The API has no chats yet, so they show with the sample data only.
+      ...(DESIGN_ONLY ? [{ label: "AI chats", href: "/admin/chats/", icon: Sparkles, ready: true, needs: ["bookings_messages"] }] : []),
       { label: "Subscribers", href: "/admin/subscribers/", icon: Inbox, ready: true, needs: ["bookings_messages"] },
     ],
   },
