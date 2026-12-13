@@ -3,6 +3,7 @@ import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
 import { createLiveContent, getLiveContent, isContentId, listLiveContent } from "@/lib/admin/content-live";
 import { createLiveMorePage, getLiveMorePage, isMorePageId, listLiveCustomPages, listLiveLegalPages } from "@/lib/admin/more-pages-live";
 import { demo } from "@/lib/admin/data";
+import type { FieldType, SectionField } from "@/lib/admin/fields";
 import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
 
 /**
@@ -11,8 +12,7 @@ import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin
  * one shape, so one editor serves them all. Sample data in demo mode; NotConnectedError otherwise.
  */
 
-export type FieldType = "text" | "long" | "image" | "link" | "list";
-export type SectionField = { key: string; label: string; type: FieldType; value: string; hint?: string; max?: number; /** Image fields: the picture's address, for previews. */ src?: string };
+export type { FieldType, SectionField };
 export type SectionState = "live" | "draft" | "hidden";
 export type Section = {
   id: string;

@@ -2,7 +2,8 @@
 // screen in the sidebar shows it straight away instead of a loading spinner.
 
 import { getPage, listOtherPages, listPages } from "@/lib/admin/pages";
-import { listOpenings, listPosts } from "@/lib/admin/posts";
+import { listOpenings } from "@/lib/admin/jobs";
+import { listPosts } from "@/lib/admin/posts";
 import { listBookings, listMedia, listMessages } from "@/lib/admin/data";
 import { listUsers } from "@/lib/admin/team";
 import { getGeneral, listBlocks, listChats } from "@/lib/admin/content";
@@ -24,7 +25,7 @@ const SCREENS: Record<string, Load[]> = {
   ],
   "/admin/insights/": [
     ["page:insights-landing", () => getPage("insights-landing")],
-    ["posts", () => listPosts()],
+    ["posts", () => listPosts({ filter: "all", page: 1 })],
   ],
   "/admin/careers/": [
     ["page:careers-landing", () => getPage("careers-landing")],

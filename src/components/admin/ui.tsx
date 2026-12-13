@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Plug, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NotConnectedError } from "@/lib/admin/data";
@@ -19,19 +19,22 @@ export function useAsync<T>(load: () => Promise<T>, deps: React.DependencyList, 
   const [loading, setLoading] = useState(() => !(key && hasScreenData(key)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(load, deps);
+  // Only the newest request may fill the screen: a slow answer to an earlier search is dropped.
+  const latest = useRef(0);
   const reload = useCallback(async () => {
     // Saved data is already on screen, so refresh without bringing the spinner back.
     const quiet = key !== undefined && hasScreenData(key);
+    const request = ++latest.current;
     if (!quiet) setLoading(true);
     setError(null);
     try {
       const value = await run();
       if (key) setScreenData(key, value);
-      setData(value);
+      if (request === latest.current) setData(value);
     } catch (e) {
-      setError(e);
+      if (request === latest.current) setError(e);
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   }, [run, key]);
   useEffect(() => {

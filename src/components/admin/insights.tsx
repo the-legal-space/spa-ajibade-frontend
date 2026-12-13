@@ -1,16 +1,35 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, List, MessageSquare, Plus, Sparkles, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { createPost, deletePost, getPost, listPosts, listReviewers, POST_TYPE_HINT, POST_TYPES, savePost, suggestSummary, type Post, type PostStatus, type PostType } from "@/lib/admin/posts";
+import { can } from "@/lib/admin/api";
+import { listAreas } from "@/lib/admin/directory";
+import {
+  POST_TYPES,
+  changePosts,
+  countPosts,
+  createPost,
+  dateOf,
+  listCalendarPosts,
+  listCategories,
+  listNames,
+  listPosts,
+  publishPost,
+  stageOf,
+  type BulkChange,
+  type Post,
+  type PostStage,
+  type PostType,
+} from "@/lib/admin/posts";
+import { useAdminAuth } from "@/components/admin/auth";
+import { CategoriesView } from "@/components/admin/insight-categories";
 import { LandingTabs } from "@/components/admin/page-lists";
-import { PublishDialog, useLeaveGuard } from "@/components/admin/page-editor";
+import { Pager } from "@/components/admin/pager";
 import {
   Button,
-  Card,
   Chips,
   CountChip,
   Dialog,
@@ -20,632 +39,656 @@ import {
   PageHeader,
   RowLink,
   SearchBox,
-  Segmented,
   StatusPill,
   Table,
-  ToggleRow,
   errorText,
   fmtDate,
   fmtDayTime,
   inputClass,
-  textareaClass,
+  lagosDay,
   useAsync,
   useToast,
 } from "@/components/admin/ui";
 
-const postHref = (id: string) => `/admin/insights/post/?id=${encodeURIComponent(id)}`;
-const STATUS: Record<PostStatus, [string, "dot" | "amber" | "outline" | "new"]> = {
+export const postHref = (id: string) =>
+  `/admin/insights/post/?id=${encodeURIComponent(id)}`;
+
+export const STAGES: Record<
+  PostStage,
+  [string, "dot" | "amber" | "outline" | "new"]
+> = {
   live: ["Live", "dot"],
   draft: ["Draft", "outline"],
   review: ["In review", "amber"],
   scheduled: ["Scheduled", "new"],
+  sentback: ["Changes asked", "amber"],
 };
-type Filter = "all" | "Insights" | "News" | "Newsletters" | "Events" | PostStatus;
+
+type Tab = "all" | "calendar" | "categories";
 
 export function InsightsView() {
-  const { data, error, loading, reload } = useAsync(listPosts, [], "posts");
-  const router = useRouter();
-  const [tab, setTab] = useState<"all" | "calendar" | "landing">("all");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [q, setQ] = useState("");
+  const { user } = useAdminAuth();
+  const counts = useAsync(countPosts, [], "post-counts");
+  const [tab, setTab] = useState<Tab | "landing">("all");
   const [picking, setPicking] = useState(false);
-  const [checked, setChecked] = useState<string[]>([]);
-  const posts = data ?? [];
-  const count = (s: PostStatus) => posts.filter((p) => p.status === s).length;
-  const rows = posts.filter((p) => (filter === "all" || p.category === filter || p.status === filter) && p.title.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div>
       <PageHeader
         title="Insights & News"
-        chip={<CountChip>{posts.length} posts</CountChip>}
-        meta="Published 2 days ago by Ada"
+        chip={counts.data && <CountChip>{counts.data.all} posts</CountChip>}
+        meta="Articles, firm news, events and newsletters"
         actions={
-          <Button variant="primary" onClick={() => setPicking(true)}>
-            <Plus className="size-4" aria-hidden /> New post
-          </Button>
+          can(user, "write_insights") && (
+            <Button variant="primary" onClick={() => setPicking(true)}>
+              <Plus className="size-4" aria-hidden /> New post
+            </Button>
+          )
         }
       />
       <LandingTabs
         landingId="insights-landing"
         tabs={[
-          { value: "all", label: `All posts (${posts.length})` },
+          { value: "all", label: "All posts" },
           { value: "calendar", label: "Content calendar" },
+          { value: "categories", label: "Categories" },
         ]}
         value={tab}
         onChange={setTab}
       >
-        <LoadState loading={loading} error={error} onRetry={reload} label="posts" />
-        {data && tab === "calendar" && <ContentCalendar posts={posts} onChanged={reload} />}
-        {data && tab === "all" && (
-          <>
-            <SearchBox value={q} onChange={setQ} placeholder={`Search ${posts.length} posts`} />
-            <div className="mt-4">
-              <Chips
-                options={[
-                  { value: "all" as Filter, label: "All" },
-                  { value: "Insights", label: "Insights" },
-                  { value: "News", label: "News" },
-                  { value: "Newsletters", label: "Newsletters" },
-                  { value: "Events", label: "Events" },
-                  { value: "draft", label: `Drafts (${count("draft")})` },
-                  { value: "review", label: `In review (${count("review")})` },
-                  { value: "scheduled", label: `Scheduled (${count("scheduled")})` },
-                ]}
-                value={filter}
-                onChange={setFilter}
-              />
-            </div>
-            {checked.length > 0 && (
-              <div className="mt-4 flex items-center gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-white">
-                {checked.length} selected
-                <button
-                  type="button"
-                  className="ml-auto underline hover:opacity-70"
-                  onClick={async () => {
-                    if (!window.confirm(`Delete ${checked.length} post${checked.length > 1 ? "s" : ""}? They go to Trash for 30 days.`)) return;
-                    for (const id of checked) await deletePost(id);
-                    setChecked([]);
-                    reload();
-                  }}
-                >
-                  Delete
-                </button>
-                <button type="button" className="underline hover:opacity-70" onClick={() => setChecked([])}>
-                  Clear
-                </button>
-              </div>
-            )}
-            <div className="mt-4">
-              <Table head={["", "Title", "Type", "Practice area", "Date", "Status"]}>
-                {rows.length ? (
-                  rows.map((p) => (
-                    <RowLink
-                      key={p.id}
-                      href={postHref(p.id)}
-                      cells={[
-                        <input
-                          key="c"
-                          type="checkbox"
-                          aria-label={`Select ${p.title}`}
-                          checked={checked.includes(p.id)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => setChecked(e.target.checked ? [...checked, p.id] : checked.filter((x) => x !== p.id))}
-                          className="size-4 accent-[#526d80]"
-                        />,
-                        <Link key="t" href={postHref(p.id)} className="line-clamp-3 max-w-[340px] font-medium hover:underline">
-                          {p.title}
-                        </Link>,
-                        p.type,
-                        p.areas[0] ?? "—",
-                        p.status === "scheduled" && p.scheduledFor ? fmtDate(p.scheduledFor) : p.status === "live" ? fmtDate(p.date) : "Today",
-                        <StatusPill key="s" tone={STATUS[p.status][1]}>
-                          {STATUS[p.status][0]}
-                        </StatusPill>,
-                      ]}
-                    />
-                  ))
-                ) : (
-                  <EmptyRow colSpan={6}>No posts match.</EmptyRow>
-                )}
-              </Table>
-            </div>
-          </>
+        {tab === "all" && (
+          <PostList counts={counts.data} onChanged={counts.reload} />
         )}
+        {tab === "calendar" && <ContentCalendar />}
+        {tab === "categories" && <CategoriesView />}
       </LandingTabs>
-      {picking && (
-        <Dialog title="What are you posting?" onClose={() => setPicking(false)} wide>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {POST_TYPES.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => createPost(t).then((p) => router.push(postHref(p.id)))}
-                className="rounded-xl border border-black/10 p-3 text-left hover:border-black/30"
-              >
-                <span className="block text-sm font-semibold">{t}</span>
-                <span className="mt-0.5 block text-xs text-stone">{POST_TYPE_HINT[t]}</span>
-              </button>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-stone">The type sets the fields. Each type has a layout on the site, so posts of a kind look alike.</p>
-        </Dialog>
-      )}
+      {picking && <NewPostDialog onClose={() => setPicking(false)} />}
     </div>
   );
 }
 
-/** Month grid of live, scheduled and draft posts. Drag a scheduled or draft post to another day to reschedule it. */
-function ContentCalendar({ posts, onChanged }: { posts: Post[]; onChanged: () => void }) {
-  const [month, setMonth] = useState(() => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  });
-  const [drag, setDrag] = useState<string | null>(null);
-  const [toast, show] = useToast();
-  const days = useMemo(() => {
-    const start = new Date(month);
-    start.setDate(1 - ((start.getDay() + 6) % 7));
-    return Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-  }, [month]);
-  const dayOf = (p: Post) => new Date(p.status === "scheduled" && p.scheduledFor ? p.scheduledFor : p.date).toDateString();
-  const label = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(month);
-  return (
-    <div>
-      <div className="mb-3 flex items-center gap-2">
-        <Button aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
-          <ChevronLeft className="size-4" />
-        </Button>
-        <Button aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
-          <ChevronRight className="size-4" />
-        </Button>
-        <span className="ml-2 font-semibold">{label}</span>
-        <span className="ml-auto text-xs text-stone">Drag a draft or scheduled post to another day to schedule it.</span>
-      </div>
-      <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-black/10 bg-white text-sm">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          <div key={d} className="border-b border-black/10 px-2 py-2 text-xs text-stone">
-            {d}
-          </div>
-        ))}
-        {days.map((d) => (
-          <div
-            key={d.toISOString()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={async () => {
-              if (!drag) return;
-              const at = new Date(d);
-              at.setHours(9, 0, 0, 0);
-              await savePost(drag, { status: "scheduled", scheduledFor: at.toISOString() });
-              setDrag(null);
-              show(`Scheduled for ${fmtDayTime(at.toISOString())}.`);
-              onChanged();
-            }}
-            className={cn("min-h-24 border-b border-r border-black/[0.06] p-1.5", d.getMonth() !== month.getMonth() && "bg-black/[0.02] text-stone")}
-          >
-            <span className="text-xs">{d.getDate()}</span>
-            {posts
-              .filter((p) => dayOf(p) === d.toDateString())
-              .map((p) => (
-                <Link
-                  key={p.id}
-                  href={postHref(p.id)}
-                  draggable={p.status !== "live"}
-                  onDragStart={() => setDrag(p.id)}
-                  className={cn(
-                    "mt-1 block truncate rounded px-1.5 py-0.5 text-[11px] hover:brightness-95",
-                    p.status === "live" ? "bg-black/[0.06]" : p.status === "scheduled" ? "cursor-grab bg-[#e3eefc] text-[#1d4f91]" : "cursor-grab border border-dashed border-black/25",
-                  )}
-                  title={p.title}
-                >
-                  {p.title}
-                </Link>
-              ))}
-          </div>
-        ))}
-      </div>
-      {toast}
-    </div>
-  );
-}
+function PostList({
+  counts,
+  onChanged,
+}: {
+  counts: { draft: number; review: number; scheduled: number } | null;
+  onChanged: () => void;
+}) {
+  const { user } = useAdminAuth();
+  const [filter, setFilter] = useState("all");
+  const [area, setArea] = useState("");
+  const [typed, setTyped] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [checked, setChecked] = useState<string[]>([]);
+  const [toast, showToast] = useToast();
+  const names = useAsync(listNames, [], "names").data ?? {};
+  const categories = useAsync(listCategories, [], "categories").data ?? [];
+  const areas = useAsync(listAreas, [], "area-options").data ?? [];
 
-/** One post: the body on the left, post settings on the right; reviewers see comments and Approve / Send back. */
-export function PostEditor() {
-  const id = useSearchParams().get("id") ?? "";
-  const { data, error, loading, reload } = useAsync(() => getPost(id), [id]);
-  const reviewers = useAsync(listReviewers, [], "reviewers").data ?? [];
-  const [post, setPost] = useState<Post | null>(null);
-  const [dialog, setDialog] = useState<null | "publish" | "submit" | "sendback" | "newsletter">(null);
-  const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [toast, show] = useToast();
-  const router = useRouter();
+  // Search once they stop typing.
   useEffect(() => {
-    if (data) setPost(structuredClone(data));
-  }, [data]);
-  const dirty = !!post && !!data && JSON.stringify(post) !== JSON.stringify(data);
-  useLeaveGuard(dirty);
+    const timer = setTimeout(() => {
+      setQ(typed);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
 
-  if (!post || !data) return <LoadState loading={loading} error={error ?? (!loading && !data ? new Error("That post doesn't exist.") : null)} onRetry={reload} label="this post" />;
-  const set = (p: Partial<Post>) => setPost({ ...post, ...p });
-  const save = async (p: Partial<Post>, msg: string) => {
-    await savePost(post.id, { ...post, ...p });
-    show(msg);
-    reload();
-  };
-  const reviewing = post.status === "review";
-  const open = post.comments.filter((c) => !c.resolved);
+  const isFirstView = filter === "all" && !area && !q && page === 1;
+  const { data, error, loading, reload } = useAsync(
+    () => listPosts({ filter, area, q, page }),
+    [filter, area, q, page],
+    isFirstView ? "posts" : undefined,
+  );
+
+  const withCount = (label: string, count?: number) =>
+    count === undefined ? label : `${label} (${count})`;
+
+  function changeFilter(next: string) {
+    setFilter(next);
+    setPage(1);
+    setChecked([]);
+  }
 
   return (
-    <div>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Link href="/admin/insights/" className="flex items-center gap-1 text-sm text-stone hover:text-ink">
-          <ChevronLeft className="size-4" aria-hidden /> All posts
-        </Link>
-        <StatusPill tone={STATUS[post.status][1]}>{STATUS[post.status][0]}</StatusPill>
-        <span className="text-sm text-stone">{dirty ? "Unsaved changes" : reviewing ? `Waiting for ${post.reviewer}` : "Saved"}</span>
-        <span className="ml-auto flex flex-wrap gap-2">
-          {dirty && <Button onClick={() => save({}, "Draft saved.")}>Save draft</Button>}
-          {post.type === "Newsletter issue" && <Button onClick={() => setDialog("newsletter")}>Send to subscribers</Button>}
-          {post.status === "draft" && (
-            <Button variant="primary" onClick={() => setDialog("submit")}>
-              Submit for review
-            </Button>
-          )}
-          {reviewing && (
-            <>
-              <Button onClick={() => setDialog("sendback")}>Send back</Button>
-              <Button variant="primary" onClick={() => setDialog("publish")}>
-                Approve
-              </Button>
-            </>
-          )}
-          {(post.status === "live" || post.status === "scheduled") && (
-            <Button variant="primary" disabled={!dirty} onClick={() => setDialog("publish")}>
-              Publish changes
-            </Button>
-          )}
-        </span>
-      </div>
-      {reviewing && (
-        <p className="mb-5 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <b>Waiting for review.</b> Submitted by {post.author}. {open.length ? `${open.length} comment${open.length > 1 ? "s" : ""} to act on.` : "Select text and add a comment, or approve it."}
-        </p>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <article className="rounded-xl border border-black/10 bg-white p-6">
-          <div className="flex h-44 items-center justify-center rounded-lg bg-gradient-to-br from-[#5d7486] to-[#2f3c47] text-xs text-white/70">{post.cover.split(" · ")[0]}</div>
-          <p className="mt-5 text-xs font-medium uppercase text-stone">{post.type}</p>
-          <textarea value={post.title} onChange={(e) => set({ title: e.target.value })} rows={2} aria-label="Title" className="mt-1 w-full resize-none text-[28px] font-semibold leading-tight outline-none" />
-          <p className="text-sm text-stone">
-            By {post.author} · {STATUS[post.status][0]} · {Math.max(1, Math.round(post.body.split(/\s+/).length / 200))} min read
-          </p>
-          {post.event && <EventFields post={post} set={set} />}
-          <textarea
-            value={post.body}
-            onChange={(e) => set({ body: e.target.value })}
-            rows={16}
-            aria-label="Body"
-            className="mt-4 w-full rounded-lg border border-black/10 p-3 text-[15px] leading-7 outline-none focus:border-ink"
+    <>
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1">
+          <SearchBox
+            value={typed}
+            onChange={setTyped}
+            placeholder="Search posts"
           />
-          <p className="mt-1 text-xs text-stone">Use “## ” for a subheading.</p>
-        </article>
-
-        <aside className="space-y-5">
-          {(reviewing || post.comments.length > 0) && (
-            <Card title={`Comments${open.length ? ` (${open.length})` : ""}`}>
-              {post.comments.length === 0 && <p className="px-4 py-3 text-sm text-stone">No comments yet.</p>}
-              {post.comments.map((c) => (
-                <div key={c.id} className={cn("px-4 py-3 text-sm", c.resolved && "opacity-50")}>
-                  <p className="font-medium">{c.by}</p>
-                  <p className="mt-1 border-l-2 border-amber-300 pl-2 text-xs text-stone">“{c.quote}”</p>
-                  <p className="mt-1">{c.text}</p>
-                  {!c.resolved && (
-                    <button type="button" className="mt-1 flex items-center gap-1 text-xs font-medium underline hover:opacity-70" onClick={() => set({ comments: post.comments.map((x) => (x.id === c.id ? { ...x, resolved: true } : x)) })}>
-                      <Check className="size-3" aria-hidden /> Resolve
-                    </button>
-                  )}
-                </div>
-              ))}
-              <div className="px-4 py-3">
-                <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Add a comment" className={textareaClass} />
-                <Button
-                  className="mt-2"
-                  disabled={!comment.trim()}
-                  onClick={() => {
-                    set({ comments: [...post.comments, { id: `c${Date.now()}`, by: "you", at: new Date().toISOString(), quote: post.title, text: comment.trim(), resolved: false }] });
-                    setComment("");
-                  }}
-                >
-                  <MessageSquare className="size-4" aria-hidden /> Comment
-                </Button>
-              </div>
-            </Card>
-          )}
-          <Card title="Post">
-            <Row label="Type">
-              <select value={post.type} onChange={(e) => set({ type: e.target.value as PostType })} className="bg-transparent text-right">
-                {POST_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </Row>
-            <Row label="Category">
-              <select value={post.category} onChange={(e) => set({ category: e.target.value as Post["category"] })} className="bg-transparent text-right">
-                {["Insights", "News", "Newsletters", "Events"].map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </Row>
-            <Row label="Practice areas">
-              <input value={post.areas.join(", ")} onChange={(e) => set({ areas: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} className="w-40 text-right outline-none" aria-label="Practice areas" />
-            </Row>
-            <Row label="Author">
-              <input value={post.author} onChange={(e) => set({ author: e.target.value })} className="w-40 text-right outline-none" aria-label="Author" />
-            </Row>
-          </Card>
-          <Card title="Cover and summary">
-            <Row label="Cover">
-              <Link href="/admin/media/" className="text-sm underline hover:opacity-70">
-                Replace
-              </Link>
-            </Row>
-            <div className="px-4 py-3">
-              <span className="flex items-center justify-between text-sm font-medium">
-                Summary
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    set({ summary: await suggestSummary(post) });
-                    setBusy(false);
-                  }}
-                  className="flex items-center gap-1 text-xs font-medium text-[#1d4f91] disabled:opacity-50 enabled:hover:underline"
-                >
-                  <Sparkles className="size-3.5" aria-hidden /> {busy ? "Writing…" : "Suggest with AI"}
-                </button>
-              </span>
-              <textarea rows={3} value={post.summary} onChange={(e) => set({ summary: e.target.value })} className={cn(textareaClass, "mt-1.5")} aria-label="Summary" />
-              <span className="text-xs text-stone">One or two sentences, shown on cards and in search results. Check an AI summary before publishing.</span>
-            </div>
-          </Card>
-          <Card title="Publishing">
-            <Row label="Reviewer">
-              <select value={post.reviewer} onChange={(e) => set({ reviewer: e.target.value })} className="bg-transparent text-right">
-                {!post.reviewer && <option value="">Pick a reviewer</option>}
-                {reviewers.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </Row>
-            <ToggleRow label="Show on Home when published" checked={post.onHome} onChange={(v) => set({ onHome: v })} />
-          </Card>
-          <Button
-            variant="ghost"
-            className="text-danger"
-            onClick={async () => {
-              if (!window.confirm("Delete this post? It goes to Trash for 30 days.")) return;
-              await deletePost(post.id);
-              router.push("/admin/insights/");
-            }}
-          >
-            <Trash2 className="size-4" aria-hidden /> Delete post
-          </Button>
-        </aside>
+        </div>
+        <select
+          value={area}
+          onChange={(e) => {
+            setArea(e.target.value);
+            setPage(1);
+          }}
+          aria-label="Practice area"
+          className="h-12 rounded-xl border border-black/10 bg-white px-3 text-[15px]"
+        >
+          <option value="">Every practice area</option>
+          {areas.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.title}
+            </option>
+          ))}
+        </select>
       </div>
-
-      {dialog === "submit" && (
-        <Dialog
-          title="Submit for review?"
-          onClose={() => setDialog(null)}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setDialog(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                onClick={async () => {
-                  await save({ status: "review" }, `Sent to ${post.reviewer} for review.`);
-                  setDialog(null);
-                }}
-              >
-                Submit
-              </Button>
-            </>
-          }
-        >
-          <Field label="Reviewer">
-            <select value={post.reviewer} onChange={(e) => set({ reviewer: e.target.value })} className={inputClass}>
-              {!post.reviewer && <option value="">Pick a reviewer</option>}
-              {reviewers.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Note for the reviewer">
-            <textarea rows={3} value={post.note ?? ""} onChange={(e) => set({ note: e.target.value })} className={textareaClass} />
-          </Field>
-        </Dialog>
-      )}
-      {dialog === "sendback" && (
-        <Dialog
-          title="Send back to the author?"
-          onClose={() => setDialog(null)}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setDialog(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                onClick={async () => {
-                  await save({ status: "draft" }, `Sent back to ${post.author} with ${open.length} comment${open.length === 1 ? "" : "s"}.`);
-                  setDialog(null);
-                }}
-              >
-                Send back
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm text-stone">
-            {post.author} gets an email with your {open.length} open comment{open.length === 1 ? "" : "s"}. The post goes back to Drafts.
-          </p>
-        </Dialog>
-      )}
-      {dialog === "publish" && (
-        <PublishDialog
-          title={`Publish “${post.title}”?`}
-          changes={[
-            ["Title", post.title],
-            ["Summary", post.summary],
+      <div className="mt-4">
+        <Chips
+          options={[
+            { value: "all", label: "All" },
+            { value: "draft", label: withCount("Drafts", counts?.draft) },
+            { value: "review", label: withCount("In review", counts?.review) },
+            {
+              value: "scheduled",
+              label: withCount("Scheduled", counts?.scheduled),
+            },
+            ...categories.map((c) => ({
+              value: `category:${c.key}`,
+              label: c.name,
+            })),
           ]}
-          issues={[...(post.summary.trim() ? [] : ["The summary is empty."]), ...(open.length ? [`${open.length} comment${open.length > 1 ? "s are" : " is"} still open.`] : []), ...(post.title.length > 110 ? ["The title is long for cards (over 110 characters)."] : [])]}
-          onClose={() => setDialog(null)}
-          onConfirm={async (at) => {
-            await savePost(post.id, { ...post, status: at ? "scheduled" : "live", scheduledFor: at, date: at ?? new Date().toISOString() });
-            setDialog(null);
-            show(at ? `Scheduled for ${fmtDayTime(at)}.` : "Published.");
+          value={filter}
+          onChange={changeFilter}
+        />
+      </div>
+      {checked.length > 0 && can(user, "approve_insights") && (
+        <BulkBar
+          ids={checked}
+          areas={areas}
+          categories={categories.map((c) => [c.key, c.name])}
+          onClear={() => setChecked([])}
+          onDone={(message) => {
+            setChecked([]);
+            showToast(message);
             reload();
+            onChanged();
           }}
         />
       )}
-      {dialog === "newsletter" && <NewsletterDialog post={post} onClose={() => setDialog(null)} onSent={(n) => (setDialog(null), show(`Sent to ${n} subscribers.`))} />}
+      <LoadState
+        loading={loading && !data}
+        error={error}
+        onRetry={reload}
+        label="posts"
+      />
+      {data && (
+        <div className={cn("mt-4", loading && "opacity-60")}>
+          <Table
+            head={["", "Title", "Type", "Practice area", "Date", "Status"]}
+          >
+            {data.posts.map((post) => (
+              <RowLink
+                key={post.id}
+                href={postHref(post.id)}
+                cells={[
+                  <input
+                    key="tick"
+                    type="checkbox"
+                    aria-label={`Select ${post.title}`}
+                    checked={checked.includes(post.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      setChecked(
+                        e.target.checked
+                          ? [...checked, post.id]
+                          : checked.filter((id) => id !== post.id),
+                      )
+                    }
+                    className="size-4 accent-[#526d80]"
+                  />,
+                  <Link
+                    key="title"
+                    href={postHref(post.id)}
+                    className="line-clamp-2 max-w-[340px] font-medium hover:underline"
+                  >
+                    {post.title}
+                  </Link>,
+                  POST_TYPES[post.type]?.[0] ?? "Article",
+                  areaText(post, names),
+                  fmtDate(dateOf(post)),
+                  <StagePill key="stage" post={post} />,
+                ]}
+              />
+            ))}
+            {!data.posts.length && (
+              <EmptyRow colSpan={6}>No posts match.</EmptyRow>
+            )}
+          </Table>
+          <Pager page={page} pages={data.pages} onChange={setPage} />
+        </div>
+      )}
       {toast}
-    </div>
+    </>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function areaText(post: Post, names: Record<string, { name: string }>) {
+  const [first, ...rest] = post.practiceAreas;
+  if (!first) return "—";
+  const name = names[first]?.name ?? "…";
+  return rest.length ? `${name} +${rest.length}` : name;
+}
+
+export function StagePill({ post }: { post: Post }) {
+  const stage = stageOf(post);
+  const [label, tone] = STAGES[stage];
+  const unpublished = stage === "live" && post.draftState?.hasDraft;
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-      <span>{label}</span>
-      {children}
-    </div>
+    <StatusPill tone={tone}>{unpublished ? "Live, edited" : label}</StatusPill>
   );
 }
 
-/** Date, place, registration and the check-in list for an Event post. */
-function EventFields({ post, set }: { post: Post; set: (p: Partial<Post>) => void }) {
-  const ev = post.event!;
-  const [q, setQ] = useState("");
-  const upd = (p: Partial<NonNullable<Post["event"]>>) => set({ event: { ...ev, ...p } });
-  const local = new Date(new Date(ev.when).getTime() - new Date(ev.when).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  const here = ev.registered.filter((r) => r.checkedIn).length;
+/** What can be done to the ticked posts. The changes are live at once, so each one asks first. */
+function BulkBar({
+  ids,
+  areas,
+  categories,
+  onClear,
+  onDone,
+}: {
+  ids: string[];
+  areas: { id: string; title: string }[];
+  categories: [key: string, name: string][];
+  onClear: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [action, setAction] = useState<BulkChange["action"] | null>(null);
+  const [choice, setChoice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const posts = `${ids.length} ${ids.length === 1 ? "post" : "posts"}`;
+  const titles: Record<BulkChange["action"], string> = {
+    add_practice_area: `Add a practice area to ${posts}`,
+    remove_practice_area: `Take a practice area off ${posts}`,
+    set_category: `Change the category of ${posts}`,
+    unpublish: `Take ${posts} off the site?`,
+  };
+  const choices =
+    action === "set_category"
+      ? categories
+      : areas.map((a): [string, string] => [a.id, a.title]);
+
+  async function apply() {
+    if (!action) return;
+    setBusy(true);
+    setError(null);
+    let change: BulkChange;
+    if (action === "unpublish") change = { action };
+    else if (action === "set_category") change = { action, category: choice };
+    else change = { action, practiceArea: choice };
+    try {
+      const updated = await changePosts(ids, change);
+      onDone(`${updated} ${updated === 1 ? "post" : "posts"} changed.`);
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  function open(next: BulkChange["action"]) {
+    setAction(next);
+    setChoice("");
+    setError(null);
+  }
+
+  const button = "underline hover:opacity-70";
   return (
-    <div className="mt-4 rounded-xl border border-black/10 p-4">
-      <p className="flex items-center gap-2 text-sm font-semibold">
-        <CalendarDays className="size-4" aria-hidden /> Event
-      </p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <Field label="Date and time">
-          <input type="datetime-local" value={local} onChange={(e) => upd({ when: new Date(e.target.value).toISOString() })} className={inputClass} />
-        </Field>
-        <Field label="Place">
-          <input value={ev.where} onChange={(e) => upd({ where: e.target.value })} className={inputClass} />
-        </Field>
-      </div>
-      <div className="mt-3 rounded-xl border border-black/10">
-        <ToggleRow label="Take registrations" hint="Adds a Register form to the event page." checked={ev.registration} onChange={(v) => upd({ registration: v })} />
-      </div>
-      {ev.registration && (
-        <div className="mt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <List className="size-4" aria-hidden /> Registered {ev.registered.length} / {ev.capacity} · checked in {here}
-            </p>
-            <a
-              className="text-sm underline hover:opacity-70"
-              download={`${post.title.replace(/\W+/g, "-")}-registrations.csv`}
-              href={`data:text/csv;charset=utf-8,${encodeURIComponent(["Name,Email,Checked in", ...ev.registered.map((r) => `${r.name},${r.email},${r.checkedIn ? "yes" : "no"}`)].join("\n"))}`}
-            >
-              Download CSV
-            </a>
-          </div>
-          <div className="mt-2">
-            <SearchBox value={q} onChange={setQ} placeholder="Find a guest to check in" />
-          </div>
-          <ul className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-black/10">
-            {ev.registered
-              .filter((r) => `${r.name} ${r.email}`.toLowerCase().includes(q.toLowerCase()))
-              .map((r) => (
-                <li key={r.email} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-                  <span>
-                    {r.name} <span className="text-stone">· {r.email}</span>
-                  </span>
-                  <Button className="h-8" variant={r.checkedIn ? "secondary" : "primary"} onClick={() => upd({ registered: ev.registered.map((x) => (x.email === r.email ? { ...x, checkedIn: !x.checkedIn } : x)) })}>
-                    {r.checkedIn ? "Checked in ✓" : "Check in"}
-                  </Button>
-                </li>
-              ))}
-            {ev.registered.length === 0 && <li className="px-4 py-3 text-sm text-stone">Nobody has registered yet.</li>}
-          </ul>
+    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-ink px-4 py-2.5 text-sm text-white">
+      {ids.length} selected
+      <button
+        type="button"
+        className={cn(button, "ml-auto")}
+        onClick={() => open("add_practice_area")}
+      >
+        Add practice area
+      </button>
+      <button
+        type="button"
+        className={button}
+        onClick={() => open("remove_practice_area")}
+      >
+        Remove practice area
+      </button>
+      <button
+        type="button"
+        className={button}
+        onClick={() => open("set_category")}
+      >
+        Change category
+      </button>
+      <button
+        type="button"
+        className={button}
+        onClick={() => open("unpublish")}
+      >
+        Unpublish
+      </button>
+      <button type="button" className={button} onClick={onClear}>
+        Clear
+      </button>
+      {action && (
+        <div className="text-ink">
+          <Dialog
+            title={titles[action]}
+            onClose={() => setAction(null)}
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setAction(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant={action === "unpublish" ? "danger" : "primary"}
+                  disabled={busy || (action !== "unpublish" && !choice)}
+                  onClick={apply}
+                >
+                  {action === "unpublish" ? "Unpublish" : "Change now"}
+                </Button>
+              </>
+            }
+          >
+            {action === "unpublish" ? (
+              <p className="text-sm text-stone">
+                They go back to Drafts. Nothing is deleted, and their old
+                addresses go to the Insights page.
+              </p>
+            ) : (
+              <Field
+                label={action === "set_category" ? "Category" : "Practice area"}
+                hint="The live posts change straight away."
+              >
+                <select
+                  value={choice}
+                  onChange={(e) => setChoice(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">Choose one</option>
+                  {choices.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+          </Dialog>
         </div>
       )}
     </div>
   );
 }
 
-/** Newsletter composer: subject, preview text, audience and a test send, before sending a Newsletter issue. */
-function NewsletterDialog({ post, onClose, onSent }: { post: Post; onClose: () => void; onSent: (n: number) => void }) {
-  const [subject, setSubject] = useState(post.title.replace(/^Newsletter:\s*/, ""));
-  const [preview, setPreview] = useState(post.summary);
-  const [audience, setAudience] = useState<"all" | "area">("all");
-  const [tested, setTested] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const n = audience === "all" ? 1284 : 312;
+function NewPostDialog({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const [type, setType] = useState<PostType | null>(null);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create(chosen: PostType, video: string | null = null) {
+    setBusy(true);
+    setError(null);
+    try {
+      const post = await createPost(chosen, await listCategories(), video);
+      router.push(postHref(post.id));
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  if (type === "video") {
+    return (
+      <Dialog
+        title="Paste the video's link"
+        onClose={onClose}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setType(null)}>
+              Back
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy || !/^https?:\/\/\S+$/.test(videoUrl.trim())}
+              onClick={() => create("video", videoUrl.trim())}
+            >
+              {busy ? "Creating…" : "Continue"}
+            </Button>
+          </>
+        }
+      >
+        <Field
+          label="YouTube or Vimeo address"
+          hint="Open the video, then copy the address from the browser."
+        >
+          <input
+            autoFocus
+            value={videoUrl}
+            onChange={(e) => setVideoUrl(e.target.value)}
+            className={inputClass}
+          />
+        </Field>
+        {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+      </Dialog>
+    );
+  }
+
   return (
-    <Dialog
-      title="Send to subscribers"
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!subject.trim()}
-            onClick={() =>
-              savePost(post.id, { status: "live" })
-                .then(() => onSent(n))
-                .catch((e) => setErr(errorText(e)))
-            }
+    <Dialog title="What are you posting?" onClose={onClose} wide>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {(Object.keys(POST_TYPES) as PostType[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            disabled={busy}
+            onClick={() => (key === "video" ? setType(key) : create(key))}
+            className="rounded-xl border border-black/10 p-3 text-left enabled:hover:border-black/30 disabled:opacity-50"
           >
-            Send to {n.toLocaleString()}
-          </Button>
-        </>
-      }
-    >
-      <Field label="Subject line" hint={`${subject.length} / 60`}>
-        <input value={subject} onChange={(e) => setSubject(e.target.value)} className={inputClass} />
-      </Field>
-      <Field label="Preview text" hint="Shown after the subject in most inboxes.">
-        <input value={preview} onChange={(e) => setPreview(e.target.value)} className={inputClass} />
-      </Field>
-      <div className="mt-4 flex items-center justify-between gap-3 text-sm font-medium">
-        Send to
-        <Segmented
-          options={[
-            { value: "all", label: "All subscribers" },
-            { value: "area", label: "Follows this area" },
-          ]}
-          value={audience}
-          onChange={setAudience}
-        />
+            <span className="block text-sm font-semibold">
+              {POST_TYPES[key][0]}
+            </span>
+            <span className="mt-0.5 block text-xs text-stone">
+              {POST_TYPES[key][1]}
+            </span>
+          </button>
+        ))}
       </div>
-      <div className="mt-4 rounded-xl border border-black/10 p-4 text-sm">
-        <p className="font-semibold">{subject || "(no subject)"}</p>
-        <p className="text-stone">{preview}</p>
-      </div>
-      <Button className="mt-3" onClick={() => setTested(true)}>
-        {tested ? "Test sent to you ✓" : "Send me a test"}
-      </Button>
-      {err && <p className="mt-3 text-sm text-danger">{err}</p>}
+      <p className="mt-3 text-xs text-stone">
+        It starts as a draft with the right boxes for its type.
+      </p>
+      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Dialog>
+  );
+}
+
+/** Month grid of posts. Drag one that isn't live to another day to schedule it for 9:00 that morning. */
+function ContentCalendar() {
+  const { user } = useAdminAuth();
+  const { data, error, loading, reload } = useAsync(listCalendarPosts, []);
+  const [month, setMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
+  const [drag, setDrag] = useState<Post | null>(null);
+  const [drop, setDrop] = useState<{ post: Post; at: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [toast, showToast] = useToast();
+
+  const days = useMemo(() => {
+    const monday = 1 - ((month.getDay() + 6) % 7);
+    return Array.from(
+      { length: 42 },
+      (_, i) => new Date(month.getFullYear(), month.getMonth(), monday + i),
+    );
+  }, [month]);
+  const monthName = new Intl.DateTimeFormat("en-GB", {
+    month: "long",
+    year: "numeric",
+  }).format(month);
+
+  function startDrop(day: Date) {
+    if (!drag) return;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+    const at = new Date(`${date}T09:00:00+01:00`);
+    if (at.getTime() < Date.now())
+      showToast("Pick a day that's still to come.");
+    else setDrop({ post: drag, at: at.toISOString() });
+    setDrag(null);
+  }
+
+  async function schedule() {
+    if (!drop) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await publishPost(drop.post.id, drop.at);
+      showToast(`Goes live ${fmtDayTime(drop.at)}.`);
+      setDrop(null);
+      reload();
+    } catch (err) {
+      setProblem(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const canSchedule = can(user, "approve_insights");
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Button
+          aria-label="Previous month"
+          onClick={() =>
+            setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))
+          }
+        >
+          <ChevronLeft className="size-4" />
+        </Button>
+        <Button
+          aria-label="Next month"
+          onClick={() =>
+            setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
+          }
+        >
+          <ChevronRight className="size-4" />
+        </Button>
+        <span className="ml-2 font-semibold">{monthName}</span>
+        {canSchedule && (
+          <span className="ml-auto text-xs text-stone">
+            Drag a draft or scheduled post to the day it should go live.
+          </span>
+        )}
+      </div>
+      <LoadState
+        loading={loading && !data}
+        error={error}
+        onRetry={reload}
+        label="the calendar"
+      />
+      {data && (
+        <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-black/10 bg-white text-sm">
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+            <div
+              key={day}
+              className="border-b border-black/10 px-2 py-2 text-xs text-stone"
+            >
+              {day}
+            </div>
+          ))}
+          {days.map((day) => (
+            <div
+              key={day.toISOString()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => startDrop(day)}
+              className={cn(
+                "min-h-24 min-w-0 border-b border-r border-black/[0.06] p-1.5",
+                day.getMonth() !== month.getMonth() &&
+                  "bg-black/[0.02] text-stone",
+              )}
+            >
+              <span className="text-xs">{day.getDate()}</span>
+              {data
+                .filter((post) => isOnDay(post, day))
+                .map((post) => (
+                  <CalendarPost
+                    key={post.id}
+                    post={post}
+                    movable={canSchedule}
+                    onDrag={() => setDrag(post)}
+                  />
+                ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {drop && (
+        <Dialog
+          title="Schedule this post?"
+          onClose={() => setDrop(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setDrop(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" disabled={busy} onClick={schedule}>
+                Schedule
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm">
+            “{drop.post.title}” goes live on {fmtDayTime(drop.at)}, Lagos time.
+          </p>
+          {problem && <p className="mt-3 text-sm text-danger">{problem}</p>}
+        </Dialog>
+      )}
+      {toast}
+    </div>
+  );
+}
+
+function isOnDay(post: Post, day: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const key = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return lagosDay(new Date(dateOf(post))) === key;
+}
+
+function CalendarPost({
+  post,
+  movable,
+  onDrag,
+}: {
+  post: Post;
+  movable: boolean;
+  onDrag: () => void;
+}) {
+  const stage = stageOf(post);
+  const canMove = movable && (stage === "draft" || stage === "scheduled");
+  return (
+    <Link
+      href={postHref(post.id)}
+      draggable={canMove}
+      onDragStart={onDrag}
+      title={`${post.title} · ${STAGES[stage][0]}`}
+      className={cn(
+        "mt-1 block truncate rounded px-1.5 py-0.5 text-[11px] hover:brightness-95",
+        canMove && "cursor-grab",
+        stage === "live" && "bg-black/[0.06]",
+        stage === "scheduled" && "bg-[#e3eefc] text-[#1d4f91]",
+        stage !== "live" &&
+          stage !== "scheduled" &&
+          "border border-dashed border-black/25",
+      )}
+    >
+      {post.title}
+    </Link>
   );
 }
