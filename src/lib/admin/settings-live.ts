@@ -2,7 +2,9 @@
 // the real API. The screens keep the shapes they use in demo mode.
 
 import {
+  adminFetch,
   adminJson,
+  clearAdminCache,
   publishDoc,
   saveDoc,
   type Editable,
@@ -10,20 +12,33 @@ import {
 } from "@/lib/admin/api";
 import type {
   General,
+  Integration,
   Notify,
+  NotifyRoute,
+  PersonData,
+  PrivacyOverview,
+  PrivacyRequest,
   Redirect,
   SearchHit,
   TrashItem,
 } from "@/lib/admin/content";
-import {
-  OFFICES,
-  type Office,
-  type Role,
-  type TeamUser,
-} from "@/lib/admin/data";
-import { PAGE_KEYS } from "@/lib/admin/pages-live";
+import { dashboardHref } from "@/lib/admin/links";
+import { type Role, type TeamUser } from "@/lib/admin/data";
 
 const json = (body: unknown) => JSON.stringify(body);
+
+/** Every page of a list, always from the API. */
+async function listAll<T>(path: string) {
+  const all: T[] = [];
+  for (let page = 1; ; page++) {
+    const { data, meta } = await adminJson<Page<T>>(path, {
+      query: { page, pageSize: 50 },
+      fresh: true,
+    });
+    all.push(...data);
+    if (page >= meta.totalPages) return all;
+  }
+}
 
 // --- Users -------------------------------------------------------------------------------------------------
 
@@ -139,83 +154,130 @@ async function changeSettings(change: (doc: Settings) => void, note: string) {
   await publishDoc(SETTINGS, { note });
 }
 
-/**
- * The site name and tagline are in the settings. The default page title and description aren't in the API
- * yet: they're shown from `defaults` and not saved.
- */
-export async function getLiveGeneral(defaults: General): Promise<General> {
-  const doc = await getSettings();
+type Expanded = Record<string, { kind: string; url: string; alt: string }>;
+
+/** A picture the settings hold by id, with what's needed to show it. */
+function pictureOf(doc: Settings, key: string): General["logo"] {
+  const id = doc[key] as string | null;
+  if (!id) return null;
+  const found = (doc._expanded as Expanded | undefined)?.[id];
+  return { id, name: found?.alt || "Chosen", url: found?.url ?? null };
+}
+
+function toGeneral(doc: Settings): General {
+  const seo = doc.seoDefaults as { title: string; description: string } | null;
   return {
-    ...defaults,
     siteName: String(doc.firmName ?? ""),
     tagline: String(doc.tagline ?? ""),
+    title: seo?.title ?? "",
+    description: seo?.description ?? "",
+    logo: pictureOf(doc, "logo"),
+    favicon: pictureOf(doc, "favicon"),
+    shareImage: pictureOf(doc, "shareImage"),
   };
 }
 
+export const getLiveGeneral = async () => toGeneral(await getSettings());
+
 export async function saveLiveGeneral(g: General) {
   await changeSettings((doc) => {
-    doc.firmName = g.siteName;
-    doc.tagline = g.tagline;
+    const title = g.title.trim();
+    const description = g.description.trim();
+    doc.firmName = g.siteName.trim();
+    doc.tagline = g.tagline.trim();
+    doc.seoDefaults = title && description ? { title, description } : null;
+    doc.logo = g.logo?.id ?? null;
+    doc.favicon = g.favicon?.id ?? null;
+    doc.shareImage = g.shareImage?.id ?? null;
   }, "General settings");
   return g;
 }
 
-// Notification emails per office. The settings keep office ids; names come from the offices list.
+// --- Notifications: who hears about what. Saved at once, with no draft ----------------------------------------
 
-type Recipients = {
+type Route = {
   users: string[];
   emails: string[];
-  channels: Record<string, boolean>;
+  channels: { email: boolean; bell: boolean; sms: boolean };
 };
-type NotifySettings = {
-  bookingsByOffice: (Recipients & { office: string })[];
-  messages: Recipients;
+type Routing = {
+  bookingsByOffice: (Route & { office: string })[];
+  messages: Route;
+  reviews: Route;
+  unansweredAi: Route;
 };
 
-async function officeIds() {
-  const { data } = await adminJson<Page<{ id: string; name: string }>>(
-    "/admin/content/offices",
-    { query: { pageSize: 50 } },
-  );
+const NOTIFICATIONS = "/admin/settings/notifications";
+
+async function getRouting() {
+  const { data } = await adminJson<{ data: Routing }>(NOTIFICATIONS, {
+    fresh: true,
+  });
   return data;
 }
 
-const emptyRecipients = (): Recipients => ({
+const noRoute = (): Route => ({
   users: [],
   emails: [],
   channels: { email: true, bell: true, sms: false },
 });
 
+const fromRoute = (route: Route): NotifyRoute => ({
+  users: route.users,
+  emails: route.emails,
+  email: route.channels.email,
+  bell: route.channels.bell,
+});
+
+const toRoute = (route: NotifyRoute): Route => ({
+  users: route.users,
+  emails: route.emails,
+  channels: { email: route.email, bell: route.bell, sms: false },
+});
+
 export async function getLiveNotifications(): Promise<Notify[]> {
-  const [doc, offices] = await Promise.all([getSettings(), officeIds()]);
-  const notify = doc.notifications as NotifySettings;
-  return OFFICES.map((office) => {
-    const id = offices.find((o) => o.name === office)?.id;
-    const bookings =
-      notify.bookingsByOffice.find((b) => b.office === id)?.emails ?? [];
-    // Messages aren't split by office in the API: the one list shows under Lagos.
-    const messages = office === "Lagos" ? notify.messages.emails : [];
-    return { office, bookings, messages };
-  });
+  const [routing, offices] = await Promise.all([
+    getRouting(),
+    adminJson<Page<{ id: string; name: string }>>("/admin/content/offices", {
+      query: { pageSize: 50 },
+    }),
+  ]);
+  return [
+    ...offices.data.map((office) => ({
+      id: office.id,
+      title: `New bookings, ${office.name}`,
+      route: fromRoute(
+        routing.bookingsByOffice.find((b) => b.office === office.id) ??
+          noRoute(),
+      ),
+    })),
+    {
+      id: "messages",
+      title: "New messages",
+      route: fromRoute(routing.messages),
+    },
+    {
+      id: "reviews",
+      title: "Posts sent for review",
+      route: fromRoute(routing.reviews),
+    },
+  ];
 }
 
 export async function saveLiveNotifications(list: Notify[]) {
-  const offices = await officeIds();
-  await changeSettings((doc) => {
-    const notify = doc.notifications as NotifySettings;
-    for (const entry of list) {
-      const id = offices.find((o) => o.name === entry.office)?.id;
-      if (!id) continue;
-      let row = notify.bookingsByOffice.find((b) => b.office === id);
-      if (!row) {
-        row = { office: id, ...emptyRecipients() };
-        notify.bookingsByOffice.push(row);
-      }
-      row.emails = entry.bookings;
-    }
-    const lagos = list.find((entry) => entry.office === ("Lagos" as Office));
-    if (lagos) notify.messages.emails = lagos.messages;
-  }, "Notification emails");
+  const routing = await getRouting();
+  const routeOf = (id: string) => list.find((n) => n.id === id)?.route;
+  const messages = routeOf("messages");
+  const reviews = routeOf("reviews");
+  const body: Routing = {
+    bookingsByOffice: list
+      .filter((n) => n.id !== "messages" && n.id !== "reviews")
+      .map((n) => ({ office: n.id, ...toRoute(n.route) })),
+    messages: messages ? toRoute(messages) : routing.messages,
+    reviews: reviews ? toRoute(reviews) : routing.reviews,
+    unansweredAi: routing.unansweredAi,
+  };
+  await adminJson(NOTIFICATIONS, { method: "PUT", body: json(body) });
   return list;
 }
 
@@ -238,11 +300,7 @@ const toRedirect = (r: ApiRedirect): Redirect => ({
 });
 
 export async function listLiveRedirects() {
-  const { data } = await adminJson<Page<ApiRedirect>>("/admin/redirects", {
-    query: { pageSize: 50 },
-    fresh: true,
-  });
-  return data.map(toRedirect);
+  return (await listAll<ApiRedirect>("/admin/redirects")).map(toRedirect);
 }
 
 export async function addLiveRedirect(from: string, to: string) {
@@ -275,33 +333,41 @@ const ENTITY_NAMES: Record<string, string> = {
   jobs: "Job",
   faqs: "FAQ",
   offices: "Office",
-  media: "Media",
+  media: "File",
   "custom-pages": "Page",
+  "recognition-directories": "Directory",
+  awards: "Award",
+  industries: "Industry",
+  pageSection: "Section",
 };
 
 export async function listLiveTrash(): Promise<TrashItem[]> {
-  const { data } = await adminJson<{ data: ApiTrash[] }>("/admin/trash", {
-    fresh: true,
-  });
-  return data.map((t) => ({
+  const items = await listAll<ApiTrash>("/admin/trash");
+  return items.map((t) => ({
     id: t.id,
-    label: `${ENTITY_NAMES[t.entity] ?? t.entity}: ${t.label}`,
-    deletedBy: t.deletedBy?.name ?? "—",
+    label: `${ENTITY_NAMES[t.entity] ?? "Item"}: ${t.label}`,
+    // A file comes back as it was; everything else can come back as a draft or live.
+    canBeLive: t.entity !== "media",
+    deletedBy: t.deletedBy?.name ?? "someone",
     deletedAt: t.deletedAt,
     daysLeft: t.daysLeft,
   }));
 }
 
-/** Restores as a draft, so it can be checked before it goes back on the site. */
-export async function restoreLiveTrash(id: string) {
-  await adminJson(`/admin/trash/${id}/restore`, {
-    method: "POST",
-    body: json({ as: "draft" }),
-  });
+/** What comes back with it: a practice area's sections, contacts and posts. Other items list nothing. */
+export async function previewLiveRestore(id: string) {
+  const { data } = await adminJson<{
+    data: { comesBackWith: { label: string; value: string }[] };
+  }>(`/admin/trash/${id}/restore-preview`, { fresh: true });
+  return data.comesBackWith;
 }
 
-export async function purgeLiveTrash(id: string) {
-  await adminJson(`/admin/trash/${id}`, { method: "DELETE" });
+export async function restoreLiveTrash(id: string, as: "draft" | "live") {
+  await adminJson(`/admin/trash/${id}/restore`, {
+    method: "POST",
+    body: json({ as }),
+  });
+  clearAdminCache(); // it's back on its own screen too
 }
 
 // --- Search ------------------------------------------------------------------------------------------------
@@ -310,8 +376,7 @@ type ApiHit = {
   id?: string;
   title: string;
   subtitle?: string | null;
-  pageKey?: string;
-  section?: string;
+  path: string;
 };
 type ApiSearch = {
   people: ApiHit[];
@@ -320,39 +385,177 @@ type ApiSearch = {
   jobs: ApiHit[];
   faqs: ApiHit[];
   pageSections: ApiHit[];
+  placements: ApiHit[];
 };
 
-const pageIdForKey = (key: string) =>
-  Object.entries(PAGE_KEYS).find(([, k]) => k === key)?.[0] ?? key;
-
-/** What the dashboard edits that matches: people, practice areas, posts, jobs, FAQs and page sections. */
+/** What the dashboard edits that matches, and where the people and practice areas found show on the site. */
 export async function searchLive(q: string): Promise<SearchHit[]> {
   const { data } = await adminJson<{ data: ApiSearch }>("/admin/search", {
     query: { q },
   });
-  const hit = (
-    group: SearchHit["group"],
-    h: ApiHit,
-    href: string,
-  ): SearchHit => ({ group, label: h.title, detail: h.subtitle ?? "", href });
+  const hits = (group: SearchHit["group"], list: ApiHit[]): SearchHit[] =>
+    list.map((h) => ({
+      group,
+      label: h.title,
+      detail: h.subtitle ?? "",
+      href: dashboardHref(h.path),
+    }));
   return [
-    ...data.people.map((h) =>
-      hit("People", h, `/admin/people/edit/?id=person-${h.id}`),
-    ),
-    ...data.practiceAreas.map((h) =>
-      hit(
-        "Practice areas",
-        h,
-        `/admin/practice-areas/edit/?id=practice-area-${h.id}`,
-      ),
-    ),
-    ...data.insights.map((h) =>
-      hit("Insights", h, `/admin/insights/post/?id=${h.id}`),
-    ),
-    ...data.jobs.map((h) => hit("Careers", h, "/admin/careers/")),
-    ...data.faqs.map((h) => hit("Shared blocks", h, "/admin/blocks/faqs/")),
-    ...data.pageSections.map((h) =>
-      hit("Pages", h, `/admin/pages/edit/?id=${pageIdForKey(h.pageKey ?? "")}`),
-    ),
-  ].slice(0, 20);
+    ...hits("People", data.people),
+    ...hits("Practice areas", data.practiceAreas),
+    ...hits("Insights", data.insights),
+    ...hits("Careers", data.jobs),
+    ...hits("Shared blocks", data.faqs),
+    ...hits("Pages", data.pageSections),
+    ...hits("Shows on", data.placements),
+  ];
+}
+
+// --- Privacy and data --------------------------------------------------------------------------------------
+
+type ApiPrivacy = {
+  retention: PrivacyOverview["retention"];
+  consentLog: PrivacyOverview["consents"];
+};
+const toPrivacy = (p: ApiPrivacy) => ({
+  retention: p.retention,
+  consents: p.consentLog,
+});
+
+const REQUEST_KINDS: Record<string, string> = {
+  subscriber_removal: "Subscriber removed",
+  export: "Copy exported",
+  erasure: "Erased",
+};
+
+export async function getLivePrivacy(): Promise<PrivacyOverview> {
+  const { data } = await adminJson<{ data: ApiPrivacy }>("/admin/privacy", {
+    fresh: true,
+  });
+  return toPrivacy(data);
+}
+
+export async function saveLiveRetention(
+  retention: PrivacyOverview["retention"],
+): Promise<PrivacyOverview> {
+  const { data } = await adminJson<{ data: ApiPrivacy }>(
+    "/admin/privacy/retention",
+    { method: "PUT", body: json(retention) },
+  );
+  return toPrivacy(data);
+}
+
+type Counts = {
+  bookings: number;
+  messages: number;
+  enquiries: number;
+  subscribers: number;
+};
+
+export async function listLivePrivacyRequests(): Promise<PrivacyRequest[]> {
+  const requests = await listAll<{
+    id: string;
+    kind: string;
+    note: string | null;
+    records: Counts;
+    byName: string | null;
+    createdAt: string;
+  }>("/admin/privacy/requests");
+  return requests.map((r) => ({
+    id: r.id,
+    kind: REQUEST_KINDS[r.kind] ?? "Request",
+    note: r.note ?? "",
+    records: Object.values(r.records).reduce((sum, n) => sum + n, 0),
+    by: r.byName ?? "someone",
+    at: r.createdAt,
+  }));
+}
+
+type Found = {
+  bookings: { reference: string }[];
+  messages: { reference: string; subject: string | null }[];
+  enquiries: { reference: string }[];
+  subscribers: { status: string }[];
+  consentLog: unknown[];
+  total: number;
+};
+
+/** Every record holding this email or phone number. A POST, so it never ends up in an address or a log. */
+export async function findLivePersonData(query: string): Promise<PersonData> {
+  const { data } = await adminJson<{ data: Found }>("/admin/privacy/search", {
+    method: "POST",
+    body: json({ query }),
+  });
+  const places = [
+    {
+      where: "Bookings",
+      detail: data.bookings.map((b) => b.reference).join(", "),
+      count: data.bookings.length,
+    },
+    {
+      where: "Messages",
+      detail: data.messages.map((m) => m.subject ?? m.reference).join(", "),
+      count: data.messages.length,
+    },
+    {
+      where: "Enquiries",
+      detail: data.enquiries.map((e) => e.reference).join(", "),
+      count: data.enquiries.length,
+    },
+    {
+      where: "Subscribers",
+      detail: data.subscribers.map((s) => s.status).join(", "),
+      count: data.subscribers.length,
+    },
+  ];
+  return { query, places: places.filter((p) => p.count > 0) };
+}
+
+export async function exportLivePersonData(query: string) {
+  const res = await adminFetch("/admin/privacy/export", {
+    method: "POST",
+    body: json({ query }),
+  });
+  return res.blob();
+}
+
+export async function eraseLivePersonData(query: string) {
+  await adminJson("/admin/privacy/erase", {
+    method: "POST",
+    body: json({ query }),
+  });
+  clearAdminCache(); // the inbox and subscribers changed too
+}
+
+// --- Integrations and export -------------------------------------------------------------------------------
+
+const INTEGRATION_TEXT: Record<string, string> = {
+  cloudinary: "Stores and resizes pictures",
+  email_platform: "Sends newsletters to subscribers",
+  microsoft_365: "Puts bookings in lawyers' calendars and adds Teams links",
+  analytics: "Counts visits and popular pages",
+};
+
+export async function listLiveIntegrations(): Promise<Integration[]> {
+  const { data } = await adminJson<{
+    data: {
+      key: string;
+      name: string;
+      connected: boolean;
+      files: number | null;
+    }[];
+  }>("/admin/integrations");
+  return data.map((i) => ({
+    id: i.key,
+    name: i.name,
+    text: INTEGRATION_TEXT[i.key] ?? "",
+    connected: i.connected,
+    detail: i.files === null ? undefined : `${i.files} files`,
+  }));
+}
+
+/** Every page, setting and collection as one file. No client or subscriber data is in it. */
+export async function exportLiveContent() {
+  const res = await adminFetch("/admin/export");
+  return res.blob();
 }

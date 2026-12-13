@@ -43,7 +43,11 @@ export function useAsync<T>(load: () => Promise<T>, deps: React.DependencyList, 
 export function errorText(err: unknown) {
   if (err instanceof NotConnectedError) return err.message;
   if (err instanceof AdminApiError && err.status === 403) return "Your role can't open this.";
-  if (err instanceof AdminApiError) return err.message;
+  if (err instanceof AdminApiError) {
+    // "Check the form" isn't enough to fix it: say which part and why.
+    const [first] = err.details;
+    return first?.message ? `${err.message} ${first.path ? `${first.path}: ` : ""}${first.message}` : err.message;
+  }
   if (err instanceof Error && err.message) return err.message;
   return "Something went wrong. Try again.";
 }

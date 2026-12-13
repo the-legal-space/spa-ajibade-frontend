@@ -2,6 +2,7 @@
 
 import { adminJson } from "@/lib/admin/api";
 import { DEMO } from "@/lib/admin/demo";
+import { PAGE_KEYS } from "@/lib/admin/pages-live";
 
 export type LinkTarget = {
   group: "Pages" | "Sections" | "Practice areas" | "People" | "Insights";
@@ -68,4 +69,51 @@ export async function findLinkTargets(q: string): Promise<LinkTarget[]> {
             : undefined,
     })),
   );
+}
+
+// The API's own dashboard addresses (in the bell and in search) as this admin's.
+const SCREENS: Record<string, string> = {
+  bookings: "/admin/bookings/",
+  enquiries: "/admin/bookings/",
+  messages: "/admin/messages/",
+  subscribers: "/admin/subscribers/",
+  applications: "/admin/careers/",
+  media: "/admin/media/",
+  settings: "/admin/settings/",
+  users: "/admin/users/",
+  legal: "/admin/legal/",
+  jobs: "/admin/careers/",
+  faqs: "/admin/blocks/faqs/",
+  offices: "/admin/offices/",
+};
+
+const EDITORS: Record<string, (id: string) => string> = {
+  bookings: (id) => `/admin/bookings/view/?id=${id}`,
+  messages: (id) => `/admin/messages/view/?id=${id}`,
+  insights: (id) => `/admin/insights/post/?id=${id}`,
+  people: (id) => `/admin/people/edit/?id=person-${id}`,
+  "practice-areas": (id) =>
+    `/admin/practice-areas/edit/?id=practice-area-${id}`,
+  "custom-pages": (id) => `/admin/pages/edit/?id=custom-${id}`,
+  legal: (id) => `/admin/legal/edit/?id=legal-${id}`,
+  pages: pageEditor,
+};
+
+function pageEditor(key: string) {
+  if (key === "home" || key === "about") return `/admin/pages/${key}/`;
+  if (key === "responsible-business") return "/admin/responsible-business/";
+  if (key === "offices") return "/admin/offices/";
+  const id = Object.entries(PAGE_KEYS).find(([, k]) => k === key)?.[0] ?? key;
+  return `/admin/pages/edit/?id=${id}`;
+}
+
+/** "/content/people/123" or "/pages/home#heroSlides" as the screen here that opens it. */
+export function dashboardHref(path: string) {
+  const [screen = "", id] = path
+    .replace(/[#?].*$/, "")
+    .replace(/^\/(admin\/)?(content\/)?/, "")
+    .split("/");
+  const editor = EDITORS[screen];
+  if (id && editor) return editor(id);
+  return SCREENS[screen] ?? "/admin/";
 }

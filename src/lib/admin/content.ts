@@ -16,14 +16,22 @@ import {
 import {
   addLiveRedirect,
   deleteLiveRedirect,
+  eraseLivePersonData,
+  exportLiveContent,
+  exportLivePersonData,
+  findLivePersonData,
   getLiveGeneral,
   getLiveNotifications,
+  getLivePrivacy,
+  listLiveIntegrations,
+  listLivePrivacyRequests,
   listLiveRedirects,
   listLiveTrash,
-  purgeLiveTrash,
+  previewLiveRestore,
   restoreLiveTrash,
   saveLiveGeneral,
   saveLiveNotifications,
+  saveLiveRetention,
   searchLive,
 } from "@/lib/admin/settings-live";
 import {
@@ -387,12 +395,15 @@ export async function bookingsClashing(lawyerId: string, from: string, to: strin
 
 // --- Site settings ----------------------------------------------------------------------------------------
 
-export type Notify = { office: Office; bookings: string[]; messages: string[] };
-let NOTIFY: Notify[] = OFFICES.map((o) => ({
-  office: o,
-  bookings: [`${o.toLowerCase()}office@spaajibade.com`],
-  messages: [`${o.toLowerCase()}office@spaajibade.com`],
-}));
+/** Who hears about one kind of thing: admin accounts and extra inboxes, by email and in the bell. */
+export type NotifyRoute = { users: string[]; emails: string[]; email: boolean; bell: boolean };
+export type Notify = { id: string; title: string; route: NotifyRoute };
+const route = (emails: string[], users: string[] = []): NotifyRoute => ({ users, emails, email: true, bell: true });
+let NOTIFY: Notify[] = [
+  ...OFFICES.map((o) => ({ id: o, title: `New bookings, ${o}`, route: route([`${o.toLowerCase()}office@spaajibade.com`]) })),
+  { id: "messages", title: "New messages", route: route(["lagosoffice@spaajibade.com"]) },
+  { id: "reviews", title: "Posts sent for review", route: route([], ["u1"]) },
+];
 export const getNotifications = () => (DEMO ? demo("Notifications", () => NOTIFY) : getLiveNotifications());
 export const saveNotifications = (n: Notify[]) => (DEMO ? demo("Saving notifications", () => (NOTIFY = n)) : saveLiveNotifications(n));
 
@@ -415,72 +426,129 @@ export function addRedirect(from: string, to: string) {
 }
 export const deleteRedirect = (id: string) => (!DEMO ? deleteLiveRedirect(id) : demo("Deleting redirects", () => void (REDIRECTS = REDIRECTS.filter((r) => r.id !== id))));
 
-export type Integration = { id: string; name: string; text: string; connected: boolean; account?: string };
-let INTEGRATIONS: Integration[] = [
-  { id: "cloudinary", name: "Cloudinary", text: "Stores and resizes images", connected: true, account: "spaajibade" },
-  { id: "email", name: "Email platform", text: "Sends newsletters to subscribers", connected: true, account: "Mailchimp · SPA Ajibade" },
-  { id: "calendar", name: "Microsoft 365 calendar", text: "Puts bookings in lawyers' calendars and adds Teams links", connected: false },
+export type Integration = { id: string; name: string; text: string; connected: boolean; detail?: string };
+const INTEGRATIONS: Integration[] = [
+  { id: "cloudinary", name: "Cloudinary", text: "Stores and resizes pictures", connected: true, detail: "128 files" },
+  { id: "email_platform", name: "Email platform", text: "Sends newsletters to subscribers", connected: false },
+  { id: "microsoft_365", name: "Microsoft 365", text: "Puts bookings in lawyers' calendars and adds Teams links", connected: false },
   { id: "analytics", name: "Analytics", text: "Counts visits and popular pages", connected: false },
 ];
-export const listIntegrations = () => demo("Integrations", () => INTEGRATIONS);
-export const setIntegration = (id: string, connected: boolean, account?: string) =>
-  demo("Integrations", () => (INTEGRATIONS = INTEGRATIONS.map((i) => (i.id === id ? { ...i, connected, account: connected ? account : undefined } : i))));
+export const listIntegrations = () => (DEMO ? demo("Integrations", () => INTEGRATIONS) : listLiveIntegrations());
 
-/** "Find, export or erase one person's data" (NDPA 2023). */
-export async function findPersonData(email: string) {
-  const q = email.trim().toLowerCase();
+/** Every page, setting and collection, as one JSON file. */
+export const exportContent = () =>
+  DEMO ? demo("Export", () => new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), note: "Sample data" })], { type: "application/json" })) : exportLiveContent();
+
+// Privacy and data (NDPA 2023): how long things are kept, and finding, copying or erasing one person's data.
+export type PrivacyOverview = {
+  retention: { bookingsNotEngagedDays: number; messagesDays: number };
+  consents: { days: number; bookings: number; subscribers: number };
+};
+export type PrivacyRequest = { id: string; kind: string; note: string; records: number; by: string; at: string };
+export type PersonData = { query: string; places: { where: string; detail: string; count: number }[] };
+
+let PRIVACY: PrivacyOverview = { retention: { bookingsNotEngagedDays: 730, messagesDays: 730 }, consents: { days: 30, bookings: 14, subscribers: 9 } };
+let PRIVACY_REQUESTS: PrivacyRequest[] = [{ id: "p1", kind: "Subscriber removed", note: "Asked by email", records: 1, by: "Intake officer", at: daysAgo(6) }];
+
+export const getPrivacy = () => (DEMO ? demo("Privacy and data", () => PRIVACY) : getLivePrivacy());
+export const saveRetention = (retention: PrivacyOverview["retention"]) =>
+  DEMO ? demo("Saving retention", () => (PRIVACY = { ...PRIVACY, retention })) : saveLiveRetention(retention);
+export const listPrivacyRequests = () => (DEMO ? demo("Privacy requests", () => PRIVACY_REQUESTS) : listLivePrivacyRequests());
+
+/** Finds one person's data by email address or phone number. */
+export async function findPersonData(query: string): Promise<PersonData> {
+  if (!DEMO) return findLivePersonData(query.trim());
+  const q = query.trim().toLowerCase();
   const [{ bookings }, messages] = await Promise.all([listBookings(), listMessages()]);
   return demo("Privacy and data", () => {
-    const places: { where: string; detail: string; count: number }[] = [];
-    const b = bookings.filter((x) => x.email.toLowerCase() === q);
-    const m = messages.filter((x) => x.email.toLowerCase() === q);
-    if (b.length) places.push({ where: "Bookings", detail: b.map((x) => x.clientName).join(", "), count: b.length });
-    if (m.length) places.push({ where: "Messages", detail: m.map((x) => x.subject).join(", "), count: m.length });
-    if (q.endsWith("@example.com")) {
-      places.push({ where: "Subscribers", detail: "Newsletter, with consent record", count: 1 });
-      places.push({ where: "AI chats", detail: "Left their email in a chat", count: 1 });
-    }
-    return { email: q, places, bookings: b, messages: m };
+    const b = bookings.filter((x) => x.email.toLowerCase() === q || x.phone === query.trim());
+    const m = messages.filter((x) => x.email.toLowerCase() === q || x.phone === query.trim());
+    const places = [
+      { where: "Bookings", detail: b.map((x) => x.clientName).join(", "), count: b.length },
+      { where: "Messages", detail: m.map((x) => x.subject).join(", "), count: m.length },
+    ];
+    return { query: query.trim(), places: places.filter((p) => p.count > 0) };
   });
 }
-export const erasePersonData = (email: string) => demo("Erasing data", () => ({ email, erasedAt: new Date().toISOString() }));
 
-export type TrashItem = { id: string; label: string; deletedBy: string; deletedAt: string; daysLeft: number };
+/** Both are logged by the API, with counts and no personal details. */
+function logPrivacyRequest(kind: string) {
+  PRIVACY_REQUESTS = [{ id: demoId(), kind, note: "", records: 1, by: "You", at: new Date().toISOString() }, ...PRIVACY_REQUESTS];
+}
+export function exportPersonData(data: PersonData) {
+  if (!DEMO) return exportLivePersonData(data.query);
+  return demo("Exporting a copy", () => {
+    logPrivacyRequest("Copy exported");
+    return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  });
+}
+export const erasePersonData = (query: string) => (DEMO ? demo("Erasing data", () => logPrivacyRequest("Erased")) : eraseLivePersonData(query));
+
+export type TrashItem = { id: string; label: string; canBeLive: boolean; deletedBy: string; deletedAt: string; daysLeft: number };
 let TRASH: TrashItem[] = [
-  { id: "t1", label: "About Us › Recognition section", deletedBy: "you", deletedAt: daysAgo(0, 9), daysLeft: 30 },
-  { id: "t2", label: "Practice area: Aviation and Aircraft Financing", deletedBy: "Ada", deletedAt: daysAgo(20), daysLeft: 10 },
-  { id: "t3", label: "Media: luncheon-2024-hall.jpg", deletedBy: "Ada", deletedAt: daysAgo(26), daysLeft: 4 },
+  { id: "t1", label: "Section: About Us, Recognition", canBeLive: true, deletedBy: "you", deletedAt: daysAgo(0, 9), daysLeft: 30 },
+  { id: "t2", label: "Practice area: Aviation and Aircraft Financing", canBeLive: true, deletedBy: "Ada", deletedAt: daysAgo(20), daysLeft: 10 },
+  { id: "t3", label: "File: luncheon-2024-hall.jpg", canBeLive: false, deletedBy: "Ada", deletedAt: daysAgo(26), daysLeft: 4 },
 ];
 export const listTrash = () => (DEMO ? demo("Trash", () => TRASH) : listLiveTrash());
-export const restoreTrash = (id: string) => (DEMO ? demo("Restoring", () => void (TRASH = TRASH.filter((t) => t.id !== id))) : restoreLiveTrash(id));
-export const purgeTrash = (id: string) => (DEMO ? demo("Deleting for good", () => void (TRASH = TRASH.filter((t) => t.id !== id))) : purgeLiveTrash(id));
+/** What comes back with an item when it's restored. */
+export const previewRestore = (id: string) =>
+  DEMO
+    ? demo("Trash", () =>
+        id === "t2"
+          ? [
+              { label: "Sections", value: "Overview, What we do, FAQs" },
+              { label: "Key contacts", value: "Dr. John Onyido" },
+              { label: "Posts", value: "4 posts tagged with it" },
+            ]
+          : [],
+      )
+    : previewLiveRestore(id);
+export const restoreTrash = (id: string, as: "draft" | "live") =>
+  DEMO ? demo("Restoring", () => void (TRASH = TRASH.filter((t) => t.id !== id))) : restoreLiveTrash(id, as);
 
-export type General = { siteName: string; tagline: string; titleTemplate: string; description: string };
+type Picture = { id: string; name: string; url: string | null };
+export type General = {
+  siteName: string;
+  tagline: string;
+  /** For pages without their own. */
+  title: string;
+  description: string;
+  logo: Picture | null;
+  favicon: Picture | null;
+  shareImage: Picture | null;
+};
 let GENERAL: General = {
   siteName: "S.P.A. Ajibade & Co.",
   tagline: "Legal practitioners, arbitrators and notaries public since 1965",
-  titleTemplate: "%s | S.P.A. Ajibade & Co.",
+  title: "S.P.A. Ajibade & Co. | Legal Practitioners",
   description: "A full-service Nigerian law firm with offices in Lagos, Abuja and Ibadan.",
+  logo: null,
+  favicon: null,
+  shareImage: { id: "f1", name: "SPA Ajibade & Co. offices", url: "/figma/home-hero-second-slide.jpg" },
 };
-export const getGeneral = () => (DEMO ? demo("General settings", () => GENERAL) : getLiveGeneral(GENERAL));
+export const getGeneral = () => (DEMO ? demo("General settings", () => GENERAL) : getLiveGeneral());
 export const saveGeneral = (g: General) => (DEMO ? demo("Saving settings", () => (GENERAL = g)) : saveLiveGeneral(g));
 
 // --- Global search (top bar) ------------------------------------------------------------------------------
 
-export type SearchHit = { group: "People" | "Practice areas" | "Insights" | "Careers" | "Pages" | "Bookings" | "Messages" | "AI chats" | "Shared blocks" | "Settings"; label: string; detail: string; href: string };
+export type SearchHit = { group: "People" | "Practice areas" | "Insights" | "Careers" | "Pages" | "Bookings" | "Messages" | "AI chats" | "Shared blocks" | "Settings" | "Shows on"; label: string; detail: string; href: string };
 export async function searchAdmin(q: string): Promise<SearchHit[]> {
   const needle = q.trim().toLowerCase();
   if (needle.length < 2) return [];
-  if (!DEMO) return searchLive(needle);
-  const [{ bookings }, messages, { chats }] = await Promise.all([listBookings(), listMessages(), listChats()]);
   const has = (...v: (string | null | undefined)[]) => v.some((x) => x?.toLowerCase().includes(needle));
+  const screens: SearchHit[] = [
+    ...BLOCKS.filter((b) => has(b.title, b.text)).map((b) => ({ group: "Shared blocks" as const, label: b.title, detail: b.text, href: `/admin/blocks/${b.slug}/` })),
+    ...SETTINGS_AREAS.filter((s) => has(s.title, s.text)).map((s) => ({ group: "Settings" as const, label: s.title, detail: s.text, href: s.href })),
+  ];
+  if (!DEMO) return [...(await searchLive(needle)), ...screens];
+  const [{ bookings }, messages, { chats }] = await Promise.all([listBookings(), listMessages(), listChats()]);
   const hits: SearchHit[] = [
     ...LAWYERS.filter((l) => has(l.name)).map((l) => ({ group: "People" as const, label: l.name, detail: `${l.office} · Discuss a Mandate`, href: "/admin/blocks/booking/" })),
     ...bookings.filter((b) => has(b.clientName, b.company, b.brief)).map((b) => ({ group: "Bookings" as const, label: b.clientName, detail: b.company ?? b.office, href: `/admin/bookings/view/?id=${b.id}` })),
     ...messages.filter((m) => has(m.name, m.subject, m.body)).map((m) => ({ group: "Messages" as const, label: m.subject, detail: m.name, href: `/admin/messages/view/?id=${m.id}` })),
     ...chats.filter((c) => has(c.firstQuestion)).map((c) => ({ group: "AI chats" as const, label: c.firstQuestion, detail: c.startedOn, href: `/admin/chats/view/?id=${c.id}` })),
-    ...BLOCKS.filter((b) => has(b.title, b.text)).map((b) => ({ group: "Shared blocks" as const, label: b.title, detail: b.text, href: `/admin/blocks/${b.slug}/` })),
-    ...SETTINGS_AREAS.filter((s) => has(s.title, s.text)).map((s) => ({ group: "Settings" as const, label: s.title, detail: s.text, href: s.href })),
+    ...screens,
   ];
   return hits.slice(0, 20);
 }

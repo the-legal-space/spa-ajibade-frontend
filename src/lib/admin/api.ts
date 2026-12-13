@@ -94,7 +94,7 @@ async function toError(res: Response): Promise<AdminApiError> {
     | { error?: { code?: string; message?: string; details?: { path: string; message: string }[] } }
     | null;
   const e = body?.error;
-  return new AdminApiError(e?.message || `Request failed (${res.status})`, res.status, e?.code, e?.details ?? []);
+  return new AdminApiError(e?.message || `Request failed (${res.status})`, res.status, e?.code, Array.isArray(e?.details) ? e.details : []);
 }
 
 async function send(path: string, init: RequestInit & { query?: Record<string, string | number | undefined | null> }) {
@@ -321,42 +321,68 @@ export async function restoreVersion<T>(path: string, n: number) {
 export type Subscriber = {
   id: string;
   email: string;
+  status: "subscribed" | "unsubscribed";
+  /** The page they signed up on. */
+  signedUpOn: string | null;
   consent: { given: boolean; textVersion: string; at: string };
   subscribedAt: string;
+  unsubscribedAt: string | null;
 };
+export type SubscriberFilter = "subscribed" | "unsubscribed" | "joined_this_month";
+export type SubscriberPage = Page<Subscriber> & {
+  meta: {
+    counts: { subscribed: number; unsubscribed: number; joinedThisMonth: number; joinedSinceLastExport: number };
+    lastExportAt: string | null;
+  };
+};
+export type ExportWho = "subscribed" | "since_last_export" | "everyone";
 
-export async function listSubscribers(query: { q?: string; page?: number; pageSize?: number }): Promise<Page<Subscriber>> {
-  if (DEMO) {
-    await demoDelay();
-    const q = query.q?.toLowerCase() ?? "";
-    const all = demoSubscribers.filter((s) => s.email.includes(q));
-    const pageSize = query.pageSize ?? 9;
-    const page = query.page ?? 1;
-    return {
-      data: all.slice((page - 1) * pageSize, page * pageSize),
-      meta: { page, pageSize, total: all.length, totalPages: Math.ceil(all.length / pageSize) },
-    };
-  }
-  return adminJson<Page<Subscriber>>("/admin/newsletter/subscribers", { query });
+const thisMonth = (s: Subscriber) => s.subscribedAt.slice(0, 7) === new Date().toISOString().slice(0, 7);
+const isSubscribed = (s: Subscriber) => s.status === "subscribed";
+
+export async function listSubscribers(query: { q?: string; filter: SubscriberFilter; page: number; pageSize: number }): Promise<SubscriberPage> {
+  if (!DEMO) return adminJson<SubscriberPage>("/admin/newsletter/subscribers", { query, fresh: true });
+  await demoDelay();
+  const { q = "", filter, page, pageSize } = query;
+  const found = demoSubscribers.filter((s) => s.email.includes(q.toLowerCase())).filter((s) => (filter === "joined_this_month" ? thisMonth(s) : s.status === filter));
+  return {
+    data: found.slice((page - 1) * pageSize, page * pageSize),
+    meta: {
+      page,
+      pageSize,
+      total: found.length,
+      totalPages: Math.ceil(found.length / pageSize),
+      counts: {
+        subscribed: demoSubscribers.filter(isSubscribed).length,
+        unsubscribed: demoSubscribers.filter((s) => !isSubscribed(s)).length,
+        joinedThisMonth: demoSubscribers.filter(thisMonth).length,
+        joinedSinceLastExport: 3,
+      },
+      lastExportAt: daysAgo(9, 10),
+    },
+  };
 }
 
-/** The whole list as CSV (email, subscribedAt), oldest first. Each export is audit-logged by the API. */
-export async function exportSubscribers(): Promise<Blob> {
+/** The list as a spreadsheet, for the email platform. The API logs each export. */
+export async function exportSubscribers(who: ExportWho): Promise<Blob> {
   if (DEMO) {
-    const rows = [...demoSubscribers].reverse().map((s) => `${s.email},${s.subscribedAt}`);
-    return new Blob([["email,subscribedAt", ...rows].join("\n")], { type: "text/csv" });
+    const list = [...demoSubscribers].reverse().filter((s) => who === "everyone" || isSubscribed(s));
+    const rows = list.map((s) => `${s.email},${s.subscribedAt},${s.signedUpOn ?? ""}`);
+    return new Blob([["email,joined,signedUpOn", ...rows].join("\n")], { type: "text/csv" });
   }
-  const res = await adminFetch("/admin/newsletter/subscribers/export");
+  const res = await adminFetch("/admin/newsletter/subscribers/export", { query: { who } });
   return res.blob();
 }
 
-export async function removeSubscriber(id: string) {
+/** Removes someone for good. The API keeps a fingerprint so the address can't be added again. */
+export async function removeSubscriber(id: string, note: string) {
   if (DEMO) {
     await demoDelay();
     demoSubscribers = demoSubscribers.filter((s) => s.id !== id);
-    return new Response(null, { status: 204 });
+    return;
   }
-  return adminFetch(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const body = note.trim() ? json({ note: note.trim() }) : undefined;
+  await adminFetch(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`, { method: "DELETE", body });
 }
 
 // --- Demo mode (see lib/admin/demo.ts) --------------------------------------------------------------------
@@ -387,5 +413,14 @@ let demoSession: LoginResult | null = DEMO ? demoLogin() : null;
 const DEMO_NAMES = ["ada.okafor", "m.bello", "t.adewale", "k.nnamdi", "o.ade", "j.peters", "f.balogun", "c.eze", "s.danjuma", "b.oyelaran", "h.musa", "r.ogunleye", "e.chukwu", "a.lawal", "d.ibe", "p.agbaje", "y.sani", "n.okonkwo", "g.adeleke", "i.etim", "z.abubakar", "l.adebayo", "u.okafor", "w.james"];
 let demoSubscribers: Subscriber[] = DEMO_NAMES.map((n, i) => {
   const at = daysAgo(i * 3 + 1, 10);
-  return { id: `s${i}`, email: `${n}@example.com`, consent: { given: true, textVersion: "2026-10", at }, subscribedAt: at };
+  const left = i % 8 === 5;
+  return {
+    id: `s${i}`,
+    email: `${n}@example.com`,
+    status: left ? "unsubscribed" : "subscribed",
+    signedUpOn: i % 2 ? "/insights" : "/",
+    consent: { given: true, textVersion: "2026-10", at },
+    subscribedAt: at,
+    unsubscribedAt: left ? daysAgo(1, 9) : null,
+  };
 });

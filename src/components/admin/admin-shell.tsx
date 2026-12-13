@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronRight, Loader2, LogOut, Menu, X } from "lucide-react";
+import { ChevronRight, Loader2, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AdminAuthProvider, useAdminAuth } from "@/components/admin/auth";
 import { LoginScreen } from "@/components/admin/login-screen";
 import { findNav, navFor } from "@/components/admin/nav";
 import { inboxCounts } from "@/lib/admin/data";
 import { preloadScreens } from "@/lib/admin/preload";
+import { NotificationBell } from "@/components/admin/bell";
 import { GlobalSearch } from "@/components/admin/global-search";
 import { DEMO } from "@/lib/admin/demo";
 
@@ -150,9 +151,7 @@ function Frame({ children }: { children: React.ReactNode }) {
               </span>
             )}
             <GlobalSearch />
-            <IconButton label="Notifications (coming soon)">
-              <Bell className="size-[18px]" />
-            </IconButton>
+            <NotificationBell />
             <AccountMenu />
           </div>
         </header>
@@ -161,14 +160,6 @@ function Frame({ children }: { children: React.ReactNode }) {
         </main>
       </div>
     </div>
-  );
-}
-
-function IconButton({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <button type="button" disabled aria-label={label} title={label} className="flex size-9 items-center justify-center rounded-full text-ink-700 disabled:opacity-70 hover:bg-black/[0.05]">
-      {children}
-    </button>
   );
 }
 

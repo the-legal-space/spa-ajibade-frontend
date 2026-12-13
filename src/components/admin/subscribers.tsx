@@ -1,38 +1,49 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, FileDown, Loader2, Search, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, FileDown, Trash2 } from "lucide-react";
 import {
-  AdminApiError,
   exportSubscribers,
   listSubscribers,
   removeSubscriber,
-  type Page,
+  type ExportWho,
   type Subscriber,
+  type SubscriberFilter,
 } from "@/lib/admin/api";
-import { ROW_ARROW } from "@/components/admin/ui";
+import {
+  Button,
+  CountChip,
+  Dialog,
+  EmptyRow,
+  Field,
+  InfoCard,
+  LoadState,
+  PageHeader,
+  ROW_ARROW,
+  SearchBox,
+  Segmented,
+  StatusPill,
+  Table,
+  downloadBlob,
+  errorText,
+  fmtDate,
+  inputClass,
+  lagosDay,
+  useAsync,
+  useToast,
+} from "@/components/admin/ui";
 
 const PAGE_SIZE = 20;
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const fmt = (iso: string) => dateFmt.format(new Date(iso));
 
-function problem(err: unknown) {
-  if (err instanceof AdminApiError && err.status === 403) return "Your role can't see the subscriber list.";
-  if (err instanceof AdminApiError) return err.message;
-  return "Couldn't reach the server. Check your connection and try again.";
-}
-
-/** Inbox › Subscribers: the newsletter list, searchable by email, with CSV export and removal on request. */
+/** Inbox › Subscribers: the newsletter list, searchable by email, with export and removal on request. */
 export function SubscribersView() {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<SubscriberFilter>("subscribed");
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<Page<Subscriber> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [open, setOpen] = useState<Subscriber | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [toast, showToast] = useToast();
 
   // Search as the user types, without a request per keystroke.
   useEffect(() => {
@@ -43,112 +54,64 @@ export function SubscribersView() {
     return () => clearTimeout(t);
   }, [query]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setResult(await listSubscribers({ q: q || undefined, page, pageSize: PAGE_SIZE }));
-    } catch (err) {
-      setError(problem(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [q, page]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(t);
-  }, [notice]);
-
-  async function doExport() {
-    setExporting(true);
-    try {
-      const blob = await exportSubscribers();
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `spa-subscribers-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      setNotice("Downloaded the subscriber list as CSV.");
-    } catch (err) {
-      setNotice(problem(err));
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  const total = result?.meta.total ?? 0;
-  const rows = result?.data ?? [];
+  const { data, error, loading, reload } = useAsync(
+    () => listSubscribers({ q: q || undefined, filter, page, pageSize: PAGE_SIZE }),
+    [q, filter, page],
+  );
+  const rows = data?.data ?? [];
+  const meta = data?.meta;
+  const counts = meta?.counts;
+  const withCount = (label: string, n?: number) =>
+    n === undefined ? label : `${label} (${n.toLocaleString("en-GB")})`;
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.01em]">Subscribers</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone">
-            <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium text-ink">
-              {result ? `${total.toLocaleString("en-GB")} ${q ? "found" : "subscribed"}` : "…"}
-            </span>
-            <span>Newsletter sign-ups from the footer and Insights</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={doExport}
-          disabled={exporting}
-          className="flex h-11 items-center gap-2 rounded-lg bg-ink px-5 text-[15px] font-medium text-white disabled:opacity-60 enabled:hover:bg-ink/85"
-        >
-          {exporting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <FileDown className="size-4" aria-hidden />}
-          Export
-        </button>
-      </div>
-
-      <label className="relative mt-7 block">
-        <span className="sr-only">Search by email</span>
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-stone" aria-hidden />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by email"
-          className="h-12 w-full rounded-xl border border-black/10 bg-white pl-10 pr-4 text-[15px] outline-none focus:border-ink/40"
+      <PageHeader
+        title="Subscribers"
+        chip={counts && <CountChip>{counts.subscribed.toLocaleString("en-GB")} subscribed</CountChip>}
+        meta="Newsletter sign-ups from the website"
+        actions={
+          <Button variant="primary" disabled={!meta} onClick={() => setExporting(true)}>
+            <FileDown className="size-4" aria-hidden /> Export
+          </Button>
+        }
+      />
+      <div className="mt-6">
+        <Segmented
+          value={filter}
+          onChange={(next) => {
+            setFilter(next);
+            setPage(1);
+          }}
+          options={[
+            { value: "subscribed", label: withCount("Subscribed", counts?.subscribed) },
+            { value: "joined_this_month", label: withCount("Joined this month", counts?.joinedThisMonth) },
+            { value: "unsubscribed", label: withCount("Unsubscribed", counts?.unsubscribed) },
+          ]}
         />
-      </label>
-
-      <div className="mt-5 overflow-hidden rounded-xl border border-black/10 bg-white">
-        <table className="w-full text-left text-[15px]">
-          <thead className="border-b border-black/10 text-[13px] text-stone">
-            <tr>
-              <th className="px-5 py-3 font-medium">Email</th>
-              <th className="hidden px-5 py-3 font-medium sm:table-cell">Joined</th>
-              <th className="hidden px-5 py-3 font-medium md:table-cell">Consent</th>
-              <th className="px-5 py-3 font-medium">Status</th>
-              <th className="w-10" />
-            </tr>
-          </thead>
-          <tbody>
+      </div>
+      <div className="mt-5">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search by email" />
+      </div>
+      <LoadState loading={loading && !data} error={error} onRetry={reload} label="subscribers" />
+      {data && !error && (
+        <div className="mt-5">
+          <Table head={["Email", "Joined", "Signed up on", "Status"]}>
             {rows.map((s) => (
               <tr
                 key={s.id}
                 onClick={() => setOpen(s)}
                 className="group cursor-pointer border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
               >
-                <td className="max-w-0 truncate px-5 py-4 font-medium sm:max-w-none">
+                <td className="max-w-[280px] truncate py-4 pl-5 pr-4 font-medium">
                   <button type="button" className="truncate text-left hover:underline" onClick={() => setOpen(s)}>
                     {s.email}
                   </button>
                 </td>
-                <td className="hidden whitespace-nowrap px-5 py-4 text-stone sm:table-cell">{fmt(s.subscribedAt)}</td>
-                <td className="hidden px-5 py-4 text-stone md:table-cell">Text version {s.consent.textVersion}</td>
-                <td className="px-5 py-4">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.06] px-2 py-0.5 text-xs">
-                    <span className="size-1.5 rounded-full bg-card-blue" aria-hidden /> Subscribed
-                  </span>
+                <td className="whitespace-nowrap px-4 py-4 text-stone">{fmtDate(s.subscribedAt)}</td>
+                <td className="max-w-[160px] truncate px-4 py-4 text-stone">{pageName(s.signedUpOn)}</td>
+                <td className="px-4 py-4">
+                  <SubscriberStatus subscriber={s} />
                 </td>
                 <td className="pr-3">
                   <span className={ROW_ARROW}>
@@ -157,179 +120,198 @@ export function SubscribersView() {
                 </td>
               </tr>
             ))}
-          </tbody>
-        </table>
-        {loading && !result && (
-          <p className="flex items-center gap-2 px-5 py-8 text-sm text-stone" role="status">
-            <Loader2 className="size-4 animate-spin" aria-hidden /> Loading subscribers…
-          </p>
-        )}
-        {error && (
-          <div className="px-5 py-8 text-sm" role="alert">
-            <p className="text-danger">{error}</p>
-            <button type="button" onClick={() => void load()} className="mt-2 underline hover:opacity-70">
-              Try again
-            </button>
-          </div>
-        )}
-        {result && !rows.length && !error && (
-          <p className="px-5 py-8 text-sm text-stone">{q ? `No subscriber matches “${q}”.` : "Nobody has subscribed yet."}</p>
-        )}
-      </div>
-
-      {result && result.meta.totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm text-stone">
-          <span>
-            Page {result.meta.page} of {result.meta.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <PageButton disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)} label="Previous page">
-              <ChevronLeft className="size-4" />
-            </PageButton>
-            <PageButton disabled={page >= result.meta.totalPages || loading} onClick={() => setPage((p) => p + 1)} label="Next page">
-              <ChevronRight className="size-4" />
-            </PageButton>
-          </div>
+            {!rows.length && <EmptyRow colSpan={4}>{q ? `No one matches “${q}”.` : "Nobody here yet."}</EmptyRow>}
+          </Table>
         </div>
       )}
 
+      {meta && meta.totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-between text-sm text-stone">
+          <span>
+            Page {meta.page} of {meta.totalPages}
+          </span>
+          <div className="flex gap-2">
+            <Button className="size-9 px-0" aria-label="Previous page" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>
+              <ChevronLeft className="size-4" />
+            </Button>
+            <Button className="size-9 px-0" aria-label="Next page" disabled={page >= meta.totalPages || loading} onClick={() => setPage(page + 1)}>
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+        </div>
+      )}
       <p className="mt-6 text-center text-sm leading-6 text-stone">
-        From “Subscribe for legal insights” in the footer and on Insights. People leave through /unsubscribe or the
-        link in each email.
+        People leave through the unsubscribe page or the link in each email. You don&apos;t need to remove them here.
       </p>
 
       {open && (
-        <SubscriberPanel
+        <SubscriberDialog
           subscriber={open}
           onClose={() => setOpen(null)}
-          onRemoved={(email) => {
+          onRemoved={() => {
             setOpen(null);
-            setNotice(`Removed ${email} from the list.`);
-            void load();
+            showToast(`Removed ${open.email}. The request is logged.`);
+            void reload();
           }}
         />
       )}
-
-      {notice && (
-        <div role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-ink px-4 py-2.5 text-sm text-white shadow-lg">
-          {notice}
-        </div>
+      {exporting && meta && (
+        <ExportDialog
+          counts={meta.counts}
+          lastExportAt={meta.lastExportAt}
+          onClose={() => setExporting(false)}
+          onDone={() => {
+            setExporting(false);
+            showToast("Downloaded. Import it into the email platform.");
+            void reload();
+          }}
+        />
       )}
+      {toast}
     </div>
   );
 }
 
-function PageButton({ disabled, onClick, label, children }: { disabled: boolean; onClick: () => void; label: string; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      aria-label={label}
-      className="flex size-9 items-center justify-center rounded-lg border border-black/10 bg-white text-ink disabled:opacity-40 enabled:hover:bg-black/[0.03]"
-    >
-      {children}
-    </button>
+function pageName(path: string | null) {
+  if (!path) return "Not recorded";
+  return path === "/" ? "Home" : path;
+}
+
+function SubscriberStatus({ subscriber }: { subscriber: Subscriber }) {
+  return subscriber.status === "subscribed" ? (
+    <StatusPill tone="dot">Subscribed</StatusPill>
+  ) : (
+    <StatusPill tone="outline">Unsubscribed</StatusPill>
   );
 }
 
-/** One subscriber, with removal on request (the design's flow 2: open, confirm, done). */
-function SubscriberPanel({
-  subscriber,
+/** Which addresses to download. The usual choice, people who joined since last time, comes first. */
+function ExportDialog({
+  counts,
+  lastExportAt,
   onClose,
-  onRemoved,
+  onDone,
 }: {
-  subscriber: Subscriber;
+  counts: { subscribed: number; unsubscribed: number; joinedSinceLastExport: number };
+  lastExportAt: string | null;
   onClose: () => void;
-  onRemoved: (email: string) => void;
+  onDone: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [who, setWho] = useState<ExportWho>(lastExportAt ? "since_last_export" : "subscribed");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const choices: { value: ExportWho; label: string; count: number }[] = [
+    { value: "subscribed", label: "Everyone subscribed", count: counts.subscribed },
+    { value: "everyone", label: "Everyone, with the ones who left", count: counts.subscribed + counts.unsubscribed },
+  ];
+  if (lastExportAt) {
+    choices.unshift({
+      value: "since_last_export",
+      label: `New since the last export, ${fmtDate(lastExportAt)}`,
+      count: counts.joinedSinceLastExport,
+    });
+  }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  async function remove() {
+  async function download() {
     setBusy(true);
     setError(null);
     try {
-      await removeSubscriber(subscriber.id);
-      onRemoved(subscriber.email);
+      downloadBlob(await exportSubscribers(who), `spa-subscribers-${lagosDay(new Date())}.csv`);
+      onDone();
     } catch (err) {
-      setError(problem(err));
+      setError(errorText(err));
       setBusy(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="subscriber-title"
-        className="w-full max-w-[440px] rounded-2xl bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <h2 id="subscriber-title" className="break-all text-lg font-semibold">
-            {subscriber.email}
-          </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone rounded-md hover:bg-black/[0.05] hover:text-ink">
-            <X className="size-5" />
-          </button>
-        </div>
-        <dl className="mt-5 space-y-3 text-sm">
-          <Row label="Status" value="Subscribed" />
-          <Row label="Joined" value={fmt(subscriber.subscribedAt)} />
-          <Row
-            label="Consent"
-            value={subscriber.consent.given ? `Given ${fmt(subscriber.consent.at)}, text version ${subscriber.consent.textVersion}` : "Not recorded"}
-          />
-        </dl>
-
-        {confirming ? (
-          <div className="mt-6 rounded-xl border border-danger/20 bg-danger/5 p-4 text-sm">
-            <p className="font-medium">Remove {subscriber.email}?</p>
-            <p className="mt-1 text-stone">They stop getting the newsletter. They can subscribe again from the website.</p>
-            {error && <p className="mt-2 text-danger">{error}</p>}
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setConfirming(false)} className="h-9 rounded-lg border border-black/10 px-4 hover:bg-black/[0.03]">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={remove}
-                disabled={busy}
-                className="flex h-9 items-center gap-2 rounded-lg bg-danger px-4 font-medium text-white disabled:opacity-60 enabled:hover:bg-danger/90"
-              >
-                {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-                Remove
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirming(true)}
-            className="mt-6 flex h-10 items-center gap-2 rounded-lg border border-danger/30 px-4 text-sm font-medium text-danger hover:bg-danger/[0.05]"
-          >
-            <Trash2 className="size-4" aria-hidden /> Remove from list
-          </button>
-        )}
+    <Dialog
+      title="Export subscribers"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={download}>
+            {busy ? "Getting it ready…" : "Download"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        {choices.map((c) => (
+          <label key={c.value} className="flex cursor-pointer items-center gap-3 rounded-lg border border-black/15 px-3 py-2.5 text-[15px] hover:border-ink/40 has-[:checked]:border-ink">
+            <input type="radio" name="who" checked={who === c.value} onChange={() => setWho(c.value)} />
+            {c.label}
+            <span className="ml-auto text-sm text-stone">{c.count.toLocaleString("en-GB")}</span>
+          </label>
+        ))}
       </div>
-    </div>
+      <p className="mt-3 text-xs text-stone">A spreadsheet (CSV) that opens in Excel. Each export is logged.</p>
+      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+    </Dialog>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+/** One subscriber, with removal on request: open, confirm, done. */
+function SubscriberDialog({ subscriber, onClose, onRemoved }: { subscriber: Subscriber; onClose: () => void; onRemoved: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      await removeSubscriber(subscriber.id, note);
+      onRemoved();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  const { consent } = subscriber;
   return (
-    <div className="flex gap-4">
-      <dt className="w-20 shrink-0 text-stone">{label}</dt>
-      <dd>{value}</dd>
-    </div>
+    <Dialog title={subscriber.email} onClose={onClose}>
+      <InfoCard
+        title="Details"
+        rows={[
+          ["Status", <SubscriberStatus key="s" subscriber={subscriber} />],
+          ["Joined", fmtDate(subscriber.subscribedAt)],
+          ["Signed up on", pageName(subscriber.signedUpOn)],
+          ...(subscriber.unsubscribedAt ? ([["Left", fmtDate(subscriber.unsubscribedAt)]] as [string, string][]) : []),
+          ["Consent", consent.given ? `Given ${fmtDate(consent.at)}, wording ${consent.textVersion}` : "Not recorded"],
+        ]}
+      />
+      {confirming ? (
+        <div className="mt-6 rounded-xl border border-danger/20 bg-danger/5 p-4 text-sm">
+          <p className="font-medium">Remove them for good?</p>
+          <p className="mt-1 text-stone">
+            Their address and consent record are deleted, and this address can&apos;t sign up again. Only do this when they ask to be deleted.
+          </p>
+          <div className="mt-3">
+            <Field label="Note (optional)" hint="For the privacy log. Leave out their name and address.">
+              <input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} className={inputClass} placeholder="Asked by phone" />
+            </Field>
+          </div>
+          {error && <p className="mt-2 text-danger">{error}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button className="h-9 text-sm" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" className="h-9 text-sm" disabled={busy} onClick={remove}>
+              Remove for good
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button className="mt-6 text-sm text-danger" onClick={() => setConfirming(true)}>
+          <Trash2 className="size-4" aria-hidden /> Remove for good
+        </Button>
+      )}
+    </Dialog>
   );
 }
