@@ -21,7 +21,6 @@ import {
   trashLiveMedia,
   updateLiveMedia,
 } from "@/lib/admin/media-live";
-import { inviteLiveUser, listLiveUsers, updateLiveUser } from "@/lib/admin/settings-live";
 
 /**
  * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
@@ -423,66 +422,5 @@ export function fixBrokenLink(url: string, fix: LinkFix) {
     const places = brokenLinks.find((l) => l.url === url)?.places.length ?? 0;
     brokenLinks = brokenLinks.filter((l) => l.url !== url);
     return places;
-  });
-}
-
-// --- Users & roles ----------------------------------------------------------------------------------------
-
-export const ROLES = ["Super admin", "Communications editor", "Reviewer", "Author", "Intake", "HR"] as const;
-export type Role = (typeof ROLES)[number];
-
-/** What each role can do, for the "Roles and permissions" grid. */
-export const PERMISSIONS: { area: string; roles: Partial<Record<Role, "edit" | "review" | "view">> }[] = [
-  { area: "Website pages", roles: { "Super admin": "edit", "Communications editor": "edit", Reviewer: "review", Author: "view" } },
-  { area: "Insights & News", roles: { "Super admin": "edit", "Communications editor": "edit", Reviewer: "review", Author: "edit" } },
-  { area: "Careers and applications", roles: { "Super admin": "edit", HR: "edit" } },
-  { area: "Bookings and messages", roles: { "Super admin": "edit", Intake: "edit", Reviewer: "view" } },
-  { area: "Subscribers", roles: { "Super admin": "edit", "Communications editor": "view" } },
-  { area: "Media and shared blocks", roles: { "Super admin": "edit", "Communications editor": "edit", Author: "edit" } },
-  { area: "Users and site settings", roles: { "Super admin": "edit" } },
-];
-
-export type TeamUser = {
-  id: string;
-  name: string;
-  email: string;
-  role: Role;
-  lastActiveAt: string | null;
-  status: "active" | "invited" | "deactivated";
-  twoStep: boolean;
-};
-
-const users: TeamUser[] = [
-  { id: "u1", name: "Ada Nwosu", email: "ada@spaajibade.com", role: "Communications editor", lastActiveAt: daysAgo(0), status: "active", twoStep: true },
-  { id: "u2", name: "Dr. Babatunde Ajibade, SAN", email: "b.ajibade@spaajibade.com", role: "Reviewer", lastActiveAt: daysAgo(1), status: "active", twoStep: true },
-  { id: "u3", name: "Dr. John Onyido", email: "j.onyido@spaajibade.com", role: "Reviewer", lastActiveAt: daysAgo(0), status: "active", twoStep: false },
-  { id: "u4", name: "Associate", email: "associate@spaajibade.com", role: "Author", lastActiveAt: daysAgo(3), status: "active", twoStep: false },
-  { id: "u5", name: "Intake officer", email: "intake@spaajibade.com", role: "Intake", lastActiveAt: daysAgo(0), status: "active", twoStep: false },
-  { id: "u6", name: "HR officer", email: "hr@spaajibade.com", role: "HR", lastActiveAt: daysAgo(7), status: "active", twoStep: true },
-  { id: "u7", name: "IT lead", email: "it@spaajibade.com", role: "Super admin", lastActiveAt: daysAgo(14), status: "active", twoStep: true },
-];
-
-export function listUsers() {
-  if (!DEMO) return listLiveUsers();
-  return demo("Users & roles", () => users);
-}
-
-export function inviteUser(input: { name: string; email: string; role: Role }) {
-  if (!DEMO) return inviteLiveUser(input);
-  return demo("Users & roles", () => {
-    if (users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) throw new Error("Someone with that email is already a user.");
-    const u: TeamUser = { id: demoId(), ...input, lastActiveAt: null, status: "invited", twoStep: false };
-    users.push(u);
-    return u;
-  });
-}
-
-export function updateUser(id: string, patch: Partial<Pick<TeamUser, "role" | "status">>) {
-  if (!DEMO) return updateLiveUser(id, patch);
-  return demo("Users & roles", () => {
-    const u = users.find((x) => x.id === id);
-    if (!u) throw new Error("That user no longer exists.");
-    Object.assign(u, patch);
-    return u;
   });
 }

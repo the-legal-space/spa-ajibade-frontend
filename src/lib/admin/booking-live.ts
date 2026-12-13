@@ -1,7 +1,6 @@
 // "Discuss a Mandate" booking settings against the real API: the bookable lawyers and their hours
 // (/admin/booking-lawyers), and the meeting rules and emails (/admin/booking-settings). Both apply at once.
 
-import { API_BASE_URL } from "@/lib/env";
 import { adminJson } from "@/lib/admin/api";
 import {
   WEEKDAYS,
@@ -9,28 +8,14 @@ import {
   type EmailTemplate,
   type Hours,
   type MeetingRules,
-  type PersonOption,
   type Reminders,
   type TimeOff,
 } from "@/lib/admin/content";
+import { listPeople } from "@/lib/admin/directory";
 import { OFFICES } from "@/lib/admin/data";
 import { officeIdByName } from "@/lib/admin/inbox-live";
 
 const json = (body: unknown) => JSON.stringify(body);
-
-async function publicList<T>(path: string) {
-  const all: T[] = [];
-  for (let page = 1; ; page++) {
-    const res = await fetch(`${API_BASE_URL}${path}?page=${page}&pageSize=50`);
-    if (!res.ok) throw new Error("Couldn't load the list. Try again.");
-    const { data, meta } = (await res.json()) as {
-      data: T[];
-      meta?: { totalPages: number };
-    };
-    all.push(...data);
-    if (page >= (meta?.totalPages ?? 1)) return all;
-  }
-}
 
 // --- Lawyers -----------------------------------------------------------------------------------------------
 
@@ -131,16 +116,10 @@ export async function addLiveTimeOff(lawyerId: string, t: TimeOff) {
 }
 
 /** Everyone in Our People who isn't in bookings yet. */
-export async function listLivePeopleToAdd(): Promise<PersonOption[]> {
-  const people = await publicList<{
-    id: string;
-    displayName: string;
-    roleLabel: string;
-  }>("/people");
+export async function listLivePeopleToAdd() {
+  const people = await listPeople();
   const added = [...lawyerDocs.values()].map((l) => l.person?.displayName);
-  return people
-    .filter((p) => !added.includes(p.displayName))
-    .map((p) => ({ id: p.id, name: p.displayName, role: p.roleLabel }));
+  return people.filter((p) => !added.includes(p.name));
 }
 
 // --- Rules and emails --------------------------------------------------------------------------------------

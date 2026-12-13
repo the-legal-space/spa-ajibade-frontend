@@ -3,12 +3,8 @@
 
 import { getPage, listOtherPages, listPages } from "@/lib/admin/pages";
 import { listOpenings, listPosts } from "@/lib/admin/posts";
-import {
-  listBookings,
-  listMedia,
-  listMessages,
-  listUsers,
-} from "@/lib/admin/data";
+import { listBookings, listMedia, listMessages } from "@/lib/admin/data";
+import { listUsers } from "@/lib/admin/team";
 import { getGeneral, listBlocks, listChats } from "@/lib/admin/content";
 import { hasScreenData, setScreenData } from "@/lib/admin/screen-data";
 

@@ -30,7 +30,7 @@ import {
   type PrivacyOverview,
   type TrashItem,
 } from "@/lib/admin/content";
-import { listUsers, type TeamUser } from "@/lib/admin/data";
+import { listUsers, type TeamUser } from "@/lib/admin/team";
 import { LinkInput } from "@/components/admin/link-picker";
 import { MediaRow } from "@/components/admin/media-picker";
 import {

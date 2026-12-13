@@ -1,4 +1,4 @@
-// Users & roles, Site settings (general, notification emails, redirects, trash) and the top-bar search against
+// Site settings (general, notification emails, redirects, trash) and the top-bar search against
 // the real API. The screens keep the shapes they use in demo mode.
 
 import {
@@ -23,7 +23,6 @@ import type {
   TrashItem,
 } from "@/lib/admin/content";
 import { dashboardHref } from "@/lib/admin/links";
-import { type Role, type TeamUser } from "@/lib/admin/data";
 
 const json = (body: unknown) => JSON.stringify(body);
 
@@ -38,101 +37,6 @@ async function listAll<T>(path: string) {
     all.push(...data);
     if (page >= meta.totalPages) return all;
   }
-}
-
-// --- Users -------------------------------------------------------------------------------------------------
-
-const ROLE_KEYS: Record<Role, string> = {
-  "Super admin": "super_admin",
-  "Communications editor": "comms_editor",
-  Reviewer: "reviewer",
-  Author: "author",
-  Intake: "intake",
-  HR: "hr",
-};
-
-function roleLabel(key: string | undefined): Role {
-  const found = Object.entries(ROLE_KEYS).find(([, k]) => k === key);
-  return (found?.[0] as Role | undefined) ?? "Author";
-}
-
-type ApiUser = {
-  id: string;
-  username: string;
-  name: string;
-  email: string | null;
-  roles: string[];
-  status: TeamUser["status"];
-  twoFactorEnabled: boolean;
-  lastLoginAt: string | null;
-};
-
-function toUser(u: ApiUser): TeamUser {
-  return {
-    id: u.id,
-    name: u.name,
-    email: u.email ?? u.username,
-    role: roleLabel(u.roles[0]),
-    lastActiveAt: u.lastLoginAt,
-    status: u.status,
-    twoStep: u.twoFactorEnabled,
-  };
-}
-
-export async function listLiveUsers() {
-  const { data } = await adminJson<Page<ApiUser>>("/admin/users", {
-    query: { pageSize: 50 },
-    fresh: true,
-  });
-  return data.map(toUser);
-}
-
-/** Invites someone; the API emails them a link to set their password. Their username comes from their email. */
-export async function inviteLiveUser(input: {
-  name: string;
-  email: string;
-  role: Role;
-}) {
-  const local = input.email.split("@")[0]!.toLowerCase();
-  const username = /^[a-z]/.test(local)
-    ? local.replace(/[^a-z0-9._-]/g, "")
-    : `u${local.replace(/[^a-z0-9._-]/g, "")}`;
-  const { data } = await adminJson<{ data: ApiUser }>("/admin/users", {
-    method: "POST",
-    body: json({
-      email: input.email,
-      name: input.name,
-      username,
-      roles: [ROLE_KEYS[input.role]],
-      person: null,
-    }),
-  });
-  return toUser(data);
-}
-
-/** A role change or deactivate / reactivate, each through its own endpoint. */
-export async function updateLiveUser(
-  id: string,
-  patch: Partial<Pick<TeamUser, "role" | "status">>,
-) {
-  if (patch.role) {
-    await adminJson(`/admin/users/${id}/role`, {
-      method: "POST",
-      body: json({ role: ROLE_KEYS[patch.role], note: null }),
-    });
-  }
-  if (patch.status === "deactivated") {
-    await adminJson(`/admin/users/${id}/deactivate`, {
-      method: "POST",
-      body: json({ reassignTo: null }),
-    });
-  } else if (patch.status === "active") {
-    await adminJson(`/admin/users/${id}/reactivate`, { method: "POST" });
-  }
-  const { data } = await adminJson<{ data: ApiUser }>(`/admin/users/${id}`, {
-    fresh: true,
-  });
-  return toUser(data);
 }
 
 // --- Site settings -----------------------------------------------------------------------------------------

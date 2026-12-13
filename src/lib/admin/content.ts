@@ -43,6 +43,7 @@ import {
   saveLiveReminders,
   saveLiveRules,
 } from "@/lib/admin/booking-live";
+import { listPeople } from "@/lib/admin/directory";
 
 /**
  * Sample data for AI chats, shared blocks, site settings and global search, shaped after part 2 of the admin
@@ -318,8 +319,6 @@ export const listBlocks = async () => (DEMO ? demo("Shared blocks", () => BLOCKS
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] as const;
 export type Hours = { day: (typeof WEEKDAYS)[number]; from: string; to: string; off: boolean };
 export type TimeOff = { id: string; from: string; to: string; type: "Leave" | "Court" | "Other" };
-/** Someone from Our People who can be made bookable. */
-export type PersonOption = { id: string; name: string; role: string };
 export type Bookable = {
   id: string;
   /** Their Our People profile, when they're being added. */
@@ -373,12 +372,7 @@ export const saveEmail = (e: EmailTemplate) => !DEMO ? saveLiveEmail(e) : demo("
 export const saveReminders = (r: Reminders) => !DEMO ? saveLiveReminders(r) : demo("Saving reminders", () => (REMINDERS = r));
 /** Who can be added to Select Staff. */
 export const listPeopleToAdd = () =>
-  DEMO
-    ? demo("Our People", (): PersonOption[] => [
-        { id: "p-faruq", name: "Faruq Anifowose", role: "Associate" },
-        { id: "p-sandra", name: "Sandra Eke", role: "Senior Associate" },
-      ])
-    : listLivePeopleToAdd();
+  DEMO ? listPeople().then((people) => people.filter((p) => !BOOKABLE.some((l) => l.name === p.name))) : listLivePeopleToAdd();
 /** Adds time off, and says how many bookings the lawyer already has then. */
 export async function addTimeOff(l: Bookable, t: TimeOff) {
   if (!DEMO) return addLiveTimeOff(l.id, t);
