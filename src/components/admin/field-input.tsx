@@ -19,6 +19,7 @@ import {
   type PickOption,
 } from "@/lib/admin/pick-options";
 import { CmsIcon } from "@/components/ui/icon";
+import { LegalBlocksField } from "@/components/admin/legal-blocks-field";
 import { LinkInput } from "@/components/admin/link-picker";
 import { MediaPickDialog, MediaRow } from "@/components/admin/media-picker";
 import { RichText } from "@/components/admin/rich-text";
@@ -84,6 +85,8 @@ export function FieldInput({ field, onChange }: Props) {
       return <PickField field={field} onChange={onChange} />;
     case "rows":
       return <RowsField field={field} onChange={onChange} />;
+    case "blocks":
+      return <LegalBlocksField field={field} onChange={onChange} />;
     case "icon":
       return <IconField field={field} onChange={onChange} />;
   }
@@ -268,7 +271,8 @@ function ItemButtons({
   count: number;
   name: string;
   onMove: (by: number) => void;
-  onRemove: () => void;
+  /** Left out when the list's items can't be removed. */
+  onRemove?: () => void;
 }) {
   const button =
     "rounded-md p-1 text-stone hover:bg-black/[0.05] hover:text-ink disabled:opacity-30";
@@ -296,14 +300,16 @@ function ItemButtons({
           </button>
         </>
       )}
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${name}`}
-        className={button}
-      >
-        <X className="size-4" />
-      </button>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${name}`}
+          className={button}
+        >
+          <X className="size-4" />
+        </button>
+      )}
     </span>
   );
 }
@@ -627,10 +633,14 @@ function RowsField({ field, onChange }: Props) {
                     set(moved(rows, i, by));
                     setOpen(null);
                   }}
-                  onRemove={() => {
-                    set(rows.filter((_, x) => x !== i));
-                    setOpen(null);
-                  }}
+                  onRemove={
+                    field.fixed
+                      ? undefined
+                      : () => {
+                          set(rows.filter((_, x) => x !== i));
+                          setOpen(null);
+                        }
+                  }
                 />
               </div>
               {open === i && (
@@ -651,14 +661,16 @@ function RowsField({ field, onChange }: Props) {
             </li>
           );
         })}
-        <li className="p-2">
-          <AddButton
-            label={`Add ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`}
-            full={!!field.limit && rows.length >= field.limit}
-            limit={field.limit}
-            onClick={add}
-          />
-        </li>
+        {!field.fixed && (
+          <li className="p-2">
+            <AddButton
+              label={`Add ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`}
+              full={!!field.limit && rows.length >= field.limit}
+              limit={field.limit}
+              onClick={add}
+            />
+          </li>
+        )}
       </ul>
     </Group>
   );

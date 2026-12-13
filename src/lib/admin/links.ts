@@ -2,7 +2,7 @@
 
 import { adminJson } from "@/lib/admin/api";
 import { DEMO } from "@/lib/admin/demo";
-import { PAGE_KEYS } from "@/lib/admin/pages-live";
+import { pageIdFor } from "@/lib/admin/pages-live";
 
 export type LinkTarget = {
   group: "Pages" | "Sections" | "Practice areas" | "People" | "Insights";
@@ -103,8 +103,7 @@ function pageEditor(key: string) {
   if (key === "home" || key === "about") return `/admin/pages/${key}/`;
   if (key === "responsible-business") return "/admin/responsible-business/";
   if (key === "offices") return "/admin/offices/";
-  const id = Object.entries(PAGE_KEYS).find(([, k]) => k === key)?.[0] ?? key;
-  return `/admin/pages/edit/?id=${id}`;
+  return `/admin/pages/edit/?id=${pageIdFor(key)}`;
 }
 
 /** "/content/people/123" or "/pages/home#heroSlides" as the screen here that opens it. */

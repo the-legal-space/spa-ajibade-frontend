@@ -2,6 +2,7 @@
 // picker works whatever the signed-in person's permissions are.
 
 import { API_BASE_URL } from "@/lib/env";
+import { clearAdminCache } from "@/lib/admin/api";
 import { DEMO } from "@/lib/admin/demo";
 
 export type PersonOption = { id: string; name: string; role: string };
@@ -64,4 +65,11 @@ export function listAreas() {
   );
   areas.catch(() => (areas = null));
   return areas;
+}
+
+/** Someone or an area was added, removed or moved: read the lists again next time. */
+export function forgetDirectory() {
+  people = null;
+  areas = null;
+  clearAdminCache();
 }

@@ -1,687 +1,600 @@
-// People and practice areas against the real API (/admin/content/people and /admin/content/practice-areas).
-//
-// Each record is shown in the page editor as a few sections of fields. Every field is mapped to the record by
-// hand below, so it's clear what saving changes. Anything the editor doesn't show (publications, recognition,
-// picked ids) is kept as it was and sent back untouched.
+// People and practice areas in the API (/admin/content/people and /admin/content/practice-areas): their
+// sections, their lists, and the things only they can do (leaving the firm, copying, archiving).
 
+import { adminJson } from "@/lib/admin/api";
+import { forgetDirectory, listAreas } from "@/lib/admin/directory";
 import {
-  adminJson,
-  discardDraft,
-  getVersion,
-  listVersions,
-  publishDoc,
-  restoreVersion,
-  saveDoc,
-  type DraftState,
-  type Editable,
-  type Page,
-} from "@/lib/admin/api";
-import type {
-  PageVersion,
-  PersonGroup,
-  Section,
-  SectionField,
-  SitePage,
-} from "@/lib/admin/pages";
+  readFields,
+  refsFrom,
+  writeFields,
+  type FieldDef,
+} from "@/lib/admin/fields";
+import { listAll } from "@/lib/admin/pick-options";
+import type { PersonGroup, Section, SitePage } from "@/lib/admin/pages";
+import {
+  makeSection,
+  pageState,
+  type LiveDoc,
+  type LiveKind,
+} from "@/lib/admin/sections";
 
 type ContentKind = "person" | "practice-area";
-
-type ContentDoc = Editable & {
-  slug: string;
-  status: "draft" | "published";
-  publishedAt: string | null;
-  updatedAt: string;
-  draftState: DraftState;
-  [key: string]: unknown;
-};
 
 const API_PATH: Record<ContentKind, string> = {
   person: "/admin/content/people",
   "practice-area": "/admin/content/practice-areas",
 };
 
-// Fields the API returns but doesn't take back.
-const NOT_WRITABLE = ["status", "order", "legacy"];
-
 // Our page ids carry the kind, so the editor knows which API to ask: "person-<id>", "practice-area-<id>".
 const ID_PATTERN = /^(person|practice-area)-([a-f0-9]{24})$/;
 
-export function isContentId(id: string) {
-  return ID_PATTERN.test(id);
-}
+export const isContentId = (id: string) => ID_PATTERN.test(id);
 
-export function isContentPage(page: SitePage) {
-  return isContentId(page.id);
-}
+/** The API's own id, from ours. */
+export const recordId = (id: string) => id.slice(-24);
 
-function parseId(id: string) {
-  const match = ID_PATTERN.exec(id);
-  if (!match) throw new Error("This page can't be edited here.");
-  const kind = match[1] as ContentKind;
-  return { kind, path: `${API_PATH[kind]}/${match[2]}` };
-}
+// --- Roles -------------------------------------------------------------------------------------------------
 
-// --- Roles ----------------------------------------------------------------------------------------------
+export const ROLES: [role: string, name: string, group: PersonGroup][] = [
+  ["managing_partner", "Managing Partner", "Management"],
+  ["executive", "Executive", "Management"],
+  ["partner", "Partner", "Partners"],
+  ["associate_partner", "Associate Partner", "Partners"],
+  ["senior_associate", "Senior Associate", "Associates"],
+  ["associate", "Associate", "Associates"],
+  ["trainee_associate", "Trainee Associate", "Associates"],
+  ["consultant", "Consultant", "Consultants"],
+];
 
-const ROLE_LABELS: Record<string, string> = {
-  managing_partner: "Managing Partner",
-  partner: "Partner",
-  executive: "Executive",
-  associate_partner: "Associate Partner",
-  senior_associate: "Senior Associate",
-  associate: "Associate",
-  trainee_associate: "Trainee Associate",
-  consultant: "Consultant",
+// --- What can be edited ------------------------------------------------------------------------------------
+
+type SectionDef = {
+  id: string;
+  title: string;
+  look: Section["look"];
+  fields: FieldDef[];
 };
 
-const ROLE_GROUPS: Record<string, PersonGroup> = {
-  managing_partner: "Management",
-  executive: "Management",
-  partner: "Partners",
-  associate_partner: "Partners",
-  senior_associate: "Associates",
-  associate: "Associates",
-  trainee_associate: "Associates",
-  consultant: "Consultants",
+const PERSON_SECTIONS: SectionDef[] = [
+  {
+    id: "header",
+    title: "Header",
+    look: "profile",
+    fields: [
+      {
+        key: "honorific",
+        label: "Title",
+        type: "text",
+        hint: "Dr., Mr., Mrs. or empty.",
+      },
+      { key: "firstName", label: "First name", type: "text", required: true },
+      { key: "lastName", label: "Last name", type: "text", required: true },
+      {
+        key: "postNominals",
+        label: "Letters after the name",
+        type: "text",
+        hint: "For example SAN, FCIArb.",
+      },
+      {
+        key: "role",
+        label: "Role",
+        type: "choice",
+        options: ROLES.map(([role, name]) => [role, name]),
+        hint: "Decides their tab on Our People.",
+      },
+      {
+        key: "jobTitle",
+        label: "Show this title instead of the role (optional)",
+        type: "text",
+        max: 80,
+        hint: "For example Chief Operating Officer.",
+      },
+      {
+        key: "photo",
+        label: "Portrait",
+        type: "image",
+        hint: "On the firm's backdrop, shoulders up.",
+      },
+      {
+        key: "featuredInLeadership",
+        label: "Management: show on Home and in the Management tab",
+        type: "toggle",
+      },
+    ],
+  },
+  {
+    id: "contact",
+    title: "Practice and contact",
+    look: "contacts",
+    fields: [
+      {
+        key: "practiceAreas",
+        label: "Practice areas",
+        type: "pick",
+        from: "areas",
+      },
+      {
+        key: "primaryPracticeArea",
+        label: "Main practice area",
+        type: "pick",
+        from: "areas",
+        single: true,
+      },
+      {
+        key: "office",
+        label: "Office",
+        type: "pick",
+        from: "offices",
+        single: true,
+      },
+      { key: "email", label: "Email", type: "text", hint: "Shown publicly." },
+      { key: "linkedinUrl", label: "LinkedIn", type: "text" },
+      { key: "instagramUrl", label: "Instagram", type: "text" },
+    ],
+  },
+  {
+    id: "bio",
+    title: "Biography",
+    look: "text",
+    fields: [
+      { key: "bio", label: "Biography", type: "rich" },
+      { key: "cardBio", label: "Short version for their card", type: "long" },
+      { key: "quote", label: "Quote", type: "long" },
+    ],
+  },
+  {
+    id: "education",
+    title: "Education and memberships",
+    look: "list",
+    fields: [
+      { key: "education.intro", label: "Intro", type: "long" },
+      {
+        key: "education.entries",
+        label: "Education",
+        type: "rows",
+        rowName: "qualification",
+        columns: [
+          {
+            key: "qualification",
+            label: "Qualification",
+            type: "text",
+            required: true,
+          },
+          { key: "year", label: "Year", type: "number" },
+        ],
+      },
+      { key: "memberships", label: "Memberships", type: "list" },
+    ],
+  },
+  {
+    id: "publications",
+    title: "Publications",
+    look: "grid",
+    fields: [
+      {
+        key: "publications",
+        label: "Publications",
+        type: "rows",
+        rowName: "publication",
+        hint: "With none here, their profile shows their latest insights.",
+        columns: [
+          { key: "title", label: "Title", type: "text", required: true },
+          {
+            key: "insight",
+            label: "One of our posts (optional)",
+            type: "pick",
+            from: "posts",
+            single: true,
+          },
+          { key: "publisher", label: "Where it appeared", type: "text" },
+          { key: "url", label: "Link", type: "text", hint: "https://" },
+          { key: "document", label: "PDF to download", type: "document" },
+          { key: "year", label: "Year", type: "number" },
+          { key: "label", label: "Practice area or label", type: "text" },
+          {
+            key: "date",
+            label: "Date, as it should read",
+            type: "text",
+            hint: "For example September 2025.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "recognition",
+    title: "Recognition",
+    look: "quote",
+    fields: [
+      {
+        key: "recognition",
+        label: "What the rankings say",
+        type: "rows",
+        rowName: "quote",
+        limit: 20,
+        columns: [
+          {
+            key: "quote",
+            label: "Quote, word for word",
+            type: "long",
+            max: 1000,
+            required: true,
+          },
+          {
+            key: "source",
+            label: "Source",
+            type: "text",
+            max: 200,
+            required: true,
+          },
+          { key: "year", label: "Year", type: "number" },
+        ],
+      },
+    ],
+  },
+];
+
+const AREA_SECTIONS: SectionDef[] = [
+  {
+    id: "hero",
+    title: "Header",
+    look: "hero",
+    fields: [
+      { key: "title", label: "Title", type: "text", required: true },
+      {
+        key: "shortLabel",
+        label: "Short name",
+        type: "text",
+        required: true,
+        hint: "For tabs and chips where the full title is too long.",
+      },
+      { key: "heroIntro", label: "Intro", type: "long", required: true },
+      { key: "image", label: "Picture on its card", type: "image" },
+      { key: "heroImages", label: "Pictures in the header", type: "images" },
+    ],
+  },
+  {
+    id: "summaries",
+    title: "Card texts",
+    look: "text",
+    fields: [
+      {
+        key: "summary",
+        label: "On the Practice Areas page",
+        type: "long",
+        required: true,
+      },
+      { key: "homeSummary", label: "On Home", type: "long", required: true },
+    ],
+  },
+  {
+    id: "overview",
+    title: "Overview",
+    look: "text",
+    fields: [{ key: "overview", label: "Overview", type: "long" }],
+  },
+  {
+    id: "services",
+    title: "Core services",
+    look: "list",
+    fields: [
+      {
+        key: "coreServices",
+        label: "Services, in order",
+        type: "rows",
+        rowName: "service",
+        limit: 6,
+        columns: [
+          { key: "title", label: "Service", type: "text", required: true },
+          {
+            key: "description",
+            label: "One sentence about it",
+            type: "long",
+            required: true,
+          },
+          { key: "icon", label: "Icon", type: "icon" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "approach",
+    title: "Our approach",
+    look: "text",
+    fields: [
+      { key: "approach.text", label: "Text", type: "long", required: true },
+      { key: "approach.points", label: "Points", type: "list" },
+    ],
+  },
+  {
+    id: "industries",
+    title: "Industries",
+    look: "grid",
+    fields: [
+      {
+        key: "industries",
+        label: "Industries, in order",
+        type: "pick",
+        from: "industries",
+      },
+    ],
+  },
+  {
+    id: "contacts",
+    title: "Key contacts",
+    look: "contacts",
+    fields: [
+      {
+        key: "keyContacts",
+        label: "Key contacts, in order",
+        type: "pick",
+        from: "people",
+        limit: 6,
+        hint: "The first one is the main contact. Their profiles are kept in step.",
+      },
+    ],
+  },
+  {
+    id: "insights",
+    title: "Recent publications",
+    look: "grid",
+    fields: [
+      {
+        key: "pinnedPublications",
+        label: "Posts to show first, in order",
+        type: "pick",
+        from: "posts",
+        limit: 6,
+        hint: "Posts tagged with this area follow by themselves.",
+      },
+    ],
+  },
+  {
+    id: "placement",
+    title: "Where it shows",
+    look: "text",
+    fields: [
+      { key: "featuredOnHome", label: "Show on Home", type: "toggle" },
+      { key: "homeOrder", label: "Its place on Home", type: "number" },
+      { key: "showInFooter", label: "Show in the footer", type: "toggle" },
+    ],
+  },
+];
+
+const SLUG: FieldDef = {
+  key: "slug",
+  label: "Address",
+  type: "text",
+  required: true,
+  hint: "The last part of the link. The old address sends people to the new one.",
 };
+const AREA_SETTINGS: FieldDef[] = [
+  SLUG,
+  {
+    key: "seo.title",
+    label: "Title in search results",
+    type: "text",
+    max: 70,
+    hint: "Leave empty to use the area's name.",
+  },
+  {
+    key: "seo.description",
+    label: "Description for search and link previews",
+    type: "long",
+    max: 160,
+  },
+];
 
-function roleFromLabel(label: string) {
-  const wanted = label.trim().toLowerCase();
-  for (const [role, roleLabel] of Object.entries(ROLE_LABELS)) {
-    if (roleLabel.toLowerCase() === wanted) return role;
-  }
-  const allowed = Object.values(ROLE_LABELS).join(", ");
-  throw new Error(`“${label}” isn't a role. Use one of: ${allowed}.`);
-}
+// --- Record → page -----------------------------------------------------------------------------------------
 
-// --- Practice area names, for people's areas ---------------------------------------------------------------
-
-type AreaName = { id: string; title: string };
-let areaNames: Promise<AreaName[]> | null = null;
-
-function loadAreaNames() {
-  if (!areaNames) {
-    areaNames = listAll("practice-area").then((docs) =>
-      docs.map((doc) => ({ id: doc.id, title: String(doc.title ?? "") })),
-    );
-    // Try again next time if this one fails.
-    areaNames.catch(() => (areaNames = null));
-  }
-  return areaNames;
-}
-
-function areaIdsFromTitles(text: string, areas: AreaName[]) {
-  const titles = text
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
-  return titles.map((title) => {
-    const area = areas.find(
-      (a) => a.title.toLowerCase() === title.toLowerCase(),
-    );
-    if (!area) throw new Error(`There's no practice area called “${title}”.`);
-    return area.id;
-  });
-}
-
-// --- Small helpers -----------------------------------------------------------------------------------------
-
-const field = (
-  key: string,
-  label: string,
-  value: unknown,
-  type: SectionField["type"] = "text",
-  extra: Partial<SectionField> = {},
-): SectionField => ({
-  key,
-  label,
-  type,
-  value: value == null ? "" : String(value),
-  ...extra,
-});
-
-const yesNo = (value: unknown) => (value ? "yes" : "no");
-const isYes = (value: string) => /^(yes|y|true|on|1)$/i.test(value.trim());
-const lines = (value: string) =>
-  value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-// Empty text goes back as null, the way the API stores "not set".
-const orNull = (value: string) => (value.trim() === "" ? null : value);
-
-function imageField(
-  key: string,
-  label: string,
-  mediaId: unknown,
-  doc: ContentDoc,
-  hint?: string,
-) {
-  const media =
-    typeof mediaId === "string" ? doc._expanded?.[mediaId] : undefined;
-  if (media?.kind !== "media") {
-    return field(key, label, "", "image", { hint });
-  }
-  const name = media.url.split("/").pop() ?? "";
-  const value = media.alt ? `${name} · ${media.alt}` : name;
-  return field(key, label, value, "image", { src: media.url, hint });
-}
-
-function personName(personId: unknown, doc: ContentDoc) {
-  if (typeof personId !== "string") return "";
-  const person = doc._expanded?.[personId];
-  return person?.kind === "person" ? person.displayName : "";
-}
-
-function section(
-  id: string,
-  title: string,
-  look: Section["look"],
-  fields: SectionField[],
-  extra: Partial<Section> = {},
-): Section {
-  return {
-    id,
-    title,
-    look,
-    summary: fields.find((f) => f.type === "text" && f.value)?.value ?? "",
-    state: "live",
-    fields,
-    ...extra,
-  };
-}
-
-const valueOf = (sections: Section[], sectionId: string, key: string) =>
-  sections.find((s) => s.id === sectionId)?.fields.find((f) => f.key === key)
-    ?.value;
-
-// --- People ------------------------------------------------------------------------------------------------
-
-function displayName(doc: ContentDoc) {
+function displayName(doc: LiveDoc) {
   const name = [doc.honorific, doc.firstName, doc.lastName]
     .filter(Boolean)
     .join(" ");
   return doc.postNominals ? `${name}, ${doc.postNominals}` : name;
 }
 
-function personSections(doc: ContentDoc, areas: AreaName[]): Section[] {
-  const areaTitles = ((doc.practiceAreas as string[]) ?? [])
-    .map((id) => areas.find((a) => a.id === id)?.title ?? "")
-    .filter(Boolean)
-    .join(", ");
-  const education = (doc.education ?? {}) as {
-    intro?: string | null;
-    entries?: { qualification: string; year: number | null }[];
-  };
-  const publications = (doc.publications as unknown[]) ?? [];
-  const recognition = (doc.recognition as unknown[]) ?? [];
-
-  return [
-    section("header", "Header", "profile", [
-      field("honorific", "Title", doc.honorific, "text", {
-        hint: "Dr., Mr., Mrs. or empty.",
-      }),
-      field("firstName", "First name", doc.firstName),
-      field("lastName", "Last name", doc.lastName),
-      field("postNominals", "Post-nominals", doc.postNominals, "text", {
-        hint: "For example SAN, FCIArb.",
-      }),
-      field("role", "Role", ROLE_LABELS[String(doc.role)] ?? doc.role, "text", {
-        hint: `Decides the tab on Our People: ${Object.values(ROLE_LABELS).join(", ")}.`,
-      }),
-      field("jobTitle", "Job title", doc.jobTitle, "text", {
-        hint: "Shown instead of the role, such as Chief Operating Officer. Leave empty to show the role.",
-      }),
-      imageField(
-        "portrait",
-        "Portrait",
-        doc.photo,
-        doc,
-        "Portraits use the firm's backdrop, shoulders up, 4:5. Change it in Media.",
-      ),
-      field(
-        "featuredInLeadership",
-        "Show in Our People on Home",
-        yesNo(doc.featuredInLeadership),
-      ),
-    ]),
-    section("contact", "Practice and contact", "contacts", [
-      field("areas", "Practice areas", areaTitles, "text", {
-        hint: "Practice area names, separated by commas.",
-      }),
-      field("email", "Email", doc.email),
-      field("linkedin", "LinkedIn", doc.linkedinUrl),
-      field("instagram", "Instagram", doc.instagramUrl),
-    ]),
-    section("card", "Card", "text", [
-      field("cardBio", "Short bio on their card", doc.cardBio, "long"),
-    ]),
-    section("bio", "Biography", "text", [
-      field("bio", "Biography", doc.bio, "long"),
-    ]),
-    section("quote", "Quote", "quote", [
-      field("quote", "Quote", doc.quote, "long"),
-    ]),
-    section("education", "Education", "list", [
-      field("intro", "Intro", education.intro, "long"),
-      field(
-        "entries",
-        "Qualifications",
-        (education.entries ?? [])
-          .map((e) =>
-            e.year ? `${e.qualification}, ${e.year}` : e.qualification,
-          )
-          .join("\n"),
-        "list",
-        { hint: "One per line, with the year after a comma." },
-      ),
-    ]),
-    section("memberships", "Memberships", "list", [
-      field(
-        "memberships",
-        "Memberships",
-        ((doc.memberships as string[]) ?? []).join("\n"),
-        "list",
-        { hint: "One per line." },
-      ),
-    ]),
-    section("publications", "Publications and recognition", "grid", [], {
-      automatic: true,
-      summary: `${publications.length} publications · ${recognition.length} recognition quotes`,
-    }),
-  ];
-}
-
-function applyPersonSections(
-  doc: ContentDoc,
-  sections: Section[],
-  areas: AreaName[],
-) {
-  const next = structuredClone(doc);
-  const get = (sectionId: string, key: string) =>
-    valueOf(sections, sectionId, key);
-
-  const text: [string, string, string][] = [
-    ["header", "honorific", "honorific"],
-    ["header", "postNominals", "postNominals"],
-    ["header", "jobTitle", "jobTitle"],
-    ["contact", "email", "email"],
-    ["contact", "linkedin", "linkedinUrl"],
-    ["contact", "instagram", "instagramUrl"],
-    ["card", "cardBio", "cardBio"],
-    ["bio", "bio", "bio"],
-    ["quote", "quote", "quote"],
-  ];
-  for (const [sectionId, key, docKey] of text) {
-    const value = get(sectionId, key);
-    if (value !== undefined) next[docKey] = orNull(value);
-  }
-
-  const firstName = get("header", "firstName");
-  if (firstName !== undefined) next.firstName = firstName.trim();
-  const lastName = get("header", "lastName");
-  if (lastName !== undefined) next.lastName = lastName.trim();
-
-  const role = get("header", "role");
-  if (role !== undefined && role !== ROLE_LABELS[String(doc.role)]) {
-    next.role = roleFromLabel(role);
-  }
-  const featured = get("header", "featuredInLeadership");
-  if (featured !== undefined) next.featuredInLeadership = isYes(featured);
-
-  const areaText = get("contact", "areas");
-  if (areaText !== undefined) {
-    next.practiceAreas = areaIdsFromTitles(areaText, areas);
-  }
-
-  const intro = get("education", "intro");
-  const entries = get("education", "entries");
-  if (intro !== undefined || entries !== undefined) {
-    next.education = {
-      intro: orNull(intro ?? ""),
-      entries: lines(entries ?? "").map((line) => {
-        const match = /^(.*),\s*(\d{4})$/.exec(line);
-        return match
-          ? { qualification: (match[1] ?? "").trim(), year: Number(match[2]) }
-          : { qualification: line, year: null };
-      }),
-    };
-  }
-
-  const memberships = get("memberships", "memberships");
-  if (memberships !== undefined) next.memberships = lines(memberships);
-
-  return next;
-}
-
-// --- Practice areas ----------------------------------------------------------------------------------------
-
-function practiceSections(doc: ContentDoc): Section[] {
-  const services =
-    (doc.coreServices as { title: string; description: string }[]) ?? [];
-  const approach = doc.approach as { text: string; points: string[] } | null;
-  const contacts = [doc.lead, ...((doc.keyContacts as string[]) ?? [])]
-    .map((id) => personName(id, doc))
-    .filter(Boolean);
-
-  return [
-    section("hero", "Hero", "hero", [
-      field("headline", "Title", doc.title),
-      field("shortLabel", "Short label", doc.shortLabel, "text", {
-        hint: "Used in tabs and chips where the full title is too long.",
-      }),
-      field("intro", "Intro", doc.heroIntro, "long"),
-      imageField("image", "Image", doc.image, doc, "Change it in Media."),
-    ]),
-    section("summaries", "Summaries", "text", [
-      field("text", "Summary on the Practice Areas page", doc.summary, "long"),
-      field("homeSummary", "Summary on Home", doc.homeSummary, "long"),
-    ]),
-    section("overview", "Overview", "text", [
-      field("text", "Overview", doc.overview, "long"),
-    ]),
-    section("services", "Core services", "list", [
-      field(
-        "services",
-        "Services",
-        services
-          .map((s) =>
-            s.description ? `${s.title} — ${s.description}` : s.title,
-          )
-          .join("\n"),
-        "list",
-        {
-          hint: "One per line: the service, then “ — ” and a sentence about it.",
-        },
-      ),
-    ]),
-    section("approach", "Our approach", "text", [
-      field("text", "Text", approach?.text, "long"),
-      field("points", "Points", (approach?.points ?? []).join("\n"), "list", {
-        hint: "One per line.",
-      }),
-    ]),
-    section("contacts", "Key contacts", "contacts", [], {
-      automatic: true,
-      summary: contacts.length ? contacts.join(", ") : "No key contacts picked",
-      items: contacts.map((name) => ({ title: name })),
-    }),
-    section("placement", "Where it shows", "text", [
-      field("featuredOnHome", "Show on Home", yesNo(doc.featuredOnHome)),
-      field("showInFooter", "Show in the footer", yesNo(doc.showInFooter)),
-    ]),
-    section("insights", "Related insights", "grid", [], {
-      automatic: true,
-      summary: "Posts tagged with this area",
-    }),
-  ];
-}
-
-function applyPracticeSections(doc: ContentDoc, sections: Section[]) {
-  const next = structuredClone(doc);
-  const get = (sectionId: string, key: string) =>
-    valueOf(sections, sectionId, key);
-
-  const title = get("hero", "headline");
-  if (title !== undefined) next.title = title.trim();
-  const shortLabel = get("hero", "shortLabel");
-  if (shortLabel !== undefined) next.shortLabel = shortLabel.trim();
-  const intro = get("hero", "intro");
-  if (intro !== undefined) next.heroIntro = intro;
-  const summary = get("summaries", "text");
-  if (summary !== undefined) next.summary = summary;
-  const homeSummary = get("summaries", "homeSummary");
-  if (homeSummary !== undefined) next.homeSummary = homeSummary;
-  const overview = get("overview", "text");
-  if (overview !== undefined) next.overview = orNull(overview);
-
-  const services = get("services", "services");
-  if (services !== undefined) {
-    const old =
-      (doc.coreServices as { title: string; icon: string | null }[]) ?? [];
-    next.coreServices = lines(services).map((line) => {
-      const [first = "", ...rest] = line.split(" — ");
-      const serviceTitle = first.trim();
-      const kept = old.find((s) => s.title === serviceTitle);
-      return {
-        title: serviceTitle,
-        description: rest.join(" — ").trim(),
-        icon: kept?.icon ?? null,
-      };
-    });
-  }
-
-  const approachText = get("approach", "text");
-  const points = get("approach", "points");
-  if (approachText !== undefined || points !== undefined) {
-    const pointList = lines(points ?? "");
-    next.approach =
-      !approachText?.trim() && pointList.length === 0
-        ? null
-        : { text: approachText ?? "", points: pointList };
-  }
-
-  const onHome = get("placement", "featuredOnHome");
-  if (onHome !== undefined) next.featuredOnHome = isYes(onHome);
-  const inFooter = get("placement", "showInFooter");
-  if (inFooter !== undefined) next.showInFooter = isYes(inFooter);
-
-  return next;
-}
-
-// --- Record → page -----------------------------------------------------------------------------------------
-
-function toSitePage(
-  kind: ContentKind,
-  doc: ContentDoc,
-  areas: AreaName[],
-  versions: PageVersion[] = [],
-): SitePage {
+function toPage(kind: ContentKind, doc: LiveDoc): SitePage {
   const isPerson = kind === "person";
-  const title = isPerson ? displayName(doc) : String(doc.title ?? "");
-  const scheduled = doc.draftState?.scheduledFor;
+  const refs = refsFrom(doc._expanded);
+  const defs = isPerson ? PERSON_SECTIONS : AREA_SECTIONS;
+  const settings = isPerson ? [SLUG] : AREA_SETTINGS;
   const seo = doc.seo as { description?: string | null } | undefined;
 
   const page: SitePage = {
     id: `${kind}-${doc.id}`,
     kind,
-    title,
-    path: isPerson
-      ? `/our-people/${doc.slug}/`
-      : `/practice-areas/${doc.slug}/`,
-    status: scheduled
-      ? "scheduled"
-      : doc.status === "published"
-        ? "live"
-        : "draft",
-    scheduledFor: scheduled ?? undefined,
-    publishedAt: doc.publishedAt ?? doc.updatedAt,
-    publishedBy: versions[0]?.by ?? "—",
-    description: isPerson
-      ? String(doc.cardBio ?? "")
-      : (seo?.description ?? ""),
-    sections: isPerson ? personSections(doc, areas) : practiceSections(doc),
-    versions,
-    hasDraft: !!doc.draftState?.hasDraft,
-    raw: doc,
+    title: isPerson ? displayName(doc) : String(doc.title ?? ""),
+    path: isPerson ? `/people/${doc.slug}/` : `/practice-areas/${doc.slug}/`,
+    description: String((isPerson ? doc.cardBio : seo?.description) ?? ""),
+    sections: defs.map((def) =>
+      makeSection(
+        def.id,
+        def.title,
+        def.look,
+        readFields(def.fields, doc, refs),
+      ),
+    ),
+    settings: readFields(settings, doc, refs),
     fixedLayout: true,
+    ...pageState(doc),
   };
 
+  const wasLive = page.status === "draft" && !!doc.publishedAt;
+  if (doc.leftAt) page.badge = "Left the firm";
+  else if (wasLive) page.badge = isPerson ? "Off the site" : "Archived";
+
   if (isPerson) {
-    const role = String(doc.role);
+    const role = ROLES.find(([key]) => key === doc.role);
     page.meta = {
-      group: ROLE_GROUPS[role] ?? "Associates",
-      title: String(doc.jobTitle || ROLE_LABELS[role] || ""),
-      areas: valueOf(page.sections, "contact", "areas") ?? "",
+      group: role?.[2] ?? "Associates",
+      title: String(doc.jobTitle || role?.[1] || ""),
     };
-  }
-  if (page.hasDraft) {
-    for (const s of page.sections) s.state = "draft";
+  } else {
+    const posts = Number(doc.taggedPosts ?? 0);
+    const contacts = ((doc.keyContacts as string[]) ?? [])
+      .map((id) => refs[id]?.name)
+      .filter(Boolean);
+    page.meta = {
+      contacts: contacts.join(", "),
+      posts: posts === 1 ? "1 post" : `${posts} posts`,
+    };
   }
   return page;
 }
 
-// --- Reading -----------------------------------------------------------------------------------------------
-
-/** Every record of a kind; the API gives at most 50 a page. */
-async function listAll(kind: ContentKind) {
-  const all: ContentDoc[] = [];
-  for (let page = 1; ; page++) {
-    const result = await adminJson<Page<ContentDoc>>(API_PATH[kind], {
-      query: { page, pageSize: 50 },
-    });
-    all.push(...result.data);
-    if (page >= result.meta.totalPages) break;
+function applySections(doc: LiveDoc, sections: Section[]): LiveDoc {
+  const next = structuredClone(doc);
+  for (const section of sections) writeFields(next, section.fields);
+  // "Our approach" with nothing in it is left out, not saved empty.
+  const approach = next.approach as { text?: string; points?: string[] } | null;
+  if (approach && !approach.text && !approach.points?.length) {
+    next.approach = null;
   }
-  return all;
+  return next;
 }
+
+export function contentKind(id: string): LiveKind {
+  const match = ID_PATTERN.exec(id);
+  if (!match) throw new Error("This page can't be edited here.");
+  const kind = match[1] as ContentKind;
+  return {
+    path: `${API_PATH[kind]}/${match[2]}`,
+    method: "PATCH",
+    readOnly: ["status", "order", "legacy", "taggedPosts"],
+    toPage: (doc) => toPage(kind, doc),
+    applySections,
+  };
+}
+
+// --- Lists -------------------------------------------------------------------------------------------------
 
 export async function listLiveContent(kind: ContentKind) {
   const [docs, areas] = await Promise.all([
-    listAll(kind),
-    kind === "person" ? loadAreaNames() : Promise.resolve([]),
+    listAll<LiveDoc>(API_PATH[kind]),
+    kind === "person" ? listAreas() : [],
   ]);
-  return docs.map((doc) => toSitePage(kind, doc, areas));
+  return docs.map((doc) => {
+    const page = toPage(kind, doc);
+    if (kind === "person") {
+      const names = ((doc.practiceAreas as string[]) ?? [])
+        .map((id) => areas.find((area) => area.id === id)?.title)
+        .filter(Boolean);
+      page.meta = { ...page.meta, areas: names.join(", ") };
+    }
+    return page;
+  });
 }
 
-async function versionsOf(path: string): Promise<PageVersion[]> {
-  const list = await listVersions(path).catch(() => []);
-  return list.map((v) => ({
-    id: String(v.number),
-    number: v.number,
-    at: v.publishedAt,
-    by: v.publishedBy?.name ?? v.publishedBy?.username ?? "—",
-    note: v.note ?? "",
-    sections: [],
-  }));
+/** The order people or practice areas show in on the site. Changes it at once. */
+export async function orderContent(kind: ContentKind, ids: string[]) {
+  await adminJson(`${API_PATH[kind]}/reorder`, {
+    method: "PATCH",
+    body: JSON.stringify({ ids: ids.map(recordId) }),
+  });
+  forgetDirectory();
 }
 
-export async function getLiveContent(id: string) {
-  const { kind, path } = parseId(id);
-  const [{ data }, versions, areas] = await Promise.all([
-    adminJson<{ data: ContentDoc }>(path),
-    versionsOf(path),
-    kind === "person" ? loadAreaNames() : Promise.resolve([]),
-  ]);
-  return toSitePage(kind, data, areas, versions);
-}
+// --- Adding ------------------------------------------------------------------------------------------------
 
-export async function getLiveContentVersionSections(id: string, n: number) {
-  const { kind, path } = parseId(id);
-  const doc = await getVersion<ContentDoc>(path, n);
-  const areas = kind === "person" ? await loadAreaNames() : [];
-  return toSitePage(kind, doc, areas).sections;
-}
-
-// --- Writing -----------------------------------------------------------------------------------------------
-
-async function applySections(page: SitePage, sections: Section[]) {
-  const doc = page.raw as ContentDoc;
-  if (page.kind === "person") {
-    return applyPersonSections(doc, sections, await loadAreaNames());
-  }
-  return applyPracticeSections(doc, sections);
-}
-
-function save(path: string, doc: ContentDoc) {
-  return saveDoc<ContentDoc>(path, doc, NOT_WRITABLE, "PATCH");
-}
-
-/** Saves the sections as a draft. Saving never changes the live site. */
-export async function saveLiveContentDraft(
-  page: SitePage,
-  sections: Section[],
-) {
-  const { path } = parseId(page.id);
-  await save(path, await applySections(page, sections));
-  return getLiveContent(page.id);
-}
-
-/** Saves (if anything changed) and publishes now, or schedules for `at`. */
-export async function publishLiveContent(
-  page: SitePage,
-  sections: Section[] | null,
-  opts: { note: string; at?: string },
-) {
-  const { path } = parseId(page.id);
-  if (sections) await save(path, await applySections(page, sections));
-  await publishDoc(path, opts);
-  return getLiveContent(page.id);
-}
-
-export async function discardLiveContentDraft(page: SitePage) {
-  await discardDraft(parseId(page.id).path);
-  return getLiveContent(page.id);
-}
-
-export async function restoreLiveContent(page: SitePage, n: number) {
-  await restoreVersion(parseId(page.id).path, n);
-  return getLiveContent(page.id);
-}
-
-/** Page settings: practice areas keep a search description; a person's is their card bio. */
-export async function saveLiveContentSettings(
-  page: SitePage,
-  settings: { title: string; description: string },
-) {
-  const { path } = parseId(page.id);
-  const doc = structuredClone(page.raw as ContentDoc);
-  if (page.kind === "person") {
-    doc.cardBio = orNull(settings.description);
-  } else {
-    const seo = (doc.seo ?? {}) as Record<string, unknown>;
-    doc.seo = {
-      ...seo,
-      title: orNull(settings.title),
-      description: orNull(settings.description),
-    };
-  }
-  await save(path, doc);
-  return getLiveContent(page.id);
-}
-
-/** Adds a person or practice area as a draft; it goes live when published. */
-export async function createLiveContent(
-  kind: ContentKind,
-  input: { title: string; slug: string; meta?: Record<string, string> },
-) {
-  let body: Record<string, unknown>;
-  if (kind === "person") {
-    const words = input.title.trim().split(/\s+/);
-    const honorific = /^(dr|mr|mrs|ms|prof)\.?$/i.test(words[0] ?? "")
-      ? words.shift()
-      : null;
-    const lastName = words.length > 1 ? words.pop()! : "";
-    const title = input.meta?.title ?? "Associate";
-    const isRole = Object.values(ROLE_LABELS).some(
-      (label) => label.toLowerCase() === title.toLowerCase(),
-    );
-    body = {
-      slug: input.slug,
-      honorific,
-      firstName: words.join(" "),
-      lastName,
-      role: isRole ? roleFromLabel(title) : "executive",
-      jobTitle: isRole ? null : title,
-      cardBio: orNull(input.meta?.bio ?? ""),
-      practiceAreas: areaIdsFromTitles(
-        input.meta?.areas ?? "",
-        await loadAreaNames(),
-      ),
-    };
-  } else {
-    body = {
-      slug: input.slug,
-      title: input.title,
-      summary: input.meta?.summary ?? "",
-      featuredOnHome: input.meta?.home === "true",
-    };
-  }
-  const { data } = await adminJson<{ data: ContentDoc }>(API_PATH[kind], {
+async function create(kind: ContentKind, body: Record<string, unknown>) {
+  const { data } = await adminJson<{ data: LiveDoc }>(API_PATH[kind], {
     method: "POST",
     body: JSON.stringify(body),
   });
-  if (kind === "practice-area") areaNames = null;
-  const areas = kind === "person" ? await loadAreaNames() : [];
-  return toSitePage(kind, data, areas);
+  forgetDirectory();
+  return toPage(kind, data);
+}
+
+export type NewPerson = {
+  honorific: string;
+  firstName: string;
+  lastName: string;
+  postNominals: string;
+  role: string;
+  practiceAreas: string[];
+  photo: string | null;
+  email: string;
+};
+
+export function createPerson(person: NewPerson) {
+  return create("person", {
+    firstName: person.firstName.trim(),
+    lastName: person.lastName.trim(),
+    honorific: person.honorific.trim() || null,
+    postNominals: person.postNominals.trim() || null,
+    role: person.role,
+    practiceAreas: person.practiceAreas,
+    photo: person.photo,
+    email: person.email.trim() || null,
+  });
+}
+
+/** A new area only needs a name: the API fills in the rest from its template. */
+export function createPracticeArea(title: string, keyContacts: string[]) {
+  return create("practice-area", {
+    title,
+    ...(keyContacts.length ? { keyContacts } : {}),
+  });
+}
+
+/** A new draft area from this one. With `copyContent` off, only the template is used. */
+export async function duplicateArea(
+  id: string,
+  title: string,
+  copyContent: boolean,
+) {
+  const { data } = await adminJson<{ data: LiveDoc }>(
+    `${contentKind(id).path}/duplicate`,
+    { method: "POST", body: JSON.stringify({ title, copyContent }) },
+  );
+  return toPage("practice-area", data);
+}
+
+// --- Leaving the site --------------------------------------------------------------------------------------
+
+/** Takes a live area off the site and sends its old address somewhere useful. Publishing it brings it back. */
+export async function archiveArea(id: string, redirectTo: string) {
+  await adminJson(`${contentKind(id).path}/archive`, {
+    method: "POST",
+    body: JSON.stringify({ redirectTo }),
+  });
+  forgetDirectory();
+}
+
+/** To the Trash, for 30 days. */
+export async function deleteContent(id: string) {
+  await adminJson(contentKind(id).path, { method: "DELETE" });
+  forgetDirectory();
+}
+
+export type Leaver = {
+  insights: number;
+  keyContactFor: { id: string; title: string }[];
+  onHome: boolean;
+  leftAt: string | null;
+};
+export type LeaveChoice = {
+  posts: "keep_name" | "reassign" | "firm";
+  reassignTo?: string;
+  removeKeyContact: boolean;
+  removeFromHome: boolean;
+  redirect: boolean;
+};
+
+/** What a person's leaving touches: their posts, the areas they're a contact for, and Home. */
+export async function getLeaver(id: string) {
+  const { data } = await adminJson<{ data: Leaver }>(
+    `/admin/people/${recordId(id)}/leave`,
+    { fresh: true },
+  );
+  return data;
+}
+
+export async function markAsLeft(id: string, choice: LeaveChoice) {
+  await adminJson(`/admin/people/${recordId(id)}/leave`, {
+    method: "POST",
+    body: JSON.stringify(choice),
+  });
+  forgetDirectory();
 }

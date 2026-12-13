@@ -46,7 +46,7 @@ import { useAdminAuth } from "@/components/admin/auth";
 import { FieldList, PickField } from "@/components/admin/field-input";
 import { StagePill } from "@/components/admin/insights";
 import { MediaRow } from "@/components/admin/media-picker";
-import { useLeaveGuard } from "@/components/admin/page-editor";
+import { useLeaveGuard } from "@/components/admin/page-dialogs";
 import {
   GoLiveDialog,
   SendBackDialog,

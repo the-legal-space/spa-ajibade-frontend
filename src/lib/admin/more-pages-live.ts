@@ -1,335 +1,141 @@
-// Terms & Privacy (/admin/legal/{key}) and custom pages (/admin/content/custom-pages) against the real API.
+// Terms & Privacy (/admin/legal/{key}) and custom pages (/admin/content/custom-pages) in the API.
 //
-// A legal page is a list of numbered sections. Each becomes an editor section with a heading and its text:
-// paragraphs as they are, bullet lists as lines starting with "• ". Sections that hold clauses or tables are
-// shown but kept as they are, since a plain text box can't hold them.
-//
-// A custom page is a list of library sections (hero, text, image and text, …). Their text, links and images
-// are read the same way as the fixed pages' sections.
+// A legal page is a list of numbered sections; each becomes a section in the editor, with its text, tables
+// and clauses. A custom page is a list of sections from the library.
 
+import { adminJson } from "@/lib/admin/api";
+import { readFields, refsFrom, writeFields } from "@/lib/admin/fields";
+import type { FieldDef, SectionField } from "@/lib/admin/fields";
+import { listAll } from "@/lib/admin/pick-options";
+import type { Section, SitePage } from "@/lib/admin/pages";
 import {
-  adminJson,
-  discardDraft,
-  getVersion,
-  listVersions,
-  publishDoc,
-  restoreVersion,
-  saveDoc,
-  type DraftState,
-  type Editable,
-  type Page,
-} from "@/lib/admin/api";
-import type { PageVersion, Section, SitePage } from "@/lib/admin/pages";
-import { fieldsOf, setPath } from "@/lib/admin/pages-live";
-
-type Doc = Editable & {
-  status: "draft" | "published";
-  publishedAt: string | null;
-  updatedAt: string;
-  draftState: DraftState;
-  [key: string]: unknown;
-};
+  makeSection,
+  pageState,
+  readLibrary,
+  writeLibrarySection,
+  type LiveDoc,
+  type LiveKind,
+} from "@/lib/admin/sections";
+import type { DraftState } from "@/lib/admin/api";
 
 const LEGAL_PREFIX = "legal-";
 const CUSTOM_PREFIX = "custom-";
+const CUSTOM_ID = /^custom-[a-f0-9]{24}$/;
 
-export function isMorePage(page: Pick<SitePage, "id">) {
-  return isMorePageId(page.id);
-}
+export const isLegalId = (id: string) => id.startsWith(LEGAL_PREFIX);
+export const isCustomId = (id: string) => CUSTOM_ID.test(id);
+export const isMorePageId = (id: string) => isLegalId(id) || isCustomId(id);
 
-export function isMorePageId(id: string) {
-  return id.startsWith(LEGAL_PREFIX) || /^custom-[a-f0-9]{24}$/.test(id);
-}
-
-function pathFor(id: string) {
-  if (id.startsWith(LEGAL_PREFIX)) {
-    return `/admin/legal/${id.slice(LEGAL_PREFIX.length)}`;
-  }
-  return `/admin/content/custom-pages/${id.slice(CUSTOM_PREFIX.length)}`;
-}
-
-const isLegal = (id: string) => id.startsWith(LEGAL_PREFIX);
-
-async function versionsOf(path: string): Promise<PageVersion[]> {
-  const list = await listVersions(path).catch(() => []);
-  return list.map((v) => ({
-    id: String(v.number),
-    number: v.number,
-    at: v.publishedAt,
-    by: v.publishedBy?.name ?? v.publishedBy?.username ?? "—",
-    note: v.note ?? "",
-    sections: [],
-  }));
-}
+const legalKey = (id: string) => id.slice(LEGAL_PREFIX.length);
+const customPath = (id: string) =>
+  `/admin/content/custom-pages/${id.slice(CUSTOM_PREFIX.length)}`;
 
 // --- Legal pages -------------------------------------------------------------------------------------------
 
-type LegalBlock =
-  | { type: "paragraph"; html: string }
-  | { type: "bullets"; items: string[] }
-  | { type: "table" | "clause"; [key: string]: unknown };
-type LegalSection = { id?: string; heading: string; blocks: LegalBlock[] };
+type LegalSection = { id?: string; heading: string; blocks: unknown[] };
 
-const BULLET = "• ";
+const LEGAL_FIELDS: FieldDef[] = [
+  { key: "heading", label: "Heading", type: "text", max: 200, required: true },
+  { key: "blocks", label: "Text", type: "blocks" },
+];
 
-// Paragraphs and bullet lists as plain lines; blank lines between blocks.
-function blocksToText(blocks: LegalBlock[]) {
-  return blocks
-    .map((block) => {
-      if (block.type === "paragraph") return block.html;
-      if (block.type === "bullets") {
-        return block.items.map((item) => BULLET + item).join("\n");
-      }
-      return "";
-    })
-    .join("\n\n");
+/** An empty numbered section. */
+export function newLegalSection(): Section {
+  return makeSection(
+    `new-${Date.now()}`,
+    "New section",
+    "text",
+    readFields(LEGAL_FIELDS, {}, {}),
+    { state: "draft", library: "legal" },
+  );
 }
 
-function textToBlocks(text: string): LegalBlock[] {
-  return text
-    .split(/\n{2,}/)
-    .map((chunk) => chunk.trim())
-    .filter(Boolean)
-    .map((chunk) => {
-      const chunkLines = chunk.split("\n");
-      if (chunkLines.every((line) => line.startsWith(BULLET.trim()))) {
-        return {
-          type: "bullets" as const,
-          items: chunkLines.map((line) => line.replace(/^•\s*/, "")),
-        };
-      }
-      return { type: "paragraph" as const, html: chunkLines.join("<br>") };
-    });
-}
-
-const canEditAsText = (section: LegalSection) =>
-  section.blocks.every((b) => b.type === "paragraph" || b.type === "bullets");
-
-function legalSections(doc: Doc): Section[] {
-  const header: Section = {
-    id: "header",
-    title: "Header",
-    summary: String(doc.title),
-    look: "hero",
-    state: "live",
-    fields: [
-      {
-        key: "headline",
-        label: "Title",
-        type: "text",
-        value: String(doc.title),
-      },
-    ],
-  };
+function legalSections(doc: LiveDoc): Section[] {
+  const header = makeSection(
+    "header",
+    "Header",
+    "hero",
+    readFields(
+      [{ key: "title", label: "Title", type: "text", required: true }],
+      doc,
+      {},
+    ),
+  );
   const parts = (doc.sections as LegalSection[]) ?? [];
-
-  // A page written as one block of HTML, with no numbered sections.
-  if (parts.length === 0) {
-    return [
-      header,
-      {
-        id: "body",
-        title: "Text",
-        summary: "The whole page",
-        look: "text",
-        state: "live",
-        fields: [
-          {
-            key: "text",
-            label: "Text (HTML)",
-            type: "long",
-            value: String(doc.body ?? ""),
-          },
-        ],
-      },
-    ];
+  // A page that hasn't been split into numbered sections yet.
+  if (!parts.length) {
+    const body: FieldDef = { key: "body", label: "Text", type: "rich" };
+    const fields = readFields([body], doc, {});
+    return [header, makeSection("body", "The whole page", "text", fields)];
   }
-
   return [
     header,
-    ...parts.map((part, i): Section => {
-      const editable = canEditAsText(part);
-      const clauses = part.blocks.filter((b) => b.type === "clause").length;
-      const tables = part.blocks.filter((b) => b.type === "table").length;
-      return {
-        id: `part-${i}`,
-        title: `${i + 1}. ${part.heading}`,
-        summary: editable
-          ? "Paragraphs and lists"
-          : [clauses && `${clauses} clauses`, tables && `${tables} tables`]
-              .filter(Boolean)
-              .join(" · "),
-        look: "text",
-        state: "live",
-        automatic: !editable,
-        fields: editable
-          ? [
-              {
-                key: "headline",
-                label: "Heading",
-                type: "text",
-                value: part.heading,
-              },
-              {
-                key: "text",
-                label: "Text",
-                type: "long",
-                value: blocksToText(part.blocks),
-                hint: "A blank line starts a new paragraph. Lines starting with • make a list.",
-              },
-            ]
-          : [],
-      };
-    }),
+    ...parts.map((part, i) =>
+      makeSection(
+        `part-${i}`,
+        `${i + 1}. ${part.heading}`,
+        "text",
+        readFields(LEGAL_FIELDS, part as never, {}),
+        { library: "legal" },
+      ),
+    ),
   ];
 }
 
-function applyLegalSections(doc: Doc, sections: Section[]) {
+function applyLegalSections(doc: LiveDoc, sections: Section[]): LiveDoc {
   const next = structuredClone(doc);
-  const get = (s: Section, key: string) =>
-    s.fields.find((f) => f.key === key)?.value;
-
-  const header = sections.find((s) => s.id === "header");
-  const title = header && get(header, "headline");
-  if (title) next.title = title.trim();
-
-  const body = sections.find((s) => s.id === "body");
-  if (body) {
-    next.body = get(body, "text") ?? next.body;
-    return next;
-  }
-
-  const old = (doc.sections as LegalSection[]) ?? [];
-  next.sections = sections
-    .filter((s) => s.id !== "header")
-    .map((s): LegalSection => {
-      const index = /^part-(\d+)$/.exec(s.id)?.[1];
-      const original = index !== undefined ? old[Number(index)] : undefined;
-      // Clauses and tables aren't edited here: keep the section as it was.
-      if (original && !canEditAsText(original)) return original;
-      const heading = (get(s, "headline") ?? s.title).trim() || "Untitled";
-      const blocks = textToBlocks(get(s, "text") ?? "");
-      return original ? { ...original, heading, blocks } : { heading, blocks };
-    });
-  return next;
-}
-
-// --- Custom pages ------------------------------------------------------------------------------------------
-
-type LibrarySection = {
-  type: string;
-  hidden: boolean;
-  after?: string | null;
-  [key: string]: unknown;
-};
-
-const SECTION_NAMES: Record<string, string> = {
-  hero: "Hero",
-  text: "Text",
-  imageText: "Image and text",
-  eventDetails: "Event details",
-  agenda: "Agenda",
-  speakers: "Speakers",
-  gallery: "Gallery",
-  video: "Video",
-  faqs: "FAQs",
-  cta: "Call to action",
-  logos: "Logos",
-  form: "Form",
-};
-
-const LOOKS: Record<string, Section["look"]> = {
-  hero: "hero",
-  imageText: "split",
-  cta: "cta",
-  gallery: "grid",
-  logos: "grid",
-  speakers: "grid",
-  agenda: "list",
-  faqs: "list",
-};
-
-function customSections(doc: Doc): Section[] {
-  const expanded = doc._expanded ?? {};
-  return ((doc.sections as LibrarySection[]) ?? []).map((part, i) => {
-    const values = Object.fromEntries(
-      Object.entries(part).filter(
-        ([key]) => key !== "hidden" && key !== "after" && key !== "type",
-      ),
-    );
-    const fields = fieldsOf(values, expanded);
-    return {
-      id: `part-${i}`,
-      title: SECTION_NAMES[part.type] ?? part.type,
-      summary:
-        fields.find((f) => f.type === "text" && f.value)?.value.slice(0, 80) ??
-        "",
-      look: LOOKS[part.type] ?? "text",
-      state: part.hidden ? "hidden" : "live",
-      fields,
-      automatic: fields.length === 0,
-    };
-  });
-}
-
-function applyCustomSections(doc: Doc, sections: Section[]) {
-  const next = structuredClone(doc);
-  const old = (doc.sections as LibrarySection[]) ?? [];
-  next.sections = sections.map((s): LibrarySection => {
-    const index = /^part-(\d+)$/.exec(s.id)?.[1];
-    const original = index !== undefined ? old[Number(index)] : undefined;
-    if (!original) {
-      // A section added in the editor becomes a text section.
-      const heading = s.fields.find((f) => f.key === "headline")?.value ?? "";
-      const text = s.fields.find((f) => f.key === "text")?.value ?? "";
-      return {
-        type: "text",
-        hidden: s.state === "hidden",
-        after: null,
-        heading,
-        body: text ? `<p>${text}</p>` : "",
-      };
+  const saved = (doc.sections as LegalSection[]) ?? [];
+  const parts: LegalSection[] = [];
+  for (const section of sections) {
+    if (section.id === "header" || section.id === "body") {
+      writeFields(next, section.fields);
+      continue;
     }
-    const part = structuredClone(original);
-    for (const f of s.fields) setPath(part, f.key, f.value, f.type);
-    part.hidden = s.state === "hidden";
-    return part;
-  });
+    const index = /^part-(\d+)$/.exec(section.id)?.[1];
+    const old = index === undefined ? undefined : saved[Number(index)];
+    // A section keeps its id, so links to it from other sections still work.
+    const part = old ? structuredClone(old) : { heading: "", blocks: [] };
+    writeFields(part, section.fields);
+    parts.push({ ...part, heading: part.heading.trim() || "Untitled" });
+  }
+  next.sections = parts;
   return next;
 }
 
-// --- Record → page -----------------------------------------------------------------------------------------
+export type LegalApproval = {
+  approverName: string;
+  requestedByName: string;
+  note: string | null;
+  requestedAt: string;
+};
 
-function toSitePage(id: string, doc: Doc, versions: PageVersion[]): SitePage {
-  const legal = isLegal(id);
-  const scheduled = doc.draftState?.scheduledFor;
-  const seo = doc.seo as { description?: string | null } | undefined;
-  const sections = legal ? legalSections(doc) : customSections(doc);
-  if (doc.draftState?.hasDraft) {
-    for (const s of sections) if (s.state === "live") s.state = "draft";
-  }
-  return {
+/** The change waiting for someone's approval, if there is one. */
+export const approvalOf = (page: SitePage) =>
+  ((page.raw as LiveDoc | undefined)?.approval as LegalApproval | null) ?? null;
+
+const NOINDEX: FieldDef = {
+  key: "noindex",
+  label: "Hide from search engines",
+  type: "toggle",
+  hint: "People can still open it from the footer or a link.",
+};
+
+const legalKind = (id: string): LiveKind => ({
+  path: `/admin/legal/${legalKey(id)}`,
+  method: "PUT",
+  readOnly: ["key"],
+  applySections: applyLegalSections,
+  toPage: (doc) => ({
     id,
-    kind: legal ? "legal" : "page",
-    title: String(legal ? doc.title : doc.name),
-    path: legal ? `/${doc.key}/` : `/${doc.slug}/`,
-    status: scheduled
-      ? "scheduled"
-      : doc.status === "published"
-        ? "live"
-        : "draft",
-    scheduledFor: scheduled ?? undefined,
-    publishedAt: doc.publishedAt ?? doc.updatedAt,
-    publishedBy: versions[0]?.by ?? "—",
-    description: seo?.description ?? "",
-    sections,
-    versions,
-    hasDraft: !!doc.draftState?.hasDraft,
-    raw: doc,
-  };
-}
-
-// --- Reading -----------------------------------------------------------------------------------------------
+    kind: "legal",
+    title: String(doc.title),
+    path: `/${doc.key}/`,
+    description: "",
+    sections: legalSections(doc),
+    settings: readFields([NOINDEX], doc, {}),
+    ...pageState(doc),
+  }),
+});
 
 type LegalSummary = {
   key: string;
@@ -340,159 +146,192 @@ type LegalSummary = {
   draftState: DraftState;
 };
 
-/** Legal pages for the Terms & Privacy list. Sections are only loaded when a page is opened. */
+/** Legal pages for the Terms & Privacy list. Their text is only loaded when one is opened. */
 export async function listLiveLegalPages(): Promise<SitePage[]> {
   const { data } = await adminJson<{ data: LegalSummary[] }>("/admin/legal");
-  return data.map((page) => ({
-    id: LEGAL_PREFIX + page.key,
+  return data.map((summary) => ({
+    id: LEGAL_PREFIX + summary.key,
     kind: "legal",
-    title: page.title,
-    path: `/${page.key}/`,
-    status: page.draftState?.scheduledFor
-      ? "scheduled"
-      : page.status === "published"
-        ? "live"
-        : "draft",
-    publishedAt:
-      page.publishedAt ?? page.draftState?.savedAt ?? new Date(0).toISOString(),
-    publishedBy: "—",
+    title: summary.title,
+    path: `/${summary.key}/`,
     description: "",
-    sections: Array.from({ length: page.sectionCount }, (_, i) => ({
-      id: `part-${i}`,
-      title: `Section ${i + 1}`,
-      summary: "",
-      look: "text" as const,
-      state: "live" as const,
-      fields: [],
-    })),
-    versions: [],
-    hasDraft: !!page.draftState?.hasDraft,
+    sections: [],
+    meta: { sections: String(summary.sectionCount) },
+    ...pageState(summary as unknown as LiveDoc),
   }));
 }
 
-/** Custom pages, for Other pages. */
-export async function listLiveCustomPages() {
-  const all: Doc[] = [];
-  for (let page = 1; ; page++) {
-    const result = await adminJson<Page<Doc>>("/admin/content/custom-pages", {
-      query: { page, pageSize: 50 },
-    });
-    all.push(...result.data);
-    if (page >= result.meta.totalPages) break;
-  }
-  return all.map((doc) => toSitePage(CUSTOM_PREFIX + doc.id, doc, []));
+export type LegalCopy = { from: string; section: string; into: number };
+
+/** A new legal page, as a draft. `copy` brings in a section from one that's live. */
+export async function createLegalPage(input: {
+  title: string;
+  key: string;
+  template: "blank" | "cookie_policy";
+  copy?: LegalCopy;
+}) {
+  await adminJson("/admin/legal", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return LEGAL_PREFIX + input.key;
 }
 
-export async function getLiveMorePage(id: string) {
-  const path = pathFor(id);
-  const [{ data }, versions] = await Promise.all([
-    adminJson<{ data: Doc }>(path),
-    versionsOf(path),
-  ]);
-  return toSitePage(id, data, versions);
-}
-
-export async function getLiveMorePageVersionSections(id: string, n: number) {
-  const doc = await getVersion<Doc>(pathFor(id), n);
-  return toSitePage(id, doc, []).sections;
-}
-
-// --- Writing -----------------------------------------------------------------------------------------------
-
-function save(page: SitePage, doc: Doc) {
-  const path = pathFor(page.id);
-  if (isLegal(page.id)) {
-    // Legal pages are replaced whole. With numbered sections, the HTML body is built from them.
-    const readOnly = [
-      "key",
-      "approval",
-      ...((doc.sections as unknown[])?.length ? ["body"] : []),
-    ];
-    return saveDoc<Doc>(path, doc, readOnly, "PUT");
-  }
-  return saveDoc<Doc>(path, doc, ["status", "order"], "PATCH");
-}
-
-function applySections(page: SitePage, sections: Section[]) {
-  const doc = page.raw as Doc;
-  return isLegal(page.id)
-    ? applyLegalSections(doc, sections)
-    : applyCustomSections(doc, sections);
-}
-
-export async function saveLiveMorePageDraft(
-  page: SitePage,
-  sections: Section[],
-) {
-  await save(page, applySections(page, sections));
-  return getLiveMorePage(page.id);
-}
-
-export async function publishLiveMorePage(
-  page: SitePage,
-  sections: Section[] | null,
-  opts: { note: string; at?: string },
-) {
-  if (sections) await save(page, applySections(page, sections));
-  await publishDoc(pathFor(page.id), opts);
-  return getLiveMorePage(page.id);
-}
-
-export async function discardLiveMorePageDraft(page: SitePage) {
-  await discardDraft(pathFor(page.id));
-  return getLiveMorePage(page.id);
-}
-
-export async function restoreLiveMorePage(page: SitePage, n: number) {
-  await restoreVersion(pathFor(page.id), n);
-  return getLiveMorePage(page.id);
-}
-
-export async function saveLiveMorePageSettings(
-  page: SitePage,
-  settings: { title: string; description: string },
-) {
-  const doc = structuredClone(page.raw as Doc);
-  if (isLegal(page.id)) {
-    doc.title = settings.title || doc.title;
-  } else {
-    const seo = (doc.seo ?? {}) as Record<string, unknown>;
-    doc.seo = {
-      ...seo,
-      title: settings.title || null,
-      description: settings.description || null,
-    };
-  }
-  await save(page, doc);
-  return getLiveMorePage(page.id);
-}
-
-/** New legal pages start from the blank legal template; new custom pages start blank. */
-export async function createLiveMorePage(
-  kind: "legal" | "page",
-  input: { title: string; slug: string },
-) {
-  if (kind === "legal") {
-    await adminJson("/admin/legal", {
-      method: "POST",
-      body: JSON.stringify({
-        key: input.slug,
-        title: input.title,
-        template: "blank",
-      }),
-    });
-    return getLiveMorePage(LEGAL_PREFIX + input.slug);
-  }
-  const { data } = await adminJson<{ data: Doc }>(
-    "/admin/content/custom-pages",
-    {
-      method: "POST",
-      body: JSON.stringify({
-        name: input.title,
-        slug: input.slug,
-        template: "blank",
-      }),
-    },
+/** The numbered sections of a legal page, to copy one from. */
+export async function listLegalSections(id: string) {
+  const { data } = await adminJson<{ data: LiveDoc }>(
+    `/admin/legal/${legalKey(id)}`,
   );
-  return toSitePage(CUSTOM_PREFIX + data.id, data, []);
+  return ((data.sections as LegalSection[]) ?? []).map((section, i) => ({
+    id: section.id ?? "",
+    name: `${i + 1}. ${section.heading}`,
+  }));
+}
+
+export async function listApprovers(id: string) {
+  const { data } = await adminJson<{ data: { id: string; name: string }[] }>(
+    `/admin/legal/${legalKey(id)}/approvers`,
+  );
+  return data;
+}
+
+/** Asks someone who can publish to approve the page. Publishing it is the approval. */
+export async function askApproval(
+  id: string,
+  approverId: string,
+  note: string,
+) {
+  await adminJson(`/admin/legal/${legalKey(id)}/approval`, {
+    method: "POST",
+    body: JSON.stringify({ approverId, note: note.trim() || null }),
+  });
+}
+
+/** Turns the request down and tells whoever sent it. The changes stay as a draft. */
+export async function sendBackApproval(id: string, note: string) {
+  await adminJson(`/admin/legal/${legalKey(id)}/approval/send-back`, {
+    method: "POST",
+    body: JSON.stringify({ note: note.trim() || null }),
+  });
+}
+
+// --- Custom pages ------------------------------------------------------------------------------------------
+
+const CUSTOM_SETTINGS: FieldDef[] = [
+  { key: "name", label: "Page name", type: "text", max: 200, required: true },
+  {
+    key: "slug",
+    label: "Address",
+    type: "text",
+    required: true,
+    hint: "The last part of the link.",
+  },
+  {
+    key: "menuPlacement",
+    label: "Where it shows in the menu",
+    type: "choice",
+    options: [
+      ["none", "Not in the menu. People need the link"],
+      ["dropdown", "Under a menu item"],
+      ["topBar", "In the top bar, next to the phone number"],
+    ],
+  },
+  {
+    key: "menuParent",
+    label: "Under which menu item",
+    type: "choice",
+    hint: "Only for “Under a menu item”.",
+  },
+  {
+    key: "seo.title",
+    label: "Title in search results",
+    type: "text",
+    max: 70,
+    hint: "Leave empty to use the page's name.",
+  },
+  {
+    key: "seo.description",
+    label: "Description for search and link previews",
+    type: "long",
+    max: 160,
+  },
+  {
+    key: "seo.ogImage",
+    label: "Picture when the link is shared",
+    type: "image",
+    hint: "Leave empty to use the firm's.",
+  },
+];
+
+function applyCustomSections(doc: LiveDoc, sections: Section[]): LiveDoc {
+  const next = structuredClone(doc);
+  next.sections = sections.map((section) =>
+    writeLibrarySection(section, doc.sections as never, null),
+  );
+  return next;
+}
+
+function toCustomPage(doc: LiveDoc): SitePage {
+  const refs = refsFrom(doc._expanded);
+  const page: SitePage = {
+    id: CUSTOM_PREFIX + doc.id,
+    kind: "page",
+    title: String(doc.name),
+    path: `/${doc.slug}/`,
+    description:
+      (doc.seo as { description?: string | null })?.description ?? "",
+    sections: readLibrary(doc.sections as never, refs),
+    settings: readFields(CUSTOM_SETTINGS, doc, refs),
+    ...pageState(doc),
+  };
+  if (page.status === "draft" && doc.publishedAt) page.badge = "Archived";
+  return page;
+}
+
+const customKind = (id: string): LiveKind => ({
+  path: customPath(id),
+  method: "PATCH",
+  readOnly: ["status", "order"],
+  applySections: applyCustomSections,
+  toPage: toCustomPage,
+});
+
+export async function listLiveCustomPages() {
+  const docs = await listAll<LiveDoc>("/admin/content/custom-pages");
+  return docs.map(toCustomPage);
+}
+
+export async function createCustomPage(
+  name: string,
+  template: "blank" | "landing" | "legal",
+) {
+  const { data } = await adminJson<{ data: LiveDoc }>(
+    "/admin/content/custom-pages",
+    { method: "POST", body: JSON.stringify({ name, template }) },
+  );
+  return toCustomPage(data);
+}
+
+/** Takes a live page off the site and out of the menu. Publishing it brings it back. */
+export async function archiveCustomPage(id: string, redirectTo: string | null) {
+  await adminJson(`${customPath(id)}/archive`, {
+    method: "POST",
+    body: JSON.stringify({ redirectTo }),
+  });
+}
+
+/** To the Trash, for 30 days. */
+export async function deleteCustomPage(id: string) {
+  await adminJson(customPath(id), { method: "DELETE" });
+}
+
+export function morePageKind(id: string): LiveKind {
+  return isLegalId(id) ? legalKind(id) : customKind(id);
+}
+
+/** Settings that depend on each other: a page that isn't under a menu item has no parent. */
+export function tidySettings(fields: SectionField[]): SectionField[] {
+  const placement = fields.find((f) => f.key === "menuPlacement");
+  if (!placement || placement.value === "dropdown") return fields;
+  return fields.map((f) => (f.key === "menuParent" ? { ...f, value: "" } : f));
 }

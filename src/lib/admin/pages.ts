@@ -1,7 +1,7 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
-import { PAGE_KEYS, getLivePage } from "@/lib/admin/pages-live";
-import { createLiveContent, getLiveContent, isContentId, listLiveContent } from "@/lib/admin/content-live";
-import { createLiveMorePage, getLiveMorePage, isMorePageId, listLiveCustomPages, listLiveLegalPages } from "@/lib/admin/more-pages-live";
+import { getLivePage } from "@/lib/admin/pages-live";
+import { listLiveContent } from "@/lib/admin/content-live";
+import { listLiveCustomPages, listLiveLegalPages } from "@/lib/admin/more-pages-live";
 import { demo } from "@/lib/admin/data";
 import type { FieldType, SectionField } from "@/lib/admin/fields";
 import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
@@ -26,6 +26,8 @@ export type Section = {
   /** Kept in step by the site (e.g. "Last updated", table of contents). */
   automatic?: boolean;
   fields: SectionField[];
+  /** Live mode: a section added from the library, and its type there. These can be removed for good. */
+  library?: string;
   /** Slides, for a carousel. Each slide is its own set of fields. */
   slides?: { id: string; title: string; state: SectionState; fields: SectionField[] }[];
   updatedAt?: string;
@@ -50,6 +52,10 @@ export type SitePage = {
   meta?: Record<string, string>;
   /** Live mode: a saved draft exists that isn't published yet. */
   hasDraft?: boolean;
+  /** Live mode: the title, address and search texts, edited in Page settings. */
+  settings?: SectionField[];
+  /** Says more than the status does, such as "Left the firm". */
+  badge?: string;
   /** Live mode: the API document the sections came from (kept for saving). */
   raw?: unknown;
   /** The sections are fixed by the API record (people, practice areas): no adding, moving or removing. */
@@ -306,19 +312,13 @@ async function loadPeople() {
 }
 
 export async function getPage(id: string): Promise<SitePage | null> {
-  if (!DEMO && PAGE_KEYS[id]) {
+  if (!DEMO) {
     return getLivePage(id);
-  }
-  if (!DEMO && isContentId(id)) {
-    return getLiveContent(id);
-  }
-  if (!DEMO && isMorePageId(id)) {
-    return getLiveMorePage(id);
   }
   await loadPeopleFromPublicSite();
   // Fill the stored page itself (not a copy), so every later visit gets the same real content.
   const stored = find(id);
-  if (stored && DEMO) {
+  if (stored) {
     await fillFromPublicSite(stored);
   }
   return demo("This page", () => find(id));
@@ -338,9 +338,9 @@ export async function listPages(kind: PageKind) {
 export const OTHER_PAGE_IDS = ["faq", "discuss", "unsubscribe", "not-found"];
 export async function listOtherPages() {
   if (!DEMO) {
-    // The FAQ page is one of the fixed pages; the rest are pages added in the admin.
-    const [faq, custom] = await Promise.all([getLivePage("faq"), listLiveCustomPages()]);
-    return [faq, ...custom];
+    // FAQs and Recognition are fixed pages; the rest are pages added in the admin.
+    const [faq, recognition, custom] = await Promise.all([getLivePage("faq"), getLivePage("recognition"), listLiveCustomPages()]);
+    return [faq, recognition, ...custom];
   }
   return demo("Pages", () => PAGES.filter((p) => OTHER_PAGE_IDS.includes(p.id)));
 }
@@ -373,12 +373,6 @@ export function savePageSettings(id: string, patch: Pick<SitePage, "title" | "pa
   });
 }
 export function createPage(kind: PageKind, input: { title: string; slug: string; meta?: Record<string, string> }) {
-  if (!DEMO && (kind === "person" || kind === "practice-area")) {
-    return createLiveContent(kind, input);
-  }
-  if (!DEMO && (kind === "legal" || kind === "page")) {
-    return createLiveMorePage(kind, input);
-  }
   return demo("Creating pages", () => {
     if (PAGES.some((p) => p.id === input.slug)) throw new Error(`There is already a page at that address.`);
     const base =
@@ -400,7 +394,6 @@ export function archivePage(id: string) {
   });
 }
 
-export const blankSection = (): Section => sec("New section", "Text", "text", [f("headline", "Headline", ""), f("text", "Text", "", "long")], { state: "draft" });
 export const slugify = (s: string) =>
   s
     .toLowerCase()

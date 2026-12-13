@@ -4,6 +4,12 @@
 // (picked ids, rows) are kept as JSON, and the names and pictures behind the ids travel along in `refs`.
 
 import type { Expanded } from "@/lib/admin/api";
+import {
+  blocksToParts,
+  partsText,
+  partsToBlocks,
+  type LegalBlock,
+} from "@/lib/admin/legal-blocks";
 
 export type FieldType =
   | "text"
@@ -22,7 +28,8 @@ export type FieldType =
   | "datetime"
   | "icon"
   | "pick" // ids from one of our lists, in order
-  | "rows"; // repeated groups of fields
+  | "rows" // repeated groups of fields
+  | "blocks"; // a legal section: text, tables and clauses
 
 /** The lists a "pick" field chooses from. */
 export type PickSource =
@@ -59,8 +66,12 @@ export type FieldDef = {
   /** For "rows": the fields of each row, and what one row is called. */
   columns?: FieldDef[];
   rowName?: string;
+  /** For "rows" that can be renamed and moved, but not added or removed. */
+  fixed?: boolean;
   /** The API wants text here: an emptied box is sent as "" instead of null. */
   required?: boolean;
+  /** For a "link" whose buttons have a look: the one a new button gets. */
+  linkStyle?: "solid" | "outline";
   /** A "long" field the API stores as a list of paragraphs. */
   paragraphs?: boolean;
   /** Used when the record has no value yet. */
@@ -156,6 +167,8 @@ function toText(def: FieldDef, raw: unknown): string {
     case "images":
     case "rows":
       return JSON.stringify(value ?? []);
+    case "blocks":
+      return JSON.stringify(blocksToParts((value as LegalBlock[]) ?? []));
     case "pick":
       return def.single ? String(value ?? "") : JSON.stringify(value ?? []);
     case "date":
@@ -175,17 +188,23 @@ function fromText(field: SectionField, old: unknown): unknown {
       return value === "yes";
     case "number":
       return empty ? null : Number(value);
+    case "choice":
+      // A choice between numbers is stored as a number.
+      if (typeof (old ?? field.fallback) === "number") return Number(value);
+      break;
     case "link": {
       const { label, href } = splitLink(value);
       if (!label && !href) return null;
-      const kept = (old as Link | null) ?? {};
-      return { ...kept, label, href, kind: linkKind(href) };
+      const kept = old ?? (field.linkStyle ? { style: field.linkStyle } : {});
+      return { ...(kept as object), label, href, kind: linkKind(href) };
     }
     case "list":
       return lines(value);
     case "images":
     case "rows":
       return JSON.parse(value || "[]");
+    case "blocks":
+      return partsToBlocks(JSON.parse(value || "[]"));
     case "pick":
       if (field.single) return value || null;
       return JSON.parse(value || "[]");
@@ -214,12 +233,25 @@ export function readFields(
   });
 }
 
-/** Writes changed fields into the record. A field nobody touched keeps the exact value it came with. */
-export function writeFields(doc: Doc, fields: SectionField[]) {
+const parentOf = (key: string) => key.split(".").slice(0, -1).join(".");
+
+/**
+ * Writes changed fields into the record. A field nobody touched keeps the exact value it came with.
+ * When a part of the record was empty (a section never filled in), its other fields are written too: the
+ * API wants a part whole or not at all. A new record or section has nothing to keep, so `all` writes the lot.
+ */
+export function writeFields(doc: Doc, fields: SectionField[], all = false) {
+  const changed = fields.filter(
+    (field) => all || toText(field, getPath(doc, field.key)) !== field.value,
+  );
+  const begun = new Set(
+    changed
+      .map((field) => parentOf(field.key))
+      .filter((parent) => parent && getPath(doc, parent) == null),
+  );
   for (const field of fields) {
-    const old = getPath(doc, field.key);
-    if (toText(field, old) === field.value) continue;
-    putPath(doc, field.key, fromText(field, old));
+    if (!changed.includes(field) && !begun.has(parentOf(field.key))) continue;
+    putPath(doc, field.key, fromText(field, getPath(doc, field.key)));
   }
 }
 
@@ -264,6 +296,8 @@ export function fieldText(field: SectionField): string {
         ? ids.map(name).join(", ")
         : `${ids.length} picked`;
     }
+    case "blocks":
+      return stripTags(partsText(JSON.parse(field.value || "[]")));
     case "rows":
       return (JSON.parse(field.value || "[]") as Doc[])
         .map((row) => rowTitle(field, row))
