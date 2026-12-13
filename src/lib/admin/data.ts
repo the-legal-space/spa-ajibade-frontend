@@ -10,7 +10,17 @@ import {
   updateLiveBooking,
   updateLiveMessage,
 } from "@/lib/admin/inbox-live";
-import { addLiveMedia, deleteLiveMedia, listLiveMedia, updateLiveMedia } from "@/lib/admin/media-live";
+import {
+  addLiveMedia,
+  addLiveMediaFolder,
+  fixLiveBrokenLink,
+  listLiveBrokenLinks,
+  listLiveMedia,
+  listLiveMediaFolders,
+  replaceLiveMedia,
+  trashLiveMedia,
+  updateLiveMedia,
+} from "@/lib/admin/media-live";
 import { inviteLiveUser, listLiveUsers, updateLiveUser } from "@/lib/admin/settings-live";
 
 /**
@@ -271,21 +281,28 @@ export function inboxCounts() {
 
 // --- Media library ----------------------------------------------------------------------------------------
 
-export const MEDIA_FOLDERS = ["Events", "People portraits", "Insights covers", "Newsletters", "Practice areas", "Recognition badges", "Responsible Business"] as const;
-export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
+export type MediaFolder = { id: string; name: string; count: number };
 
 export type MediaItem = {
   id: string;
+  /** Sent back with a change, so two people can't overwrite each other. */
+  revision?: number;
   name: string;
   kind: "image" | "pdf" | "video";
-  folder: MediaFolder | null;
+  /** The folder's name. */
+  folder: string | null;
   bytes: number;
+  /** The picture to show; null for PDFs, and for videos without a poster. */
   url: string | null;
+  /** Where the file itself opens. */
+  file?: string;
   alt: string;
+  tags?: string[];
   usedBy: string[];
   uploadedAt: string;
 };
 
+const mediaFolders = ["Events", "People portraits", "Insights covers", "Newsletters", "Practice areas", "Recognition badges", "Responsible Business"];
 const media: MediaItem[] = [
   { id: "f1", name: "spaaco-house-onikan.jpg", kind: "image", folder: "Events", bytes: 2_100_000, url: "/figma/home-hero-second-slide.jpg", alt: "SPA Ajibade & Co. offices", usedBy: ["Home · hero"], uploadedAt: daysAgo(30) },
   { id: "f2", name: "dr-babatunde-ajibade.jpg", kind: "image", folder: "People portraits", bytes: 640_000, url: null, alt: "Dr. Babatunde Ajibade, SAN", usedBy: ["Our People · Dr. Babatunde Ajibade"], uploadedAt: daysAgo(60) },
@@ -304,41 +321,108 @@ export function listMedia() {
   return demo("Media", () => media);
 }
 
-export function addMedia(files: { file: File; name: string; type: string; size: number; url: string | null }[], folder: MediaFolder | null) {
-  if (!DEMO) return addLiveMedia(files, folder);
+export function listMediaFolders(): Promise<MediaFolder[]> {
+  if (!DEMO) return listLiveMediaFolders();
+  return demo("Folders", () => mediaFolders.map((name) => ({ id: name, name, count: media.filter((m) => m.folder === name).length })));
+}
+
+export function addMediaFolder(name: string) {
+  if (!DEMO) return addLiveMediaFolder(name);
+  return demo("Folders", () => {
+    if (mediaFolders.some((f) => f.toLowerCase() === name.toLowerCase())) throw new Error(`There's already a folder called ${name}.`);
+    mediaFolders.push(name);
+  });
+}
+
+/** Uploads one file. Its name becomes the alt text, to be improved in the library. */
+export function addMedia(file: File, folder: string | null) {
+  if (!DEMO) return addLiveMedia(file, folder);
   return demo("Media", () => {
-    const added = files.map<MediaItem>((f) => ({
+    const url = URL.createObjectURL(file);
+    const added: MediaItem = {
       id: demoId(),
-      name: f.name,
-      kind: f.type === "application/pdf" ? "pdf" : f.type.startsWith("video/") ? "video" : "image",
+      name: file.name,
+      kind: file.type === "application/pdf" ? "pdf" : file.type.startsWith("video/") ? "video" : "image",
       folder,
-      bytes: f.size,
-      url: f.url,
-      alt: "",
+      bytes: file.size,
+      url: file.type.startsWith("image/") ? url : null,
+      file: url,
+      alt: fileTitle(file.name),
       usedBy: [],
       uploadedAt: new Date().toISOString(),
-    }));
-    media.unshift(...added);
+    };
+    media.unshift(added);
     return added;
   });
 }
 
-export function updateMedia(id: string, patch: Partial<Pick<MediaItem, "alt" | "folder">>) {
-  if (!DEMO) return updateLiveMedia(id, patch);
+/** "annual-luncheon_2025.jpg" as words: "annual luncheon 2025". */
+export const fileTitle = (name: string) =>
+  name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .trim();
+
+export type MediaPatch = Partial<Pick<MediaItem, "name" | "alt" | "folder" | "tags">>;
+
+export function updateMedia(item: MediaItem, patch: MediaPatch) {
+  if (!DEMO) return updateLiveMedia(item, patch);
   return demo("Media", () => {
-    const m = media.find((x) => x.id === id);
+    const m = media.find((x) => x.id === item.id);
     if (!m) throw new Error("That file no longer exists.");
     Object.assign(m, patch);
     return m;
   });
 }
 
-export function deleteMedia(id: string) {
-  if (!DEMO) return deleteLiveMedia(id);
+/** Swaps the file everywhere it's used. The old one goes to Trash for 30 days. */
+export function replaceMedia(item: MediaItem, file: File) {
+  if (!DEMO) return replaceLiveMedia(item, file);
   return demo("Media", () => {
-    const i = media.findIndex((x) => x.id === id);
-    if (i >= 0) media.splice(i, 1);
-    return true;
+    const m = media.find((x) => x.id === item.id);
+    if (!m) throw new Error("That file no longer exists.");
+    const url = URL.createObjectURL(file);
+    Object.assign(m, { bytes: file.size, file: url, url: m.kind === "image" ? url : null });
+    return { ...m };
+  });
+}
+
+/** Moves files to Trash. Ones still in use stay, and come back in `skipped` with the reason. */
+export function trashMedia(ids: string[]): Promise<{ trashed: string[]; skipped: { id: string; message: string }[] }> {
+  if (!DEMO) return trashLiveMedia(ids);
+  return demo("Media", () => {
+    const inUse = (id: string) => media.find((m) => m.id === id)?.usedBy.length;
+    const skipped = ids.filter(inUse).map((id) => ({ id, message: "Still in use." }));
+    const trashed = ids.filter((id) => !inUse(id));
+    for (const id of trashed) {
+      const at = media.findIndex((m) => m.id === id);
+      if (at >= 0) media.splice(at, 1);
+    }
+    return { trashed, skipped };
+  });
+}
+
+export type BrokenLink = { url: string; reason: string; places: string[] };
+let brokenLinks: BrokenLink[] = [
+  { url: "/wp-content/uploads/2023/05/Firm-Profile.pdf", reason: "From the old website", places: ["Insights: Our firm in 2023"] },
+  { url: "https://www.example.org/report", reason: "Page not found", places: ["About Us", "Insights: Trade after the AfCFTA"] },
+];
+
+/** Links on the site that go nowhere, from the API's nightly check. */
+export function listBrokenLinks(): Promise<{ checkedAt: string | null; links: BrokenLink[] }> {
+  if (!DEMO) return listLiveBrokenLinks();
+  return demo("Broken links", () => ({ checkedAt: daysAgo(0, 2), links: brokenLinks }));
+}
+
+export type LinkFix = { mediaId: string } | { to: string } | { remove: true };
+
+/** Points a broken link somewhere that works (or removes it) everywhere at once. Returns how many places changed. */
+export function fixBrokenLink(url: string, fix: LinkFix) {
+  if (!DEMO) return fixLiveBrokenLink(url, fix);
+  return demo("Broken links", () => {
+    const places = brokenLinks.find((l) => l.url === url)?.places.length ?? 0;
+    brokenLinks = brokenLinks.filter((l) => l.url !== url);
+    return places;
   });
 }
 

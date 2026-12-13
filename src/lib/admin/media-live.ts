@@ -1,67 +1,76 @@
 // The media library against the real API (/admin/media). Files are uploaded as they are; the API checks their
-// type. Folders are matched by name, and made when a file is moved to one that doesn't exist yet.
+// type and size. The screens know folders by name.
 
-import { adminJson, type Page } from "@/lib/admin/api";
-import type { MediaFolder, MediaItem } from "@/lib/admin/data";
+import {
+  adminFetch,
+  adminJson,
+  clearAdminCache,
+  type Page,
+} from "@/lib/admin/api";
+import {
+  fileTitle,
+  type LinkFix,
+  type MediaFolder,
+  type MediaItem,
+  type MediaPatch,
+} from "@/lib/admin/data";
 
 type ApiMedia = {
   id: string;
+  revision: number;
   kind: "image" | "document" | "video";
   url: string;
+  posterUrl: string | null;
   alt: string | null;
   title: string | null;
   bytes: number;
   folder: string | null;
+  tags: string[];
   createdAt: string;
   usedBy: { label: string }[];
-  mimeType: string;
 };
 
-type Folder = { id: string; name: string };
-
-let folders: Promise<Folder[]> | null = null;
-
-function loadFolders() {
-  if (!folders) {
-    folders = adminJson<{ data: Folder[] }>("/admin/media/folders").then(
-      (r) => r.data,
-    );
-    folders.catch(() => (folders = null));
-  }
-  return folders;
+export async function listLiveMediaFolders() {
+  const { data } = await adminJson<{ data: MediaFolder[] }>(
+    "/admin/media/folders",
+  );
+  return data.map(({ id, name, count }) => ({ id, name, count }));
 }
 
-async function folderId(name: MediaFolder | null) {
-  if (!name) return null;
-  const found = (await loadFolders()).find((f) => f.name === name);
-  if (found) return found.id;
-  const { data } = await adminJson<{ data: Folder }>("/admin/media/folders", {
+export async function addLiveMediaFolder(name: string) {
+  await adminJson("/admin/media/folders", {
     method: "POST",
-    body: JSON.stringify({ name, parent: null }),
+    body: JSON.stringify({ name }),
   });
-  folders = null;
-  return data.id;
 }
 
-function toItem(m: ApiMedia, list: Folder[]): MediaItem {
-  const name = m.title || m.url.split("/").pop() || "file";
+async function folderId(name: string | null) {
+  if (!name) return null;
+  const folders = await listLiveMediaFolders();
+  return folders.find((f) => f.name === name)?.id ?? null;
+}
+
+function toItem(m: ApiMedia, folders: MediaFolder[]): MediaItem {
   return {
     id: m.id,
-    name,
+    revision: m.revision,
+    name: m.title || m.alt || m.url.split("/").pop() || "file",
     kind: m.kind === "document" ? "pdf" : m.kind,
-    folder:
-      (list.find((f) => f.id === m.folder)?.name as MediaFolder | undefined) ??
-      null,
+    folder: folders.find((f) => f.id === m.folder)?.name ?? null,
     bytes: m.bytes,
-    url: m.kind === "image" ? m.url : null,
+    url: m.kind === "image" ? m.url : m.posterUrl,
+    file: m.url,
     alt: m.alt ?? "",
+    tags: m.tags,
     usedBy: m.usedBy.map((use) => use.label),
     uploadedAt: m.createdAt,
   };
 }
 
+const itemFrom = async (m: ApiMedia) => toItem(m, await listLiveMediaFolders());
+
 export async function listLiveMedia() {
-  const list = await loadFolders();
+  const folders = await listLiveMediaFolders();
   const all: ApiMedia[] = [];
   for (let page = 1; ; page++) {
     const result = await adminJson<Page<ApiMedia>>("/admin/media", {
@@ -70,54 +79,117 @@ export async function listLiveMedia() {
     all.push(...result.data);
     if (page >= result.meta.totalPages) break;
   }
-  return all.map((m) => toItem(m, list));
+  return all.map((m) => toItem(m, folders));
 }
 
-/** Uploads each file. Images start with their file name as alt text, to be rewritten in the library. */
-export async function addLiveMedia(
-  files: { file: File }[],
-  folder: MediaFolder | null,
-) {
+type BulkResult = { media: ApiMedia | null; error: { message: string } | null };
+
+/**
+ * Uploads one file. The bulk endpoint gives every picture in a batch the same alt text, so images and PDFs go
+ * one at a time with their own; videos are only taken by the bulk one.
+ */
+export async function addLiveMedia(file: File, folder: string | null) {
+  const form = new FormData();
   const id = await folderId(folder);
-  const added: MediaItem[] = [];
-  for (const { file } of files) {
-    const kind =
-      file.type === "application/pdf"
-        ? "document"
-        : file.type.startsWith("video/")
-          ? "video"
-          : "image";
-    const plainName = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
-    const form = new FormData();
-    form.append("file", file);
-    form.append("kind", kind);
-    form.append(kind === "document" ? "title" : "alt", plainName);
-    if (id) form.append("folder", id);
-    const { data } = await adminJson<{ data: ApiMedia }>("/admin/media", {
-      method: "POST",
-      body: form,
-    });
-    added.push(toItem(data, await loadFolders()));
+  if (id) form.append("folder", id);
+
+  if (file.type.startsWith("video/")) {
+    form.append("files", file);
+    form.append("alt", fileTitle(file.name));
+    const { data } = await adminJson<{ data: BulkResult[] }>(
+      "/admin/media/bulk",
+      { method: "POST", body: form },
+    );
+    const result = data[0];
+    if (!result?.media) {
+      throw new Error(result?.error?.message ?? "It couldn't be added.");
+    }
+    return itemFrom(result.media);
   }
-  return added;
+
+  const isPdf = file.type === "application/pdf";
+  form.append("file", file);
+  form.append("kind", isPdf ? "document" : "image");
+  form.append(isPdf ? "title" : "alt", fileTitle(file.name));
+  const { data } = await adminJson<{ data: ApiMedia }>("/admin/media", {
+    method: "POST",
+    body: form,
+  });
+  return itemFrom(data);
 }
 
-export async function updateLiveMedia(
-  id: string,
-  patch: Partial<Pick<MediaItem, "alt" | "folder">>,
-) {
+const ifMatch = (item: MediaItem) => ({ "If-Match": String(item.revision) });
+
+export async function updateLiveMedia(item: MediaItem, patch: MediaPatch) {
   const body: Record<string, unknown> = {};
   if (patch.alt !== undefined) body.alt = patch.alt;
+  if (patch.name !== undefined) body.title = patch.name;
+  if (patch.tags !== undefined) body.tags = patch.tags;
   if (patch.folder !== undefined) body.folder = await folderId(patch.folder);
-  const { data } = await adminJson<{ data: ApiMedia }>(`/admin/media/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify(body),
-  });
-  return toItem(data, await loadFolders());
+  const { data } = await adminJson<{ data: ApiMedia }>(
+    `/admin/media/${item.id}`,
+    { method: "PATCH", headers: ifMatch(item), body: JSON.stringify(body) },
+  );
+  return itemFrom(data);
 }
 
-/** Moves the file to Trash. The API refuses while something still uses it, and says where. */
-export async function deleteLiveMedia(id: string) {
-  await adminJson(`/admin/media/${id}`, { method: "DELETE" });
-  return true;
+export async function replaceLiveMedia(item: MediaItem, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("keepOld", "true");
+  const res = await adminFetch(`/admin/media/${item.id}/file`, {
+    method: "PUT",
+    headers: ifMatch(item),
+    body: form,
+  });
+  return itemFrom(((await res.json()) as { data: ApiMedia }).data);
+}
+
+export async function trashLiveMedia(ids: string[]) {
+  const { data } = await adminJson<{
+    data: { trashed: string[]; skipped: { id: string; message: string }[] };
+  }>("/admin/media/trash", { method: "POST", body: JSON.stringify({ ids }) });
+  return data;
+}
+
+// --- Broken links ------------------------------------------------------------------------------------------
+
+type ApiReport = {
+  checkedAt: string | null;
+  brokenLinks: {
+    url: string;
+    reason: string;
+    places: { label: string }[];
+  }[];
+};
+
+const REASONS: Record<string, string> = {
+  old_wordpress: "From the old website",
+  not_found: "Page not found",
+  unreachable: "The site didn't answer",
+};
+
+export async function listLiveBrokenLinks() {
+  const { data } = await adminJson<{ data: ApiReport }>("/admin/media/report", {
+    fresh: true,
+  });
+  return {
+    checkedAt: data.checkedAt,
+    links: data.brokenLinks.map((link) => ({
+      url: link.url,
+      reason: REASONS[link.reason] ?? "Doesn't work",
+      places: [...new Set(link.places.map((place) => place.label))],
+    })),
+  };
+}
+
+/** An old address on this site also gets a redirect, for links in old emails and on other sites. */
+export async function fixLiveBrokenLink(url: string, fix: LinkFix) {
+  const redirect = url.startsWith("/") && !("remove" in fix);
+  const { data } = await adminJson<{ data: { places: number } }>(
+    "/admin/media/report/fix-link",
+    { method: "POST", body: JSON.stringify({ url, ...fix, redirect }) },
+  );
+  clearAdminCache(); // the link changed on other screens too
+  return data.places;
 }

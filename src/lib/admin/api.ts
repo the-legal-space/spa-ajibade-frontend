@@ -192,6 +192,8 @@ export async function adminJson<T>(
   const method = (rest.method ?? "GET").toUpperCase();
   if (method !== "GET" || path.startsWith("/admin/auth")) {
     const res = await adminFetch(path, rest);
+    // Deleting answers 204, with nothing to read.
+    if (res.status === 204) return undefined as T;
     return (await res.json()) as T;
   }
   const key = url(path, rest.query);
