@@ -27,6 +27,10 @@ export function SectionEditor({
   onClose,
   onSave,
   onPublish,
+  nextLabel,
+  onNext,
+  onPublishSuccess,
+  onPublishError,
 }: {
   page: SitePage;
   section: Section;
@@ -39,6 +43,10 @@ export function SectionEditor({
   onClose: () => void;
   onSave: (section: Section) => Promise<void>;
   onPublish: (section: Section, at?: string) => Promise<void>;
+  nextLabel?: string;
+  onNext?: () => void;
+  onPublishSuccess?: () => void;
+  onPublishError?: (message: string) => void;
 }) {
   const [draft, setDraft] = useState<Section>(() => structuredClone(section));
   const [phone, setPhone] = useState(false);
@@ -85,6 +93,16 @@ export function SectionEditor({
     setBusy(true);
     try {
       await onSave(draft);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAndNext() {
+    setBusy(true);
+    try {
+      await onSave(draft);
+      onNext?.();
     } finally {
       setBusy(false);
     }
@@ -211,13 +229,23 @@ export function SectionEditor({
           >
             Undo changes
           </Button>
-          <Button
-            variant={canPublish ? "secondary" : "primary"}
-            disabled={!dirty || busy}
-            onClick={save}
-          >
-            Save draft
-          </Button>
+          {onNext && nextLabel ? (
+            <Button
+              variant={canPublish ? "secondary" : "primary"}
+              disabled={!dirty || busy}
+              onClick={saveAndNext}
+            >
+              {nextLabel}
+            </Button>
+          ) : (
+            <Button
+              variant={canPublish ? "secondary" : "primary"}
+              disabled={!dirty || busy}
+              onClick={save}
+            >
+              Save draft
+            </Button>
+          )}
           {canPublish && (
             <Button
               variant="primary"
@@ -241,6 +269,8 @@ export function SectionEditor({
           }
           onClose={() => setConfirm(false)}
           onConfirm={(at) => onPublish(draft, at)}
+          onSuccess={onPublishSuccess}
+          onError={onPublishError}
         />
       )}
       {!confirm && <CloseOnEscape onClose={close} />}
