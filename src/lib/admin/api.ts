@@ -13,7 +13,14 @@ import { DEMO, daysAgo, demoDelay } from "@/lib/admin/demo";
  */
 
 /** Built-in roles, plus any custom role made in Users & roles. Show and hide by permission, never by role. */
-export type UserRole = "super_admin" | "comms_editor" | "reviewer" | "author" | "intake" | "hr" | (string & {});
+export type UserRole =
+  | "super_admin"
+  | "comms_editor"
+  | "reviewer"
+  | "author"
+  | "intake"
+  | "hr"
+  | (string & {});
 
 export type Permission =
   | "edit_pages"
@@ -41,9 +48,17 @@ export type AdminUser = {
   lastLoginAt: string | null;
 };
 
-export const can = (user: Pick<AdminUser, "permissions"> | null | undefined, p: Permission) => !!user?.permissions.includes(p);
+export const can = (
+  user: Pick<AdminUser, "permissions"> | null | undefined,
+  p: Permission,
+) => !!user?.permissions.includes(p);
 
-export type PaginationMeta = { page: number; pageSize: number; total: number; totalPages: number };
+export type PaginationMeta = {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
 export type Page<T> = { data: T[]; meta: PaginationMeta };
 
 type LoginResult = { accessToken: string; expiresIn: number; user: AdminUser };
@@ -82,26 +97,45 @@ export function onSessionChange(fn: (user: AdminUser | null) => void) {
   return () => void listeners.delete(fn);
 }
 
-function url(path: string, query?: Record<string, string | number | undefined | null>) {
+function url(
+  path: string,
+  query?: Record<string, string | number | undefined | null>,
+) {
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  for (const [k, v] of Object.entries(query ?? {}))
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
   const qs = params.toString();
   return `${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`;
 }
 
 async function toError(res: Response): Promise<AdminApiError> {
-  const body = (await res.json().catch(() => null)) as
-    | { error?: { code?: string; message?: string; details?: { path: string; message: string }[] } }
-    | null;
+  const body = (await res.json().catch(() => null)) as {
+    error?: {
+      code?: string;
+      message?: string;
+      details?: { path: string; message: string }[];
+    };
+  } | null;
   const e = body?.error;
-  return new AdminApiError(e?.message || `Request failed (${res.status})`, res.status, e?.code, Array.isArray(e?.details) ? e.details : []);
+  return new AdminApiError(
+    e?.message || `Request failed (${res.status})`,
+    res.status,
+    e?.code,
+    Array.isArray(e?.details) ? e.details : [],
+  );
 }
 
-async function send(path: string, init: RequestInit & { query?: Record<string, string | number | undefined | null> }) {
+async function send(
+  path: string,
+  init: RequestInit & {
+    query?: Record<string, string | number | undefined | null>;
+  },
+) {
   const { query, ...rest } = init;
   const headers = new Headers(rest.headers);
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  if (rest.body && !(rest.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  if (rest.body && !(rest.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
   return fetch(url(path, query), { ...rest, headers, credentials: "include" });
 }
 
@@ -110,7 +144,10 @@ export function refreshSession(): Promise<LoginResult | null> {
   if (DEMO) return demoDelay().then(() => demoSession);
   refreshing ??= (async () => {
     try {
-      const res = await fetch(url("/admin/auth/refresh"), { method: "POST", credentials: "include" });
+      const res = await fetch(url("/admin/auth/refresh"), {
+        method: "POST",
+        credentials: "include",
+      });
       if (!res.ok) {
         accessToken = null;
         return null;
@@ -130,7 +167,9 @@ export function refreshSession(): Promise<LoginResult | null> {
 /** An authenticated admin request. On 401 it refreshes once and retries; if that fails the session ends. */
 export async function adminFetch(
   path: string,
-  init: RequestInit & { query?: Record<string, string | number | undefined | null> } = {},
+  init: RequestInit & {
+    query?: Record<string, string | number | undefined | null>;
+  } = {},
 ): Promise<Response> {
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
   if (write) clearAdminCache(path);
@@ -141,7 +180,12 @@ export async function adminFetch(
   }
 }
 
-async function sendWithRefresh(path: string, init: RequestInit & { query?: Record<string, string | number | undefined | null> }) {
+async function sendWithRefresh(
+  path: string,
+  init: RequestInit & {
+    query?: Record<string, string | number | undefined | null>;
+  },
+) {
   let res = await send(path, init);
   if (res.status === 401) {
     const renewed = await refreshSession();
@@ -179,14 +223,18 @@ export function clearAdminCache(path?: string) {
   generation++;
   if (!path) return void (cache.clear(), inflight.clear());
   const root = `${API_BASE_URL}${cacheRoot(path)}`;
-  const under = (k: string) => k === root || k.startsWith(`${root}/`) || k.startsWith(`${root}?`);
+  const under = (k: string) =>
+    k === root || k.startsWith(`${root}/`) || k.startsWith(`${root}?`);
   for (const k of [...cache.keys()]) if (under(k)) cache.delete(k);
   for (const k of [...inflight.keys()]) if (under(k)) inflight.delete(k);
 }
 
 export async function adminJson<T>(
   path: string,
-  init: RequestInit & { query?: Record<string, string | number | undefined | null>; fresh?: boolean } = {},
+  init: RequestInit & {
+    query?: Record<string, string | number | undefined | null>;
+    fresh?: boolean;
+  } = {},
 ): Promise<T> {
   const { fresh, ...rest } = init;
   const method = (rest.method ?? "GET").toUpperCase();
@@ -198,7 +246,8 @@ export async function adminJson<T>(
   }
   const key = url(path, rest.query);
   const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return structuredClone(hit.data) as T;
+  if (!fresh && hit && Date.now() - hit.at < CACHE_MS)
+    return structuredClone(hit.data) as T;
   let pending = inflight.get(key);
   if (!pending) {
     const gen = generation;
@@ -225,13 +274,18 @@ export async function login(
   password: string,
   keepSignedIn: boolean,
 ): Promise<{ user: AdminUser } | { challenge: LoginChallenge }> {
-  if (DEMO) return demoDelay().then(() => ({ user: (demoSession = demoLogin()).user }));
+  if (DEMO)
+    return demoDelay().then(() => ({ user: (demoSession = demoLogin()).user }));
   const id = identifier.trim();
   const res = await fetch(url("/admin/auth/login"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...(id.includes("@") ? { email: id } : { username: id }), password, keepSignedIn }),
+    body: JSON.stringify({
+      ...(id.includes("@") ? { email: id } : { username: id }),
+      password,
+      keepSignedIn,
+    }),
   });
   if (!res.ok) throw await toError(res);
   const { data } = (await res.json()) as { data: LoginResult | LoginChallenge };
@@ -242,7 +296,12 @@ export async function login(
 }
 
 /** Step two: a 6-digit code (or a backup code). For a set-up challenge the answer carries 10 backup codes, shown once. */
-export async function verifyLogin(input: { challengeToken: string; code?: string; backupCode?: string; trustDevice: boolean }) {
+export async function verifyLogin(input: {
+  challengeToken: string;
+  code?: string;
+  backupCode?: string;
+  trustDevice: boolean;
+}) {
   const res = await fetch(url("/admin/auth/login/verify"), {
     method: "POST",
     credentials: "include",
@@ -250,7 +309,9 @@ export async function verifyLogin(input: { challengeToken: string; code?: string
     body: JSON.stringify(input),
   });
   if (!res.ok) throw await toError(res);
-  const { data } = (await res.json()) as { data: LoginResult & { backupCodes: string[] | null } };
+  const { data } = (await res.json()) as {
+    data: LoginResult & { backupCodes: string[] | null };
+  };
   clearAdminCache();
   accessToken = data.accessToken;
   return { user: data.user, backupCodes: data.backupCodes };
@@ -274,14 +335,45 @@ export async function logout() {
 // --- Editing: revisions, drafts, publishing and versions (same for every editable thing) --------------------
 
 /** Every admin read carries these; send `revision` back as If-Match on save. */
-export type DraftState = { hasDraft: boolean; savedAt: string | null; savedBy: string | null; scheduledFor: string | null };
-export type Editable = { id: string; revision: number; draftState?: DraftState; _expanded?: Record<string, Expanded> };
-export type Expanded = { kind: "media"; url: string; alt: string } | { kind: "person"; displayName: string };
-export type VersionSummary = { number: number; publishedAt: string; publishedBy: { name?: string; username?: string } | null; note: string | null };
+export type DraftState = {
+  hasDraft: boolean;
+  savedAt: string | null;
+  savedBy: string | null;
+  scheduledFor: string | null;
+};
+export type Editable = {
+  id: string;
+  revision: number;
+  draftState?: DraftState;
+  _expanded?: Record<string, Expanded>;
+};
+export type Expanded =
+  | { kind: "media"; url: string; alt: string }
+  | { kind: "person"; displayName: string };
+export type VersionSummary = {
+  number: number;
+  publishedAt: string;
+  publishedBy: { name?: string; username?: string } | null;
+  note: string | null;
+};
 
 /** Fields the API owns: never sent back in a save. */
-const READ_ONLY = ["id", "revision", "createdAt", "updatedAt", "_expanded", "draftState", "approval", "publishedAt", "leftAt", "closed"];
-export function toWriteBody<T extends object>(doc: T, extraReadOnly: string[] = []) {
+const READ_ONLY = [
+  "id",
+  "revision",
+  "createdAt",
+  "updatedAt",
+  "_expanded",
+  "draftState",
+  "approval",
+  "publishedAt",
+  "leftAt",
+  "closed",
+];
+export function toWriteBody<T extends object>(
+  doc: T,
+  extraReadOnly: string[] = [],
+) {
   const body = { ...doc } as Record<string, unknown>;
   for (const k of [...READ_ONLY, ...extraReadOnly]) delete body[k];
   return body;
@@ -290,29 +382,52 @@ export function toWriteBody<T extends object>(doc: T, extraReadOnly: string[] = 
 const json = (body: unknown) => JSON.stringify(body);
 
 /** Saves a draft. Sends the revision it was read at; a 409 means someone else saved first. */
-export async function saveDoc<T extends Editable>(path: string, doc: T, extraReadOnly: string[] = [], method: "PUT" | "PATCH" = "PUT") {
-  const { data } = await adminJson<{ data: T }>(path, { method, headers: { "If-Match": String(doc.revision) }, body: json(toWriteBody(doc, extraReadOnly)) });
+export async function saveDoc<T extends Editable>(
+  path: string,
+  doc: T,
+  extraReadOnly: string[] = [],
+  method: "PUT" | "PATCH" = "PUT",
+) {
+  const { data } = await adminJson<{ data: T }>(path, {
+    method,
+    headers: { "If-Match": String(doc.revision) },
+    body: json(toWriteBody(doc, extraReadOnly)),
+  });
   return data;
 }
-export async function publishDoc<T>(path: string, opts: { at?: string; note?: string } = {}) {
-  const { data } = await adminJson<{ data: T }>(`${path}/publish`, { method: "POST", body: json({ at: opts.at ?? null, note: opts.note ?? null }) });
+export async function publishDoc<T>(
+  path: string,
+  opts: { at?: string; note?: string } = {},
+) {
+  const { data } = await adminJson<{ data: T }>(`${path}/publish`, {
+    method: "POST",
+    body: json({ at: opts.at ?? null, note: opts.note ?? null }),
+  });
   return data;
 }
-export async function discardDraft<T>(path: string) {
-  const { data } = await adminJson<{ data: T }>(`${path}/draft`, { method: "DELETE" });
-  return data;
+export async function discardDraft<T>(path: string): Promise<T> {
+  const { data } = await adminJson<{ data: T }>(`${path}/draft`, {
+    method: "DELETE",
+  });
+  return data as T;
 }
 export async function listVersions(path: string) {
-  const { data } = await adminJson<{ data: VersionSummary[] }>(`${path}/versions`, { query: { pageSize: 50 } });
+  const { data } = await adminJson<{ data: VersionSummary[] }>(
+    `${path}/versions`,
+    { query: { pageSize: 50 } },
+  );
   return data;
 }
 export async function getVersion<T>(path: string, n: number) {
   const { data } = await adminJson<{ data: T }>(`${path}/versions/${n}`);
   return data;
 }
-/** Only "Restore and publish" for now: restoring as a draft is being removed from the API. */
+/** Restore a published version as live. */
 export async function restoreVersion<T>(path: string, n: number) {
-  const { data } = await adminJson<{ data: T }>(`${path}/versions/${n}/restore`, { method: "POST", body: json({ publish: true }) });
+  const { data } = await adminJson<{ data: T }>(
+    `${path}/versions/${n}/restore`,
+    { method: "POST" },
+  );
   return data;
 }
 
@@ -328,23 +443,45 @@ export type Subscriber = {
   subscribedAt: string;
   unsubscribedAt: string | null;
 };
-export type SubscriberFilter = "subscribed" | "unsubscribed" | "joined_this_month";
+export type SubscriberFilter =
+  | "subscribed"
+  | "unsubscribed"
+  | "joined_this_month";
 export type SubscriberPage = Page<Subscriber> & {
   meta: {
-    counts: { subscribed: number; unsubscribed: number; joinedThisMonth: number; joinedSinceLastExport: number };
+    counts: {
+      subscribed: number;
+      unsubscribed: number;
+      joinedThisMonth: number;
+      joinedSinceLastExport: number;
+    };
     lastExportAt: string | null;
   };
 };
 export type ExportWho = "subscribed" | "since_last_export" | "everyone";
 
-const thisMonth = (s: Subscriber) => s.subscribedAt.slice(0, 7) === new Date().toISOString().slice(0, 7);
+const thisMonth = (s: Subscriber) =>
+  s.subscribedAt.slice(0, 7) === new Date().toISOString().slice(0, 7);
 const isSubscribed = (s: Subscriber) => s.status === "subscribed";
 
-export async function listSubscribers(query: { q?: string; filter: SubscriberFilter; page: number; pageSize: number }): Promise<SubscriberPage> {
-  if (!DEMO) return adminJson<SubscriberPage>("/admin/newsletter/subscribers", { query, fresh: true });
+export async function listSubscribers(query: {
+  q?: string;
+  filter: SubscriberFilter;
+  page: number;
+  pageSize: number;
+}): Promise<SubscriberPage> {
+  if (!DEMO)
+    return adminJson<SubscriberPage>("/admin/newsletter/subscribers", {
+      query,
+      fresh: true,
+    });
   await demoDelay();
   const { q = "", filter, page, pageSize } = query;
-  const found = demoSubscribers.filter((s) => s.email.includes(q.toLowerCase())).filter((s) => (filter === "joined_this_month" ? thisMonth(s) : s.status === filter));
+  const found = demoSubscribers
+    .filter((s) => s.email.includes(q.toLowerCase()))
+    .filter((s) =>
+      filter === "joined_this_month" ? thisMonth(s) : s.status === filter,
+    );
   return {
     data: found.slice((page - 1) * pageSize, page * pageSize),
     meta: {
@@ -366,11 +503,19 @@ export async function listSubscribers(query: { q?: string; filter: SubscriberFil
 /** The list as a spreadsheet, for the email platform. The API logs each export. */
 export async function exportSubscribers(who: ExportWho): Promise<Blob> {
   if (DEMO) {
-    const list = [...demoSubscribers].reverse().filter((s) => who === "everyone" || isSubscribed(s));
-    const rows = list.map((s) => `${s.email},${s.subscribedAt},${s.signedUpOn ?? ""}`);
-    return new Blob([["email,joined,signedUpOn", ...rows].join("\n")], { type: "text/csv" });
+    const list = [...demoSubscribers]
+      .reverse()
+      .filter((s) => who === "everyone" || isSubscribed(s));
+    const rows = list.map(
+      (s) => `${s.email},${s.subscribedAt},${s.signedUpOn ?? ""}`,
+    );
+    return new Blob([["email,joined,signedUpOn", ...rows].join("\n")], {
+      type: "text/csv",
+    });
   }
-  const res = await adminFetch("/admin/newsletter/subscribers/export", { query: { who } });
+  const res = await adminFetch("/admin/newsletter/subscribers/export", {
+    query: { who },
+  });
   return res.blob();
 }
 
@@ -382,7 +527,10 @@ export async function removeSubscriber(id: string, note: string) {
     return;
   }
   const body = note.trim() ? json({ note: note.trim() }) : undefined;
-  await adminFetch(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`, { method: "DELETE", body });
+  await adminFetch(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    body,
+  });
 }
 
 // --- Demo mode (see lib/admin/demo.ts) --------------------------------------------------------------------
@@ -397,7 +545,18 @@ function demoLogin(): LoginResult {
       name: "Demo Admin",
       email: "demo@spaajibade.com",
       roles: ["super_admin"],
-      permissions: ["edit_pages", "publish_pages", "write_insights", "approve_insights", "edit_own_profile", "edit_any_profile", "bookings_messages", "careers", "media_library", "users_roles_settings"],
+      permissions: [
+        "edit_pages",
+        "publish_pages",
+        "write_insights",
+        "approve_insights",
+        "edit_own_profile",
+        "edit_any_profile",
+        "bookings_messages",
+        "careers",
+        "media_library",
+        "users_roles_settings",
+      ],
       person: null,
       status: "active",
       twoFactorEnabled: true,
@@ -410,7 +569,32 @@ function demoLogin(): LoginResult {
 /** Demo mode starts signed in, so the screens open straight away; Sign out shows the login screen. */
 let demoSession: LoginResult | null = DEMO ? demoLogin() : null;
 
-const DEMO_NAMES = ["ada.okafor", "m.bello", "t.adewale", "k.nnamdi", "o.ade", "j.peters", "f.balogun", "c.eze", "s.danjuma", "b.oyelaran", "h.musa", "r.ogunleye", "e.chukwu", "a.lawal", "d.ibe", "p.agbaje", "y.sani", "n.okonkwo", "g.adeleke", "i.etim", "z.abubakar", "l.adebayo", "u.okafor", "w.james"];
+const DEMO_NAMES = [
+  "ada.okafor",
+  "m.bello",
+  "t.adewale",
+  "k.nnamdi",
+  "o.ade",
+  "j.peters",
+  "f.balogun",
+  "c.eze",
+  "s.danjuma",
+  "b.oyelaran",
+  "h.musa",
+  "r.ogunleye",
+  "e.chukwu",
+  "a.lawal",
+  "d.ibe",
+  "p.agbaje",
+  "y.sani",
+  "n.okonkwo",
+  "g.adeleke",
+  "i.etim",
+  "z.abubakar",
+  "l.adebayo",
+  "u.okafor",
+  "w.james",
+];
 let demoSubscribers: Subscriber[] = DEMO_NAMES.map((n, i) => {
   const at = daysAgo(i * 3 + 1, 10);
   const left = i % 8 === 5;

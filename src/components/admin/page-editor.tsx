@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -79,7 +79,12 @@ import {
 } from "@/components/admin/ui";
 
 type DialogName =
-  "publish" | "settings" | "history" | "preview" | "add" | "approval";
+  | "publish"
+  | "settings"
+  | "history"
+  | "preview"
+  | "add"
+  | "approval";
 
 const PARENTS: Record<string, [string, string]> = {
   "practice-area": ["Practice Areas", "/admin/practice-areas/"],
@@ -95,7 +100,15 @@ const CAUGHT_UP =
   "Someone else saved this page while you were editing. Your changes are now on top of theirs. Check them, then save again.";
 
 /** The editor for any website page: its sections in order, each opening to be edited beside a preview. */
-export function PageEditor({ id }: { id: string }) {
+export function PageEditor({
+  id,
+  afterHeader,
+  hideTrail,
+}: {
+  id: string;
+  afterHeader?: ReactNode;
+  hideTrail?: boolean;
+}) {
   const { user } = useAdminAuth();
   const { data, error, loading, reload } = useAsync(
     () => getPage(id),
@@ -342,7 +355,7 @@ export function PageEditor({ id }: { id: string }) {
 
   return (
     <div>
-      <Trail page={page} />
+      {!hideTrail && <Trail page={page} />}
       <PageHeader
         title={page.title}
         chip={<PageStatus page={page} />}
@@ -403,6 +416,7 @@ export function PageEditor({ id }: { id: string }) {
           </>
         }
       />
+      {afterHeader}
 
       <ApprovalNote page={page} canPublish={canPublish} onDone={finish} />
       {problem && (
