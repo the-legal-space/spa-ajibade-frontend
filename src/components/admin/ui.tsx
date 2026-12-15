@@ -49,7 +49,8 @@ export function errorText(err: unknown) {
   if (err instanceof AdminApiError) {
     // "Check the form" isn't enough to fix it: say which part and why.
     const [first] = err.details;
-    return first?.message ? `${err.message} ${first.path ? `${first.path}: ` : ""}${first.message}` : err.message;
+    if (first?.message) return first.path ? `${first.message} (${first.path})` : first.message;
+    return err.message;
   }
   if (err instanceof Error && err.message) return err.message;
   return "Something went wrong. Try again.";

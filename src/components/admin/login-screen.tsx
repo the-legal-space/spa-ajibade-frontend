@@ -28,7 +28,6 @@ export function LoginScreen() {
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
   const [code, setCode] = useState("");
   const [useBackup, setUseBackup] = useState(false);
-  const [trust, setTrust] = useState(true);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +52,7 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      const codes = await verify({ challengeToken: challenge.challengeToken, ...(useBackup ? { backupCode: code.trim() } : { code }), trustDevice: trust });
+      const codes = await verify({ challengeToken: challenge.challengeToken, ...(useBackup ? { backupCode: code.trim() } : { code }) });
       if (codes) setBackupCodes(codes);
     } catch (err) {
       const msg = errorFor(err, "code");
@@ -136,10 +135,6 @@ export function LoginScreen() {
           onChange={(e) => setCode(useBackup ? e.target.value : e.target.value.replace(/\D/g, "").slice(0, 6))}
           className={`${input} ${useBackup ? "" : "tracking-[0.3em]"}`}
         />
-        <label className="mt-4 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="size-4 accent-[#526d80]" />
-          Don&apos;t ask on this device for 30 days
-        </label>
         {submit(setup ? "Turn on and sign in" : "Sign in")}
         <div className="mt-4 flex justify-between text-sm">
           <button type="button" className="text-stone underline hover:text-ink" onClick={() => (setChallenge(null), setCode(""), setError(null))}>

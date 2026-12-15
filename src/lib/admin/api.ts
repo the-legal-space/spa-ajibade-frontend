@@ -39,6 +39,7 @@ export type AdminUser = {
   username: string;
   name: string;
   email: string | null;
+  role: UserRole;
   roles: UserRole[];
   permissions: Permission[];
   person: string | null;
@@ -47,6 +48,12 @@ export type AdminUser = {
   isActive: boolean;
   lastLoginAt: string | null;
 };
+
+function normalizeUser(user: any): AdminUser {
+  const role = (user?.role ?? user?.roles?.[0] ?? "") as UserRole;
+  const roles = Array.isArray(user?.roles) && user.roles.length ? (user.roles as UserRole[]) : role ? [role] : [];
+  return { ...user, role, roles } as AdminUser;
+}
 
 export const can = (
   user: Pick<AdminUser, "permissions"> | null | undefined,
@@ -154,7 +161,7 @@ export function refreshSession(): Promise<LoginResult | null> {
       }
       const { data } = (await res.json()) as { data: LoginResult };
       accessToken = data.accessToken;
-      return data;
+      return { ...data, user: normalizeUser(data.user) };
     } catch {
       return null;
     } finally {
@@ -269,13 +276,33 @@ export async function adminJson<T>(
  * people use their email. Returns the user, or a challenge when the account needs a two-step code (or has to set
  * two-step up). A trusted device skips the challenge.
  */
+let demoChallenge: (LoginChallenge & { kind: "two_factor" | "two_factor_setup" }) | null = null;
+
 export async function login(
   identifier: string,
   password: string,
   keepSignedIn: boolean,
 ): Promise<{ user: AdminUser } | { challenge: LoginChallenge }> {
-  if (DEMO)
-    return demoDelay().then(() => ({ user: (demoSession = demoLogin()).user }));
+  if (DEMO) {
+    await demoDelay();
+    const id = identifier.trim().toLowerCase();
+    if (!id || !password) throw new AdminApiError("That username or email and password don't match.", 401);
+    const wantsChallenge = id === "setup" || id === "2fa" || password === "2fa" || password === "setup";
+    if (wantsChallenge) {
+      const setup = id === "setup" || password === "setup";
+      demoChallenge = {
+        step: setup ? "two_factor_setup" : "two_factor",
+        challengeToken: "demo-challenge",
+        expiresIn: 300,
+        setup: setup ? { secret: "JBSWY3DPEHPK3PXP", otpauthUrl: "otpauth://totp/SPA%20Ajibade:demo?secret=JBSWY3DPEHPK3PXP&issuer=SPA%20Ajibade" } : null,
+        kind: setup ? "two_factor_setup" : "two_factor",
+      };
+      void keepSignedIn;
+      return { challenge: demoChallenge };
+    }
+    demoSession = demoLogin();
+    return { user: demoSession.user };
+  }
   const id = identifier.trim();
   const res = await fetch(url("/admin/auth/login"), {
     method: "POST",
@@ -292,7 +319,7 @@ export async function login(
   if ("challengeToken" in data) return { challenge: data };
   clearAdminCache();
   accessToken = data.accessToken;
-  return { user: data.user };
+  return { user: normalizeUser((data as LoginResult).user) };
 }
 
 /** Step two: a 6-digit code (or a backup code). For a set-up challenge the answer carries 10 backup codes, shown once. */
@@ -300,13 +327,31 @@ export async function verifyLogin(input: {
   challengeToken: string;
   code?: string;
   backupCode?: string;
-  trustDevice: boolean;
+  trustDevice?: boolean;
 }) {
+  if (DEMO) {
+    await demoDelay();
+    if (!demoChallenge || input.challengeToken !== demoChallenge.challengeToken) {
+      throw new AdminApiError("That sign-in expired. Start again with your password.", 401);
+    }
+    const value = (input.code ?? input.backupCode ?? "").trim();
+    if (value.length < 6) throw new AdminApiError("That code didn't work. Try the newest one from your authenticator app.", 401);
+    demoSession = demoLogin();
+    const backupCodes = demoChallenge.kind === "two_factor_setup"
+      ? ["ABCDE-12345", "FGHIJ-67890", "KLMNO-24680", "PQRST-13579", "UVWXY-11223", "ZABCD-44556", "EFGHI-77889", "JKLMN-99001", "OPQRS-22334", "TUVWX-55667"]
+      : null;
+    demoChallenge = null;
+    return { user: demoSession.user, backupCodes };
+  }
+  const body: Record<string, unknown> = { challengeToken: input.challengeToken };
+  if (input.code) body.code = input.code;
+  if (input.backupCode) body.backupCode = input.backupCode;
+  if (input.trustDevice !== undefined) body.trustDevice = input.trustDevice;
   const res = await fetch(url("/admin/auth/login/verify"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw await toError(res);
   const { data } = (await res.json()) as {
@@ -314,7 +359,7 @@ export async function verifyLogin(input: {
   };
   clearAdminCache();
   accessToken = data.accessToken;
-  return { user: data.user, backupCodes: data.backupCodes };
+  return { user: normalizeUser(data.user), backupCodes: data.backupCodes };
 }
 
 export async function logout() {
@@ -330,6 +375,162 @@ export async function logout() {
     clearAdminCache();
     listeners.forEach((fn) => fn(null));
   }
+}
+
+export async function checkAuthLink(token: string) {
+  if (DEMO) {
+    await demoDelay();
+    return { valid: true, email: "demo@spaajibade.com", name: "Demo User" };
+  }
+  const { data } = await adminJson<{ data: { valid: boolean; email?: string; name?: string } }>(
+    "/admin/auth/links/check",
+    { method: "POST", body: json({ token }) },
+  );
+  return data;
+}
+
+export async function acceptInvitation(token: string, password: string) {
+  if (DEMO) {
+    await demoDelay();
+    return { ok: true };
+  }
+  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/invitations/accept", {
+    method: "POST",
+    body: json({ token, password }),
+  });
+  return data;
+}
+
+export async function forgotPassword(email: string) {
+  if (DEMO) {
+    await demoDelay();
+    return { ok: true };
+  }
+  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password/forgot", {
+    method: "POST",
+    body: json({ email }),
+  });
+  return data;
+}
+
+export async function resetPassword(token: string, password: string) {
+  if (DEMO) {
+    await demoDelay();
+    return { ok: true };
+  }
+  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password/reset", {
+    method: "POST",
+    body: json({ token, password }),
+  });
+  return data;
+}
+
+export async function getMe() {
+  if (DEMO) {
+    await demoDelay();
+    if (!demoSession) throw new AdminApiError("Not signed in.", 401);
+    return demoSession.user;
+  }
+  const { data } = await adminJson<{ data: AdminUser }>("/admin/auth/me");
+  return normalizeUser(data);
+}
+
+export async function updateMe(patch: Partial<Pick<AdminUser, "name" | "email">>) {
+  if (DEMO) {
+    await demoDelay();
+    if (!demoSession) throw new AdminApiError("Not signed in.", 401);
+    demoSession = { ...demoSession, user: normalizeUser({ ...demoSession.user, ...patch }) };
+    return demoSession.user;
+  }
+  const { data } = await adminJson<{ data: AdminUser }>("/admin/auth/me", {
+    method: "PATCH",
+    body: json(patch),
+  });
+  return normalizeUser(data);
+}
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  if (DEMO) {
+    await demoDelay();
+    if (!currentPassword || !newPassword) throw new AdminApiError("Password is required.", 400);
+    return { ok: true };
+  }
+  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password", {
+    method: "POST",
+    body: json({ currentPassword, newPassword }),
+  });
+  return data;
+}
+
+export async function setupTwoFactor(password: string) {
+  if (DEMO) {
+    await demoDelay();
+    return { secret: "JBSWY3DPEHPK3PXP", otpauthUrl: "otpauth://totp/SPA%20Ajibade:demo?secret=JBSWY3DPEHPK3PXP&issuer=SPA%20Ajibade" };
+  }
+  const { data } = await adminJson<{ data: { secret: string; otpauthUrl: string } }>("/admin/auth/two-factor/setup", {
+    method: "POST",
+    body: json({ password }),
+  });
+  return data;
+}
+
+export async function enableTwoFactor(code: string) {
+  if (DEMO) {
+    await demoDelay();
+    return ["ABCDE-12345", "FGHIJ-67890", "KLMNO-24680", "PQRST-13579", "UVWXY-11223", "ZABCD-44556", "EFGHI-77889", "JKLMN-99001", "OPQRS-22334", "TUVWX-55667"];
+  }
+  const { data } = await adminJson<{ data: { backupCodes: string[] } | string[] }>("/admin/auth/two-factor/enable", {
+    method: "POST",
+    body: json({ code }),
+  });
+  return Array.isArray(data) ? data : data.backupCodes;
+}
+
+export async function regenerateBackupCodes() {
+  if (DEMO) {
+    await demoDelay();
+    return ["ABCDE-12345", "FGHIJ-67890", "KLMNO-24680", "PQRST-13579", "UVWXY-11223", "ZABCD-44556", "EFGHI-77889", "JKLMN-99001", "OPQRS-22334", "TUVWX-55667"];
+  }
+  const { data } = await adminJson<{ data: { backupCodes: string[] } | string[] }>("/admin/auth/two-factor/backup-codes", {
+    method: "POST",
+  });
+  return Array.isArray(data) ? data : data.backupCodes;
+}
+
+export type NotificationPreferences = {
+  new_booking: boolean;
+  review_requested: boolean;
+  comment_mention: boolean;
+  upload_failed: boolean;
+};
+
+const DEMO_NOTIFICATION_PREFS: NotificationPreferences = {
+  new_booking: true,
+  review_requested: true,
+  comment_mention: true,
+  upload_failed: true,
+};
+
+export async function getNotificationPreferences() {
+  if (DEMO) {
+    await demoDelay();
+    return { ...DEMO_NOTIFICATION_PREFS };
+  }
+  const { data } = await adminJson<{ data: NotificationPreferences }>("/admin/me/notification-preferences");
+  return data;
+}
+
+export async function saveNotificationPreferences(prefs: NotificationPreferences) {
+  if (DEMO) {
+    await demoDelay();
+    Object.assign(DEMO_NOTIFICATION_PREFS, prefs);
+    return { ...DEMO_NOTIFICATION_PREFS };
+  }
+  const { data } = await adminJson<{ data: NotificationPreferences }>("/admin/me/notification-preferences", {
+    method: "PUT",
+    body: json(prefs),
+  });
+  return data;
 }
 
 // --- Editing: revisions, drafts, publishing and versions (same for every editable thing) --------------------
@@ -544,6 +745,7 @@ function demoLogin(): LoginResult {
       username: "admin",
       name: "Demo Admin",
       email: "demo@spaajibade.com",
+      role: "super_admin",
       roles: ["super_admin"],
       permissions: [
         "edit_pages",

@@ -20,7 +20,7 @@ type AuthContextValue = AuthState & {
   /** Signs in, or returns the two-step challenge to answer with `verify`. */
   login: (identifier: string, password: string, keepSignedIn: boolean) => Promise<LoginChallenge | null>;
   /** Answers the challenge; returns backup codes when two-step was just set up. */
-  verify: (input: { challengeToken: string; code?: string; backupCode?: string; trustDevice: boolean }) => Promise<string[] | null>;
+  verify: (input: { challengeToken: string; code?: string; backupCode?: string }) => Promise<string[] | null>;
   /** Opens the admin after the backup codes have been seen. */
   finish: () => void;
   logout: () => Promise<void>;
@@ -56,7 +56,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     return null;
   }, []);
 
-  const verify = useCallback(async (input: { challengeToken: string; code?: string; backupCode?: string; trustDevice: boolean }) => {
+  const verify = useCallback(async (input: { challengeToken: string; code?: string; backupCode?: string }) => {
     const { user, backupCodes } = await verifyLogin(input);
     // Backup codes are shown once, before the admin opens; the caller finishes with `finish`.
     if (backupCodes?.length) {
