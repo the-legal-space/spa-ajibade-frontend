@@ -49,7 +49,10 @@ export type AdminUser = {
   lastLoginAt: string | null;
 };
 
-function normalizeUser(user: any): AdminUser {
+// The API may send a single role, a roles list, or both.
+type RawUser = Partial<AdminUser> & { role?: UserRole; roles?: UserRole[] };
+
+function normalizeUser(user: RawUser): AdminUser {
   const role = (user?.role ?? user?.roles?.[0] ?? "") as UserRole;
   const roles = Array.isArray(user?.roles) && user.roles.length ? (user.roles as UserRole[]) : role ? [role] : [];
   return { ...user, role, roles } as AdminUser;
