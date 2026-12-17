@@ -1,4 +1,4 @@
-import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
+﻿import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import {
   LAWYERS,
   OFFICES,
@@ -93,7 +93,7 @@ const CHATS: Chat[] = [
     result: "unanswered",
     handedOver: true,
     reviewed: false,
-    visitor: "Lagos · desktop",
+    visitor: "Lagos Â· desktop",
     turns: [
       {
         from: "visitor",
@@ -126,7 +126,7 @@ const CHATS: Chat[] = [
     result: "answered",
     handedOver: false,
     reviewed: false,
-    visitor: "Abuja · phone",
+    visitor: "Abuja Â· phone",
     turns: [
       { from: "visitor", text: "Where is your Abuja office?" },
       {
@@ -150,7 +150,7 @@ const CHATS: Chat[] = [
     result: "answered",
     handedOver: false,
     reviewed: true,
-    visitor: "Lagos · phone",
+    visitor: "Lagos Â· phone",
     turns: [
       { from: "visitor", text: "Do you handle divorce cases?" },
       {
@@ -168,7 +168,7 @@ const CHATS: Chat[] = [
     result: "unanswered",
     handedOver: true,
     reviewed: false,
-    visitor: "Ibadan · desktop",
+    visitor: "Ibadan Â· desktop",
     turns: [
       { from: "visitor", text: "Can I book a meeting on a Saturday?" },
       {
@@ -186,7 +186,7 @@ const CHATS: Chat[] = [
     result: "answered",
     handedOver: false,
     reviewed: true,
-    visitor: "Lagos · desktop",
+    visitor: "Lagos Â· desktop",
     turns: [
       { from: "visitor", text: "What is the NDPC registration deadline?" },
       {
@@ -265,10 +265,10 @@ export const FAQ_PLACES = [
   "Practice area pages",
   "Our People",
   "Insights & News",
+  "Discuss a Mandate",
   "Careers",
   "Our Offices",
   "FAQs",
-  "Discuss a Mandate",
   "Privacy",
 ] as const;
 export type FaqPlace = (typeof FAQ_PLACES)[number];
@@ -372,7 +372,7 @@ export const BLOCKS: BlockSummary[] = [
     slug: "menu",
     title: "Header and menu",
     text: "Logo, menu with dropdowns, Discuss a Mandate button",
-    meta: "7 items · 9 dropdown items",
+    meta: "7 items Â· 9 dropdown items",
     state: "live",
   },
   {
@@ -400,13 +400,13 @@ export const BLOCKS: BlockSummary[] = [
     slug: "faqs",
     title: "FAQs",
     text: "Questions and answers, and which pages show them",
-    meta: "“Still have questions?” box",
+    meta: "â€œStill have questions?â€ box",
     state: "live",
   },
   {
     slug: "closing-banner",
     title: "Closing banner",
-    text: "“Start With A Conversation, Not A Form.”",
+    text: "â€œStart With A Conversation, Not A Form.â€",
     meta: "Bottom of every page",
     state: "live",
   },
@@ -435,7 +435,7 @@ export const BLOCKS: BlockSummary[] = [
     slug: "assistant",
     title: "SPAACO AI assistant",
     text: "Greeting, suggested questions, what it answers from",
-    meta: "“Chat with us” on every page",
+    meta: "â€œChat with usâ€ on every page",
     state: "live",
   },
   {
@@ -514,7 +514,7 @@ const SIMPLE: Record<string, SimpleBlock> = {
         key: "list",
         label: "Subscribers go to",
         value: "Subscribers (Inbox)",
-        hint: "Exports from Inbox › Subscribers.",
+        hint: "Exports from Inbox â€º Subscribers.",
       },
     ],
   },
@@ -752,7 +752,7 @@ export const saveAnnouncement = (a: Announcement) =>
         ANNOUNCEMENT = a;
         const b = BLOCKS.find((x) => x.slug === "announcement")!;
         b.state = a.enabled ? "live" : "hidden";
-        b.meta = a.enabled ? "Scheduled · ends itself" : "Off";
+        b.meta = a.enabled ? "Scheduled Â· ends itself" : "Off";
         return a;
       });
 // The list of blocks and what each is for is the same signed in; each block loads its own content.
@@ -810,7 +810,7 @@ let BOOKABLE: Bookable[] = [
   {
     id: "l-onyido",
     name: "Dr. John Onyido",
-    role: "Partner · Tax",
+    role: "Partner Â· Tax",
     office: "Lagos",
     hours: week("10:00", "16:00", ["Friday"]),
     timeOff: [],
@@ -867,7 +867,7 @@ let EMAILS: EmailTemplate[] = [
   {
     id: "e0",
     name: "On-screen confirmation",
-    when: "“Thank you. Your request has been sent.”",
+    when: "â€œThank you. Your request has been sent.â€",
     subject: "",
     body: "Thank you. Your request has been sent. We'll email you when a lawyer confirms.",
   },
@@ -1379,7 +1379,7 @@ export async function searchAdmin(q: string): Promise<SearchHit[]> {
     ...LAWYERS.filter((l) => has(l.name)).map((l) => ({
       group: "People" as const,
       label: l.name,
-      detail: `${l.office} · Discuss a Mandate`,
+      detail: `${l.office} Â· Discuss a Mandate`,
       href: "/admin/blocks/booking/",
     })),
     ...bookings
