@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { AdminApiError, type LoginChallenge } from "@/lib/admin/api";
 import { useAdminAuth } from "@/components/admin/auth";
 
@@ -24,6 +24,7 @@ export function LoginScreen() {
   const { login, verify, finish } = useAdminAuth();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [keep, setKeep] = useState(false);
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
   const [code, setCode] = useState("");
@@ -162,7 +163,26 @@ export function LoginScreen() {
       <label className="mt-5 block text-sm font-medium" htmlFor="admin-password">
         Password
       </label>
-      <input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+      <div className="relative">
+        <input
+          id="admin-password"
+          type={showPassword ? "text" : "password"}
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className={`${input} pr-11`}
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          aria-label={showPassword ? "Hide password" : "Show password"}
+          aria-pressed={showPassword}
+          className="absolute right-1 top-2 grid size-11 place-items-center rounded-lg text-stone hover:text-ink"
+        >
+          {showPassword ? <EyeOff className="size-[18px]" /> : <Eye className="size-[18px]" />}
+        </button>
+      </div>
       <label className="mt-4 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="size-4 accent-[#526d80]" />
         Keep me signed in for 30 days
