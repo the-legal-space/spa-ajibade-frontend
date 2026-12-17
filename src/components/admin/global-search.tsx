@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { searchAdmin, type SearchHit } from "@/lib/admin/content";
@@ -25,7 +26,8 @@ export function GlobalSearch() {
       <button type="button" onClick={() => setOpen(true)} aria-label="Search (⌘K)" title="Search (⌘K)" className="flex size-9 items-center justify-center rounded-full text-ink-700 hover:bg-black/[0.05]">
         <Search className="size-[18px]" />
       </button>
-      {open && <SearchPanel onClose={() => setOpen(false)} />}
+      {/* Rendered into <body>: the top bar uses backdrop-blur, which would trap the full-screen backdrop inside the bar. */}
+      {open && createPortal(<SearchPanel onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
