@@ -414,7 +414,10 @@ function toFaq(f: ApiFaq): Faq {
   const shownOn =
     f.showOn === null
       ? ALL_PLACES
-      : ALL_PLACES.filter((place) => f.showOn!.includes(PLACES[place]));
+      : ALL_PLACES.filter((place) => {
+          const key = PLACES[place];
+          return key ? f.showOn!.includes(key) : false;
+        });
   return {
     id: f.id,
     question: f.question,

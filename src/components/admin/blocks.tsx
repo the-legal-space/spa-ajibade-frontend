@@ -47,6 +47,7 @@ import {
 } from "@/lib/admin/fields";
 import { FaqDialog } from "@/components/admin/faq-dialog";
 import { FieldList } from "@/components/admin/field-input";
+import { LinkInput } from "@/components/admin/link-picker";
 import {
   BackLink,
   Button,
@@ -971,18 +972,13 @@ export function AnnouncementEditor() {
                   className="mt-1 w-full bg-transparent text-[15px] outline-none"
                 />
               </label>
-              <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-                Link goes to
-                <select
+              <div className="px-4 py-3">
+                <LinkInput
+                  label="Link goes to"
                   value={a.linkTo}
-                  onChange={(e) => setA({ ...a, linkTo: e.target.value })}
-                  className="bg-transparent text-right text-stone outline-none"
-                >
-                  <option value="/discuss/">Discuss a Mandate</option>
-                  <option value="/our-offices/">Our Offices</option>
-                  <option value="/insights/">Insights & News</option>
-                </select>
-              </label>
+                  onChange={(linkTo) => setA({ ...a, linkTo })}
+                />
+              </div>
             </Card>
             <Card
               title="When"
