@@ -277,7 +277,7 @@ function MyAccount() {
         rows={[
           ["Name", user.name],
           ["Email", user.email ?? "Not set"],
-          ["Role", user.roles.join(", ")],
+                        ["Role", user.role],
           ["Last sign-in", user.lastLoginAt ? fmtAgo(user.lastLoginAt) : "Now"],
         ]}
       />

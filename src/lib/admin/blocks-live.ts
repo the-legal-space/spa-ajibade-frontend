@@ -18,6 +18,7 @@ import type {
   OfficeEntry,
   SimpleBlock,
 } from "@/lib/admin/content";
+import type { SystemPages } from "@/lib/api/schemas";
 import { NotConnectedError } from "@/lib/admin/data";
 
 type Link = {
@@ -43,6 +44,47 @@ async function changeSettings(change: (doc: Settings) => void) {
   change(doc);
   await saveDoc<Settings>(SETTINGS, doc);
   await publishDoc(SETTINGS, { note: "Shared block" });
+}
+
+export type ContactEntry = {
+  key: string;
+  label: string;
+  email: string;
+};
+
+export async function getLiveContactDirectory(): Promise<ContactEntry[]> {
+  const doc = await getSettings();
+  const directory = doc.contactDirectory as
+    | { key: string; label: string; email?: string }[]
+    | undefined;
+  return (directory ?? []).map((entry) => ({
+    key: entry.key,
+    label: entry.label,
+    email: entry.email ?? "",
+  }));
+}
+
+export async function saveLiveContactDirectory(list: ContactEntry[]) {
+  await changeSettings((doc) => {
+    doc.contactDirectory = list.map((entry) => ({
+      key: entry.key,
+      label: entry.label,
+      ...(entry.email.trim() ? { email: entry.email.trim() } : {}),
+    }));
+  });
+  return list;
+}
+
+export async function getLiveSystemPages(): Promise<SystemPages> {
+  const doc = await getSettings();
+  return (doc.systemPages as SystemPages | undefined) ?? {};
+}
+
+export async function saveLiveSystemPages(pages: SystemPages) {
+  await changeSettings((doc) => {
+    doc.systemPages = pages;
+  });
+  return pages;
 }
 
 function linkKind(href: string): Link["kind"] {
@@ -353,10 +395,14 @@ const FAQS = "/admin/content/faqs";
 
 const PLACES: Record<FaqPlace, ApiPlace> = {
   Home: "home",
+  "About Us": "about",
+  "Practice area pages": "practice-areas",
+  "Our People": "people",
+  "Insights & News": "insights",
   "Discuss a Mandate": "discuss-a-mandate",
   Careers: "careers",
-  "Practice area pages": "practice-areas",
   "Our Offices": "offices",
+  FAQs: "faq",
   Privacy: "privacy",
 };
 const ALL_PLACES = Object.keys(PLACES) as FaqPlace[];
@@ -368,7 +414,10 @@ function toFaq(f: ApiFaq): Faq {
   const shownOn =
     f.showOn === null
       ? ALL_PLACES
-      : ALL_PLACES.filter((place) => f.showOn!.includes(PLACES[place]));
+      : ALL_PLACES.filter((place) => {
+          const key = PLACES[place];
+          return key ? f.showOn!.includes(key) : false;
+        });
   return {
     id: f.id,
     question: f.question,
@@ -394,8 +443,7 @@ export async function saveLiveFaq(
   const others = (existing?.showOn ?? []).filter(
     (p) => !Object.values(PLACES).includes(p),
   );
-  const everywhere =
-    existing?.showOn === null && input.shownOn.length === ALL_PLACES.length;
+  const everywhere = input.shownOn.length === ALL_PLACES.length;
   const showOn = everywhere
     ? null
     : [...others, ...input.shownOn.map((place) => PLACES[place])];

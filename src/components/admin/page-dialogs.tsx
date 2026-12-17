@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DEMO } from "@/lib/admin/demo";
 import {
@@ -98,6 +98,8 @@ export function PublishDialog({
   note,
   onClose,
   onConfirm,
+  onSuccess,
+  onError,
 }: {
   title: string;
   changes: [string, string][];
@@ -106,6 +108,8 @@ export function PublishDialog({
   note?: string;
   onClose: () => void;
   onConfirm: (at?: string) => Promise<void>;
+  onSuccess?: () => void;
+  onError?: (message: string) => void;
 }) {
   const [when, setWhen] = useState<"now" | "later">("now");
   // Tomorrow at 9, Lagos time.
@@ -122,23 +126,37 @@ export function PublishDialog({
     setErr(null);
     try {
       await onConfirm(when === "later" ? fromLagosInput(at) : undefined);
-    } catch (e) {
-      setErr(errorText(e));
       setBusy(false);
+      onClose();
+      onSuccess?.();
+    } catch (e) {
+      const message = errorText(e);
+      setErr(message);
+      setBusy(false);
+      onError?.(message);
     }
   };
   return (
     <Dialog
       title={title}
-      onClose={onClose}
+      onClose={busy ? () => undefined : onClose}
       wide
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button variant="primary" disabled={busy || past} onClick={go}>
-            {when === "now" ? "Publish now" : "Schedule"}
+            {busy ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Publishing…
+              </>
+            ) : when === "now" ? (
+              "Publish now"
+            ) : (
+              "Schedule"
+            )}
           </Button>
         </>
       }
