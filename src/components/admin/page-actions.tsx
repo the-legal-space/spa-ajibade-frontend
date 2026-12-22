@@ -420,7 +420,7 @@ function LeaveDialog({ page, onClose, onDone }: DialogProps) {
                       name="posts"
                       checked={posts === value}
                       onChange={() => setPosts(value)}
-                      className="size-4 accent-[#1464f4]"
+                      className="size-4 accent-cobalt"
                     />
                     {label}
                   </label>

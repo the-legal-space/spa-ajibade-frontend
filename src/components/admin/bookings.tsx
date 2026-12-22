@@ -232,7 +232,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
                     href={bookingHref(b)}
                     className={cn(
                       "absolute inset-x-1 overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-xs hover:brightness-95",
-                      b.status === "new" ? "border-[#1d4f91] bg-[#e3eefc]" : "border-stone bg-[#f2f4f7]",
+                      b.status === "new" ? "border-cobalt bg-cobalt-50" : "border-stone bg-[#f2f4f7]",
                       b.status === "engaged" && "border-success bg-[#e4f4ea]",
                       b.status === "declined" && "border-danger bg-danger/10",
                     )}

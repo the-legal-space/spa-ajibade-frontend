@@ -47,6 +47,8 @@ export type AdminUser = {
   twoFactorEnabled: boolean;
   isActive: boolean;
   lastLoginAt: string | null;
+  /** Set while they're still on a one-time password: the admin asks for a new one before anything else. */
+  mustChangePassword?: boolean;
 };
 
 // The API may send a single role, a roles list, or both.
@@ -303,7 +305,8 @@ export async function login(
       void keepSignedIn;
       return { challenge: demoChallenge };
     }
-    demoSession = demoLogin();
+    // Demo: the preset first-time password ("welcome") leads to the "choose your own password" screen.
+    demoSession = demoLogin(password.trim().toLowerCase() === "welcome");
     return { user: demoSession.user };
   }
   const id = identifier.trim();
@@ -456,6 +459,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   if (DEMO) {
     await demoDelay();
     if (!currentPassword || !newPassword) throw new AdminApiError("Password is required.", 400);
+    if (demoSession) demoSession.user.mustChangePassword = false;
     return { ok: true };
   }
   const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password", {
@@ -739,7 +743,7 @@ export async function removeSubscriber(id: string, note: string) {
 
 // --- Demo mode (see lib/admin/demo.ts) --------------------------------------------------------------------
 
-function demoLogin(): LoginResult {
+function demoLogin(mustChangePassword = false): LoginResult {
   return {
     accessToken: "demo",
     expiresIn: 900,
@@ -767,6 +771,7 @@ function demoLogin(): LoginResult {
       twoFactorEnabled: true,
       isActive: true,
       lastLoginAt: new Date().toISOString(),
+      mustChangePassword,
     },
   };
 }

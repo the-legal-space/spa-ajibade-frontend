@@ -572,7 +572,7 @@ export function PageEditor({
                 onClick={() =>
                   isLegalId(page.id) ? add(newLegalSection()) : setDialog("add")
                 }
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#d6e4ff] bg-white/60 py-5 text-[15px] font-medium text-cobalt transition-colors hover:border-cobalt/40 hover:bg-[#eef4ff]"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-cobalt-100 bg-white/60 py-5 text-[15px] font-medium text-cobalt transition-colors hover:border-cobalt/40 hover:bg-cobalt-50"
               >
                 <Plus className="size-4" aria-hidden /> Add a section
               </button>
@@ -1088,7 +1088,7 @@ function SectionRow({
     ? "bg-[#f4f3ff] text-[#6941c6]"
     : automatic
       ? "bg-[#f0f9ff] text-[#0086c9]"
-      : "bg-[#eef4ff] text-cobalt";
+      : "bg-cobalt-50 text-cobalt";
 
   return (
     <li
@@ -1107,7 +1107,7 @@ function SectionRow({
             <h3 className="text-[16.5px] font-semibold leading-snug tracking-[-0.01em]">{title}</h3>
             <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-medium", badgeClass)}>{badge}</span>
             {carousel && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#eef4ff] px-2 py-0.5 text-[11.5px] font-medium text-cobalt">
+              <span className="inline-flex items-center gap-1 rounded-full bg-cobalt-50 px-2 py-0.5 text-[11.5px] font-medium text-cobalt">
                 <GalleryHorizontalEnd className="size-3" aria-hidden /> {carousel}
               </span>
             )}
@@ -1155,7 +1155,7 @@ function SectionRow({
               type="button"
               onClick={() => onOpen()}
               aria-label={`Edit ${title}`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-cobalt px-3.5 text-[14px] font-medium text-white transition-colors hover:bg-cobalt-600"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-action px-3.5 text-[14px] font-medium text-white transition-colors hover:bg-action-hover"
             >
               <Pencil className="size-3.5" aria-hidden /> Edit
             </button>
@@ -1228,7 +1228,7 @@ function SectionRow({
               <button
                 type="button"
                 onClick={slides ? onAddSlide : () => onOpen()}
-                className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-[#d6e4ff] bg-white/60 text-[13.5px] font-medium text-cobalt transition-colors hover:border-cobalt/40 hover:bg-[#eef4ff]"
+                className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-cobalt-100 bg-white/60 text-[13.5px] font-medium text-cobalt transition-colors hover:border-cobalt/40 hover:bg-cobalt-50"
               >
                 <Plus className="size-4" aria-hidden /> {slides ? "Add new slide" : "Add picture"}
               </button>
@@ -1237,7 +1237,7 @@ function SectionRow({
               type="button"
               onClick={() => onOpen()}
               aria-label={`Edit ${title}`}
-              className="mt-3 block w-full rounded-lg border-t border-[#eceef2] pt-3 text-left transition-colors hover:bg-[#f5f8ff]"
+              className="mt-3 block w-full rounded-lg border-t border-[#eceef2] pt-3 text-left transition-colors hover:bg-cobalt-25"
             >
               <SectionSummary section={{ ...section, fields: section.fields.filter((field) => field !== picturesField) }} />
             </button>
@@ -1247,7 +1247,7 @@ function SectionRow({
             type="button"
             onClick={() => onOpen()}
             aria-label={`Edit ${title}`}
-            className="block w-full rounded-xl bg-[#f9fafb] p-4 text-left ring-cobalt/20 transition-all hover:bg-[#f5f8ff] hover:ring-2"
+            className="block w-full rounded-xl bg-[#f9fafb] p-4 text-left ring-cobalt/20 transition-all hover:bg-cobalt-25 hover:ring-2"
           >
             {chips ? (
               <>
@@ -1316,7 +1316,7 @@ function PageHero({
 
   return (
     <header className="flex flex-wrap items-center gap-x-5 gap-y-4 rounded-2xl border border-[#eceef2] bg-white p-5">
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
         <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
       </span>
       <div className="min-w-0 flex-1 basis-[260px]">
@@ -1408,7 +1408,7 @@ function RowAddSlide({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-[#d6e4ff] text-[13.5px] font-medium text-cobalt transition-colors hover:border-cobalt/40 hover:bg-[#eef4ff]"
+      className="flex min-h-32 w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-cobalt-100 text-[13.5px] font-medium text-cobalt transition-colors hover:border-cobalt/40 hover:bg-cobalt-50"
     >
       <Plus className="size-4" aria-hidden /> Add new slide
     </button>

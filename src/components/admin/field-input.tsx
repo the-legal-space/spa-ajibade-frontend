@@ -208,7 +208,7 @@ function LinkFields({ field, onChange }: Props) {
         onChange={(next) => set(label, next)}
       />
       {actionMeaning(href) && (
-        <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-[#eef4ff] px-3 py-2 text-[13px] text-[#1d4f91]">
+        <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-cobalt-50 px-3 py-2 text-[13px] text-cobalt-600">
           <span aria-hidden>→</span> {actionMeaning(href)}. It isn&apos;t a page address, so leave it as it is unless the button should do something else.
         </p>
       )}
@@ -581,7 +581,7 @@ function PickDialog({
                   else if (on) setIds(ids.filter((id) => id !== option.id));
                   else setIds([...ids, option.id]);
                 }}
-                className="size-4 shrink-0 accent-[#1464f4]"
+                className="size-4 shrink-0 accent-cobalt"
               />
               <span className="min-w-0 flex-1 truncate">{option.name}</span>
               <span className="shrink-0 text-xs text-stone">

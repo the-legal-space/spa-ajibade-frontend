@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, LayoutDashboard, Loader2, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AdminAuthProvider, useAdminAuth } from "@/components/admin/auth";
-import { LoginScreen } from "@/components/admin/login-screen";
+import { FirstPasswordScreen, LoginScreen } from "@/components/admin/login-screen";
 import { findNav, navFor } from "@/components/admin/nav";
 import { inboxCounts } from "@/lib/admin/data";
 import { preloadScreens } from "@/lib/admin/preload";
@@ -34,6 +34,8 @@ function Gate({ children }: { children: React.ReactNode }) {
     );
   }
   if (auth.status === "signedOut") return <LoginScreen />;
+  // Still on a one-time password (a new account, or the first IT manager sign-in): choose your own first.
+  if (auth.user.mustChangePassword) return <FirstPasswordScreen />;
   return (
     <TrailProvider>
       <Frame>{children}</Frame>
@@ -101,7 +103,7 @@ function Frame({ children }: { children: React.ReactNode }) {
             className={cn(
               "flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] transition-colors",
               onOverview
-                ? "bg-[#eef4ff] font-medium text-cobalt ring-1 ring-inset ring-[#d6e4ff]"
+                ? "bg-cobalt-50 font-medium text-cobalt ring-1 ring-inset ring-cobalt-100"
                 : "text-[#475467] hover:bg-[#f5f7fa] hover:text-ink",
             )}
           >
@@ -121,7 +123,7 @@ function Frame({ children }: { children: React.ReactNode }) {
                       <span className="truncate">{item.label}</span>
                       {!item.ready && <span className="ml-auto text-[11px] text-stone-400">Soon</span>}
                       {item.badge && !!counts?.[item.badge] && (
-                        <span className={cn("ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-medium", active ? "bg-cobalt text-white" : "bg-[#eef4ff] text-cobalt")}>
+                        <span className={cn("ml-auto flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-medium", active ? "bg-cobalt text-white" : "bg-cobalt-50 text-cobalt")}>
                           {counts[item.badge]}
                         </span>
                       )}
@@ -129,7 +131,7 @@ function Frame({ children }: { children: React.ReactNode }) {
                   );
                   const cls = cn(
                     "flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] transition-colors",
-                    active ? "bg-[#eef4ff] font-medium text-cobalt ring-1 ring-inset ring-[#d6e4ff]" : "text-[#475467]",
+                    active ? "bg-cobalt-50 font-medium text-cobalt ring-1 ring-inset ring-cobalt-100" : "text-[#475467]",
                   );
                   return (
                     <li key={item.href}>

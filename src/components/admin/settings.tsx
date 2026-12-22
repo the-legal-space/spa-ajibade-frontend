@@ -25,7 +25,7 @@ export function SettingsView() {
         {SETTINGS_AREAS.map(({ title, href, text, meta, icon: Icon }) => (
           <li key={title}>
             <Link href={href} className="group flex h-full items-center gap-4 rounded-2xl border border-[#eceef2] bg-white p-4 transition-colors hover:border-cobalt/40">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
                 <Icon className="size-5" strokeWidth={1.7} aria-hidden />
               </span>
               <span className="min-w-0 flex-1">

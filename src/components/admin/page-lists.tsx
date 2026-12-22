@@ -667,7 +667,7 @@ export function NewCustomPage({ onClose }: { onClose: () => void }) {
                 name="template"
                 checked={template === value}
                 onChange={() => setTemplate(value)}
-                className="size-4 accent-[#1464f4]"
+                className="size-4 accent-cobalt"
               />
               <span className="text-[15px]">
                 {label}

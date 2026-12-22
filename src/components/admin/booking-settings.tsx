@@ -158,7 +158,7 @@ export function BookingSettings() {
       {data && (tab === "lawyers" || tab === "availability") && (
         <div className="mt-6">
           {!data.lawyers.length && (
-            <p className="mb-4 rounded-xl bg-[#eef4ff] px-4 py-3 text-sm leading-6 text-[#1e3a8a]">
+            <p className="mb-4 rounded-xl bg-cobalt-50 px-4 py-3 text-sm leading-6 text-cobalt-600">
               Nobody has been added here yet, so the website is showing its own built-in list of 8 people. Once you
               add someone, the website shows only the people on this list.
             </p>

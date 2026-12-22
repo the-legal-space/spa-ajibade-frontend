@@ -138,7 +138,7 @@ export function OtherPagesView() {
               <button
                 type="button"
                 onClick={() => setAdding(true)}
-                className="flex w-full items-center justify-center gap-2 py-6 text-[15px] font-medium text-cobalt hover:bg-[#f5f8ff]"
+                className="flex w-full items-center justify-center gap-2 py-6 text-[15px] font-medium text-cobalt hover:bg-cobalt-25"
               >
                 <Plus className="size-4" aria-hidden /> No pages added yet. Add one
               </button>
@@ -158,7 +158,7 @@ function BuiltInCard({ page }: { page: Built }) {
     <article className="flex flex-col overflow-hidden rounded-2xl border border-[#eceef2] bg-white">
       <div className="flex-1 p-5">
         <div className="flex items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
             <Icon className="size-5" strokeWidth={1.8} aria-hidden />
           </span>
           <div className="min-w-0">
@@ -195,7 +195,7 @@ function BuiltInCard({ page }: { page: Built }) {
           <Link
             key={action.label}
             href={action.href}
-            className="flex items-center justify-between px-5 py-3 text-[15px] font-medium text-cobalt hover:bg-[#f5f8ff]"
+            className="flex items-center justify-between px-5 py-3 text-[15px] font-medium text-cobalt hover:bg-cobalt-25"
           >
             {action.label}
             <ChevronRight className="size-4" aria-hidden />

@@ -70,7 +70,7 @@ export function ActivityLog() {
         }
       />
 
-      <p className="mt-4 flex items-start gap-2 rounded-2xl border border-[#d6e4ff] bg-[#f5f8ff] px-4 py-3 text-sm text-[#344054]">
+      <p className="mt-4 flex items-start gap-2 rounded-2xl border border-cobalt-100 bg-cobalt-25 px-4 py-3 text-sm text-[#344054]">
         <Lock className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden />
         The server writes each entry when the change is made, under the name of the person signed in. Nobody can edit or delete entries from the admin, the IT manager included.
       </p>
@@ -94,7 +94,7 @@ export function ActivityLog() {
               <ol className="divide-y divide-[#f0f2f5] rounded-2xl border border-[#eceef2] bg-white">
                 {entries.map((e) => (
                   <li key={`${e.userId}-${e.id}`} className="flex items-start gap-3 px-4 py-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#eef4ff] text-xs font-semibold text-cobalt" aria-hidden>
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-cobalt-50 text-xs font-semibold text-cobalt" aria-hidden>
                       {initialsOf(e.who)}
                     </span>
                     <span className="min-w-0 flex-1">

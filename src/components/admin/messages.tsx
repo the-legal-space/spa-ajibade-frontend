@@ -156,7 +156,7 @@ export function MessageDetail() {
           </div>
           <h1 className="mt-3 text-[24px] font-semibold leading-tight tracking-[-0.01em]">{message.subject}</h1>
           <div className="mt-5 flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#eef4ff] text-sm font-semibold text-cobalt">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-cobalt-50 text-sm font-semibold text-cobalt">
               {initialsOf(message.name)}
             </span>
             <div className="min-w-0">

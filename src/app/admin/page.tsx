@@ -19,9 +19,9 @@ export default function AdminHome() {
           <li key={href}>
             <Link
               href={href}
-              className="group flex items-center gap-4 rounded-2xl border border-[#eceef2] bg-white p-5 transition-all hover:border-[#d6e4ff] hover:shadow-[0_8px_24px_-12px_rgba(20,100,244,0.25)]"
+              className="group flex items-center gap-4 rounded-2xl border border-[#eceef2] bg-white p-5 transition-all hover:border-cobalt-100 hover:shadow-[0_8px_24px_-12px_color-mix(in_srgb,var(--color-cobalt)_35%,transparent)]"
             >
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
                 <Icon className="size-5" strokeWidth={1.7} aria-hidden />
               </span>
               <span className="min-w-0">

@@ -194,8 +194,8 @@ const demoUser = (
 });
 
 let demoUsers: TeamUser[] = [
-  demoUser("u1", "IT manager", "it", "super_admin", 0, true),
-  demoUser("u2", "Business development manager", "bdm", "bdm", 1, true),
+  demoUser("u1", "IT manager", "admin", "super_admin", 0, true),
+  demoUser("u2", "Business development manager", "business_dev", "bdm", 1, true),
   demoUser("u4", "Chief Operating Officer", "coo", "coo", 2, true),
   demoUser("u3", "HR manager", "hr", "hr", 4, true),
 ];
@@ -252,29 +252,58 @@ export async function listUsers(): Promise<TeamUser[]> {
   }
 }
 
-/** Creates the account and emails them a link to choose a password. It works for 7 days. */
-export async function inviteUser(input: {
+/**
+ * The username a new person gets for their role: the one the sign-in screen's role card sends, so they can just
+ * pick their role. Other roles get the role's name.
+ */
+export function suggestedUsername(role: Pick<Role, "key" | "name"> | undefined) {
+  if (!role) return "";
+  if (isItRole(role)) return "admin";
+  const byName: Record<string, string> = { bdm: "business_dev", coo: "coo", hr: "hr" };
+  const name = role.name.trim().toLowerCase();
+  return byName[name] ?? name.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+
+/**
+ * Creates the account with a one-time password the IT manager hands over. Signing in with it asks them to choose
+ * their own straight away. Email is optional: it's only used for reset links.
+ */
+export async function addUser(input: {
   name: string;
-  email: string;
+  username: string;
+  email: string | null;
   role: string;
-  person: string | null;
+  temporaryPassword: string;
 }): Promise<TeamUser> {
-  if (!DEMO) return sendUser("", "POST", input);
-  if (
-    demoUsers.some((u) => u.email?.toLowerCase() === input.email.toLowerCase())
-  ) {
+  if (!DEMO) return sendUser("", "POST", { ...input, person: null, mustChangePassword: true });
+  if (demoUsers.some((u) => u.username.toLowerCase() === input.username.toLowerCase())) {
+    throw new Error(`Someone already signs in as “${input.username}”. Pick another username.`);
+  }
+  if (input.email && demoUsers.some((u) => u.email?.toLowerCase() === input.email!.toLowerCase())) {
     throw new Error("Someone with that email is already a user.");
   }
-  const invited: TeamUser = {
-    ...input,
+  const added: TeamUser = {
     id: demoId(),
-    username: input.email.split("@")[0]!,
+    name: input.name,
+    username: input.username,
+    email: input.email,
+    role: input.role,
+    person: null,
     lastActiveAt: null,
     status: "invited",
     twoStep: false,
   };
-  demoUsers = [...demoUsers, invited];
-  return invited;
+  demoUsers = [...demoUsers, added];
+  return added;
+}
+
+/** Replaces their password with a new one-time password; their next sign-in asks them to choose their own. */
+export async function setTemporaryPassword(id: string, temporaryPassword: string) {
+  if (!DEMO)
+    await adminJson(`/admin/users/${id}/temporary-password`, {
+      method: "POST",
+      body: json({ temporaryPassword }),
+    });
 }
 
 export async function saveUserDetails(

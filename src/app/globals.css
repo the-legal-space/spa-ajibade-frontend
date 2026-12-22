@@ -29,6 +29,12 @@
   --color-olive: #3a3a2a;
   --color-cobalt: #1464f4;
   --color-cobalt-600: #0f4fc4;
+  --color-cobalt-25: #f5f8ff;
+  /* Admin main buttons (New post, Edit, Save, Sign in). */
+  --color-action: #141414;
+  --color-action-hover: #333333;
+  --color-cobalt-50: #eef4ff;
+  --color-cobalt-100: #d6e4ff;
   --color-navy: #0b1a2c;
   --color-gold: #c9a15b;
   --color-danger: #b42318;
@@ -66,6 +72,14 @@
   [data-admin] input[type="file"]:not(:disabled),
   [data-admin] label:has(> input[type="checkbox"], > input[type="radio"], > input[type="file"]) {
     cursor: pointer;
+  }
+  /* The admin's accent is the firm's brand colour #526D80. The public site keeps its own blue. */
+  [data-admin] {
+    --color-cobalt: #526d80;
+    --color-cobalt-600: #435a6b;
+    --color-cobalt-25: #f6f8f9;
+    --color-cobalt-50: #eef1f4;
+    --color-cobalt-100: #d4dde4;
   }
   :root {
     /* Main navigation height (Figma: 86px on desktop). Heroes slide up underneath it. */

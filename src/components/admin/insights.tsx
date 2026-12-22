@@ -243,7 +243,7 @@ function PostList({
                           : checked.filter((id) => id !== post.id),
                       )
                     }
-                    className="size-4 accent-[#1464f4]"
+                    className="size-4 accent-cobalt"
                   />,
                   <Link
                     key="title"
@@ -685,7 +685,7 @@ function CalendarPost({
         "mt-1 block truncate rounded px-1.5 py-0.5 text-[11px] hover:brightness-95",
         canMove && "cursor-grab",
         stage === "live" && "bg-[#eaecf0]",
-        stage === "scheduled" && "bg-[#eef4ff] text-cobalt",
+        stage === "scheduled" && "bg-cobalt-50 text-cobalt",
         stage !== "live" &&
           stage !== "scheduled" &&
           "border border-dashed border-black/25",

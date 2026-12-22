@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Briefcase, Building2, Check, Lock, Megaphone, Pencil, Plus, ShieldCheck, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Briefcase, Building2, Check, Copy, KeyRound, Lock, Megaphone, Pencil, Plus, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import {
   IT_ONLY,
   PAGE_ACCESS,
@@ -11,7 +11,7 @@ import {
   countUnpublished,
   deactivateUser,
   deleteRole,
-  inviteUser,
+  addUser,
   isItRole,
   isOldRole,
   listActivity,
@@ -24,11 +24,15 @@ import {
   saveRole,
   saveUserDetails,
   sendPasswordReset,
+  setTemporaryPassword,
   signOutEverywhere,
+  suggestedUsername,
   type Role,
   type TeamUser,
 } from "@/lib/admin/team";
 import { useAdminAuth } from "@/components/admin/auth";
+import { changePassword } from "@/lib/admin/api";
+import { PASSWORD_RULE, makeOneTimePassword, passwordProblem, signInCardFor } from "@/lib/admin/passwords";
 import { cn } from "@/lib/utils";
 import {
   Button,
@@ -145,7 +149,7 @@ export function UsersView() {
                 </td>
                 <td className="whitespace-nowrap px-4 py-4">{nameOf(roleList, u.role)}</td>
                 <td className="max-w-[280px] px-4 py-4 text-sm text-stone">{opensOf(roleList, u.role)}</td>
-                <td className="whitespace-nowrap px-4 py-4 text-stone">{u.status === "invited" ? "Invite sent" : fmtAgo(u.lastActiveAt)}</td>
+                <td className="whitespace-nowrap px-4 py-4 text-stone">{u.status === "invited" ? "Not signed in yet" : fmtAgo(u.lastActiveAt)}</td>
                 <td className="px-4 py-4">
                   <StatusPill tone={u.status === "active" ? "dot" : u.status === "invited" ? "new" : "outline"}>{STATUS[u.status]}</StatusPill>
                 </td>
@@ -163,7 +167,7 @@ export function UsersView() {
       {tab === "roles" && roles.data && <RoleCards roles={roleList} users={users} onEdit={setEditingRole} />}
       {tab === "me" && <MyAccount roles={roleList} />}
 
-      {inviting && <InviteDialog roles={roleList} onClose={() => setInviting(false)} onInvited={(u) => showUser(u, `Invite sent to ${u.email}. The link works for 7 days.`)} />}
+      {inviting && <AddPersonDialog roles={roleList} onClose={() => setInviting(false)} onAdded={(u) => showUser(u, `${u.name} is added. They sign in as ${u.username} with the one-time password.`)} />}
       {editing && <UserDialog user={editing} users={users} roles={roleList} onClose={() => setEditing(null)} onSaved={showUser} showToast={showToast} />}
       {editingRole && (
         <RoleDialog
@@ -184,7 +188,7 @@ export function UsersView() {
   );
 }
 
-const STATUS = { active: "Active", invited: "Invited", deactivated: "Deactivated" } as const;
+const STATUS = { active: "Active", invited: "New", deactivated: "Deactivated" } as const;
 
 /** Every role side by side, each with the pages it opens. The IT manager's is the only one that can't change. */
 function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[]; onEdit: (e: RoleEdit) => void }) {
@@ -198,7 +202,7 @@ function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[];
         return (
           <section key={r.key} className="flex flex-col rounded-2xl border border-[#eceef2] bg-white p-4">
             <div className="flex items-start gap-3">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
                 <Icon className="size-5" strokeWidth={1.7} aria-hidden />
               </span>
               <div className="min-w-0 flex-1">
@@ -350,6 +354,7 @@ function RoleDialog({
 function MyAccount({ roles }: { roles: Role[] }) {
   const { user } = useAdminAuth();
   const [toast, showToast] = useToast();
+  const [changing, setChanging] = useState(false);
   if (!user) return null;
   return (
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -373,11 +378,12 @@ function MyAccount({ roles }: { roles: Role[] }) {
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
           <span>Password</span>
-          <Button className="h-8 px-3 text-sm" onClick={() => showToast("Changing your password needs the admin API.")}>
+          <Button className="h-8 px-3 text-sm" onClick={() => setChanging(true)}>
             Change
           </Button>
         </div>
       </InfoCard>
+      {changing && <ChangePasswordDialog onClose={() => setChanging(false)} onDone={() => (setChanging(false), showToast("Password changed. Use it next time you sign in."))} />}
       {toast}
     </div>
   );
@@ -399,7 +405,7 @@ function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string; 
               key={r.key}
               className={cn(
                 "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors",
-                chosen ? "border-cobalt bg-[#f5f8ff]" : "border-[#d0d5dd] hover:border-black/30",
+                chosen ? "border-cobalt bg-cobalt-25" : "border-[#d0d5dd] hover:border-black/30",
               )}
             >
               <input type="radio" name="role" className="sr-only" checked={chosen} onChange={() => onChange(r.key)} />
@@ -418,24 +424,106 @@ function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string; 
   );
 }
 
-function InviteDialog({ roles, onClose, onInvited }: { roles: Role[]; onClose: () => void; onInvited: (u: TeamUser) => void }) {
+/** A one-time password with Copy and "make another", as the IT manager hands it over. */
+function OneTimePassword({ value, onRemake }: { value: string; onRemake?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [value]);
+  return (
+    <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#d0d5dd] bg-[#f9fafb] py-1 pl-3 pr-1">
+      <KeyRound className="size-4 shrink-0 text-stone" aria-hidden />
+      <span className="flex-1 font-mono text-[15px] tracking-wide">{value}</span>
+      {onRemake && (
+        <button type="button" onClick={onRemake} aria-label="Make another one-time password" className="grid size-9 place-items-center rounded-md text-stone hover:bg-white hover:text-ink">
+          <RefreshCw className="size-4" aria-hidden />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true))}
+        className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-cobalt hover:bg-white"
+      >
+        {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+/** What the IT manager gives the new person: their role, username and one-time password. */
+function SignInDetails({ name, username, password }: { name: string; username: string; password: string }) {
+  const card = signInCardFor(username);
+  const text = `SPA Ajibade admin\nOn the sign-in screen pick: ${card}${card === "Someone else" ? `\nUsername: ${username}` : ""}\nOne-time password: ${password}\nYou'll choose your own password when you first sign in.`;
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <p className="text-[15px] leading-6">
+        Give {name} these details in person or by message. When they sign in, they&apos;ll choose their own password.
+      </p>
+      <dl className="mt-4 divide-y divide-[#f0f2f5] rounded-2xl border border-[#eceef2] text-[15px]">
+        {[
+          ["Pick on the sign-in screen", card],
+          ...(card === "Someone else" ? [["Username", username]] : []),
+          ["One-time password", password],
+        ].map(([k, v]) => (
+          <div key={k} className="flex items-center justify-between gap-4 px-4 py-3">
+            <dt className="text-stone">{k}</dt>
+            <dd className={cn("font-medium", k !== "Pick on the sign-in screen" && "font-mono")}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <Button className="mt-3" onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}>
+        {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+        {copied ? "Copied" : "Copy all"}
+      </Button>
+      <p className="mt-3 text-xs text-stone">The one-time password won&apos;t be shown again. If it&apos;s lost, make a new one from their name in People.</p>
+    </>
+  );
+}
+
+function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: () => void; onAdded: (u: TeamUser) => void }) {
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState(makeOneTimePassword);
+  const [added, setAdded] = useState<TeamUser | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = name.trim().length > 1 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && !!role;
+  const emailOk = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const valid = name.trim().length > 1 && !!role && /^[a-z0-9_.-]{2,40}$/.test(username) && emailOk;
 
-  async function send() {
+  function pickRole(key: string) {
+    setRole(key);
+    if (!usernameTouched) setUsername(suggestedUsername(roles.find((r) => r.key === key)));
+  }
+
+  async function add() {
     setBusy(true);
     setError(null);
     try {
-      onInvited(await inviteUser({ name: name.trim(), email: email.trim().toLowerCase(), role, person: null }));
+      setAdded(await addUser({ name: name.trim(), username, email: email.trim().toLowerCase() || null, role, temporaryPassword: password }));
     } catch (err) {
       setError(errorText(err));
+    } finally {
       setBusy(false);
     }
   }
+
+  if (added)
+    return (
+      <Dialog
+        title={`${added.name} is added`}
+        onClose={() => onAdded(added)}
+        footer={
+          <Button variant="primary" onClick={() => onAdded(added)}>
+            Done
+          </Button>
+        }
+      >
+        <SignInDetails name={added.name} username={added.username} password={password} />
+      </Dialog>
+    );
 
   return (
     <Dialog
@@ -446,8 +534,8 @@ function InviteDialog({ roles, onClose, onInvited }: { roles: Role[]; onClose: (
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !valid} onClick={send}>
-            {busy ? "Sending…" : "Send invite"}
+          <Button variant="primary" disabled={busy || !valid} onClick={add}>
+            {busy ? "Adding…" : "Add person"}
           </Button>
         </>
       }
@@ -455,10 +543,81 @@ function InviteDialog({ roles, onClose, onInvited }: { roles: Role[]; onClose: (
       <Field label="Name">
         <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus />
       </Field>
-      <Field label="Work email" hint="They get a link to set their own password.">
+      <RolePicker roles={roles} value={role} onChange={pickRole} />
+      <Field
+        label="Username"
+        hint={
+          signInCardFor(username) === "Someone else"
+            ? "They'll pick “Someone else” on the sign-in screen and type this."
+            : `They'll just pick “${signInCardFor(username)}” on the sign-in screen.`
+        }
+      >
+        <input
+          value={username}
+          maxLength={40}
+          onChange={(e) => (setUsernameTouched(true), setUsername(e.target.value.toLowerCase().replace(/\s+/g, "_")))}
+          className={inputClass}
+        />
+      </Field>
+      <div className="mt-4">
+        <p className="text-sm font-medium">One-time password</p>
+        <OneTimePassword value={password} onRemake={() => setPassword(makeOneTimePassword())} />
+        <p className="mt-1.5 text-xs text-stone">Works once. They choose their own password straight after.</p>
+      </div>
+      <Field label="Work email (optional)" hint="Only used to email them a reset link later.">
         <input type="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
       </Field>
-      <RolePicker roles={roles} value={role} onChange={setRole} />
+      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+    </Dialog>
+  );
+}
+
+/** My account › Change password: current, new and confirm. */
+function ChangePasswordDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const problem = passwordProblem(next, confirm) ?? (next !== confirm ? "The two passwords don't match." : null);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      await changePassword(current, next);
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title="Change your password"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy || !current || !next || !confirm} onClick={save}>
+            {busy ? "Saving…" : "Change password"}
+          </Button>
+        </>
+      }
+    >
+      <Field label="Current password">
+        <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} autoFocus />
+      </Field>
+      <Field label="New password" hint={PASSWORD_RULE}>
+        <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
+      </Field>
+      <Field label="Confirm new password">
+        <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+      </Field>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Dialog>
   );
@@ -486,6 +645,7 @@ function UserDialog({
   const [role, setRole] = useState(user.role);
   const [note, setNote] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const [newPassword, setNewPassword] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const detailsChanged = name.trim() !== user.name;
@@ -540,12 +700,47 @@ function UserDialog({
         </Field>
       )}
 
-      {user.status === "active" && (
+      {user.status !== "deactivated" && (
         <Card title="Signing in" className="mt-5">
+          <div className="px-4 py-3 text-[15px]">
+            <div className="flex items-center justify-between gap-4">
+              <span>
+                Forgot their password
+                <span className="block text-xs text-stone">Gives them a new one-time password. They choose their own when they sign in.</span>
+              </span>
+              <Button
+                className="h-9 shrink-0 text-sm"
+                disabled={busy || me}
+                onClick={() =>
+                  run(async () => {
+                    const fresh = makeOneTimePassword();
+                    await setTemporaryPassword(user.id, fresh);
+                    setNewPassword(fresh);
+                  })
+                }
+              >
+                {newPassword ? "Make another" : "New one-time password"}
+              </Button>
+            </div>
+            {newPassword && (
+              <>
+                <OneTimePassword value={newPassword} />
+                <p className="mt-1.5 text-xs text-stone">
+                  Give it to {user.name}. On the sign-in screen they pick &ldquo;{signInCardFor(user.username)}&rdquo;
+                  {signInCardFor(user.username) === "Someone else" && (
+                    <>
+                      {" "}and type <span className="font-mono">{user.username}</span>
+                    </>
+                  )}
+                  . Their old password no longer works.
+                </p>
+              </>
+            )}
+          </div>
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
             <span>
-              Forgot their password
-              <span className="block text-xs text-stone">{user.email ? "Emails them a link that works for 30 minutes" : "They need an email address first"}</span>
+              Email a reset link
+              <span className="block text-xs text-stone">{user.email ? "A link that works for 30 minutes" : "They have no email address"}</span>
             </span>
             <Button
               className="h-9 shrink-0 text-sm"

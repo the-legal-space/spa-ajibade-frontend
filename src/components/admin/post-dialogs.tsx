@@ -380,7 +380,7 @@ export function UnpublishDialog({ post, onClose, onDone }: Props) {
               name="redirect"
               checked={redirect === value}
               onChange={() => setRedirect(value)}
-              className="size-4 accent-[#1464f4]"
+              className="size-4 accent-cobalt"
             />
             {label}
           </label>

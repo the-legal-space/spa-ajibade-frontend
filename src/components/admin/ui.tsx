@@ -115,7 +115,7 @@ export function PageHeader({
   return (
     <header className="flex flex-wrap items-center gap-x-5 gap-y-4 rounded-2xl border border-[#eceef2] bg-white p-5">
       {Icon && (
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
           <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
         </span>
       )}
@@ -135,7 +135,7 @@ export function PageHeader({
 
 export function CountChip({ children, tone = "grey" }: { children: React.ReactNode; tone?: "grey" | "blue" }) {
   return (
-    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", tone === "blue" ? "bg-[#eef4ff] text-cobalt" : "bg-[#f2f4f7] text-[#344054]")}>
+    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", tone === "blue" ? "bg-cobalt-50 text-cobalt" : "bg-[#f2f4f7] text-[#344054]")}>
       {children}
     </span>
   );
@@ -152,7 +152,7 @@ export function Button({
       {...props}
       className={cn(
         "inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-medium transition-colors disabled:opacity-50",
-        variant === "primary" && "bg-cobalt text-white hover:bg-cobalt-600",
+        variant === "primary" && "bg-action text-white hover:bg-action-hover",
         variant === "secondary" && "border border-[#e4e7ec] bg-white text-ink hover:border-[#c9d0da] hover:bg-[#f9fafb]",
         variant === "ghost" && "text-stone hover:text-ink",
         variant === "danger" && "bg-danger text-white",
@@ -194,7 +194,7 @@ export function Chips<T extends string>({ options, value, onChange }: { options:
           onClick={() => onChange(o.value)}
           className={cn(
             "h-8 rounded-full border px-3.5 text-sm transition-colors",
-            value === o.value ? "border-[#d6e4ff] bg-[#eef4ff] font-medium text-cobalt" : "border-[#e4e7ec] bg-white text-[#475467] hover:border-[#c9d0da] hover:text-ink",
+            value === o.value ? "border-cobalt-100 bg-cobalt-50 font-medium text-cobalt" : "border-[#e4e7ec] bg-white text-[#475467] hover:border-[#c9d0da] hover:text-ink",
           )}
         >
           {o.label}
@@ -227,7 +227,7 @@ export function StatusPill({ tone, children }: { tone: Tone; children: React.Rea
     <span
       className={cn(
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs",
-        tone === "new" && "bg-[#eef4ff] text-cobalt",
+        tone === "new" && "bg-cobalt-50 text-cobalt",
         tone === "dot" && "bg-[#ecfdf3] font-medium text-[#067647]",
         tone === "green" && "bg-[#e4f4ea] text-success",
         tone === "red" && "bg-danger/10 text-danger",
@@ -265,11 +265,11 @@ export function Table({ head, children, footer }: { head: string[]; children: Re
 
 /** The round arrow at the end of a list row. It darkens when the row or the arrow is hovered. */
 export const ROW_ARROW =
-  "flex size-8 items-center justify-center rounded-full text-[#98a2b3] transition-colors group-hover:bg-[#eef4ff] group-hover:text-cobalt hover:bg-[#e0ebff]";
+  "flex size-8 items-center justify-center rounded-full text-[#98a2b3] transition-colors group-hover:bg-cobalt-50 group-hover:text-cobalt hover:bg-[#e0ebff]";
 
 export function RowLink({ href, cells }: { href: string; cells: React.ReactNode[] }) {
   return (
-    <tr className="group border-b border-[#f0f2f5] transition-colors last:border-0 hover:bg-[#f5f8ff]">
+    <tr className="group border-b border-[#f0f2f5] transition-colors last:border-0 hover:bg-cobalt-25">
       {cells.map((c, i) => (
         <td key={i} className="px-4 py-4 align-middle first:pl-5">
           {i === 0 ? (
@@ -453,7 +453,7 @@ export function ToggleRow({ label, hint, checked, onChange }: { label: string; h
 export function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px] hover:bg-[#f5f7fa]">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#1464f4]" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-cobalt" />
       {label}
     </label>
   );

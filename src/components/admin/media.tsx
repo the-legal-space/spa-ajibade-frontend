@@ -217,7 +217,7 @@ export function MediaView() {
                             checked={picked.includes(f.id)}
                             onChange={(e) => setPicked(e.target.checked ? [...picked, f.id] : picked.filter((id) => id !== f.id))}
                             aria-label={`Choose ${f.name}`}
-                            className="absolute left-2 top-2 size-5 accent-[#1464f4]"
+                            className="absolute left-2 top-2 size-5 accent-cobalt"
                           />
                         )}
                         <button type="button" onClick={() => setOpen(f)} className="block w-full text-left hover:opacity-90">
@@ -479,7 +479,7 @@ function BrokenLinks({ report, showToast }: { report: Report; showToast: (messag
       <LoadState loading={loading} error={error} onRetry={reload} label="broken links" />
       {data && (
         <>
-          <div className="rounded-2xl border border-[#d6e4ff] bg-[#f3f7ff] px-4 py-4 text-[15px] leading-6">
+          <div className="rounded-2xl border border-cobalt-100 bg-[#f3f7ff] px-4 py-4 text-[15px] leading-6">
             <p className="font-semibold">What this is</p>
             <p className="mt-1 text-[#344054]">
               Links on the website that open a &ldquo;page not found&rdquo;. A visitor clicks them and gets nothing. Most are the &ldquo;Download PDF&rdquo; links at the end of older insights, which still point to the old website.

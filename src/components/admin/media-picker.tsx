@@ -203,7 +203,7 @@ export function MediaRow({
     <button
       type="button"
       onClick={() => setPicking(true)}
-      className="block w-full border-t border-[#eceef2] py-2.5 text-center text-sm font-medium text-cobalt transition-colors hover:bg-[#f5f8ff]"
+      className="block w-full border-t border-[#eceef2] py-2.5 text-center text-sm font-medium text-cobalt transition-colors hover:bg-cobalt-25"
     >
       {value ? "Change" : "Choose"}
     </button>
@@ -297,7 +297,7 @@ export function MediaRow({
                 rel="noreferrer"
                 aria-label={`Open ${value.name}`}
                 title="Open in a new tab"
-                className={cn(iconButton, "text-[#667085] hover:bg-[#eef4ff] hover:text-cobalt")}
+                className={cn(iconButton, "text-[#667085] hover:bg-cobalt-50 hover:text-cobalt")}
               >
                 <ExternalLink className="size-4" aria-hidden />
               </a>
