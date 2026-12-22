@@ -1,27 +1,39 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Pencil, Plus, ShieldCheck } from "lucide-react";
-import { listPeople } from "@/lib/admin/directory";
+import { useEffect, useState } from "react";
+import { Briefcase, Building2, Check, Copy, KeyRound, Lock, Megaphone, Pencil, Plus, RefreshCw, ShieldCheck, UserRound } from "lucide-react";
 import {
-  PERMISSIONS,
+  IT_ONLY,
+  PAGE_ACCESS,
+  SUGGESTED_ROLES,
+  changeRole,
   changeUserRole,
   countUnpublished,
   deactivateUser,
   deleteRole,
-  inviteUser,
+  addUser,
+  isItRole,
+  isOldRole,
   listActivity,
   listRoles,
   listUsers,
+  pagesOf,
+  permissionsOf,
   reactivateUser,
+  roleLabel,
   saveRole,
   saveUserDetails,
   sendPasswordReset,
+  setTemporaryPassword,
   signOutEverywhere,
+  suggestedUsername,
   type Role,
   type TeamUser,
 } from "@/lib/admin/team";
 import { useAdminAuth } from "@/components/admin/auth";
+import { changePassword } from "@/lib/admin/api";
+import { PASSWORD_RULE, makeOneTimePassword, passwordProblem, signInCardFor } from "@/lib/admin/passwords";
+import { cn } from "@/lib/utils";
 import {
   Button,
   Card,
@@ -43,18 +55,46 @@ import {
   useToast,
 } from "@/components/admin/ui";
 
-/** Admin › Users & roles: who can sign in, what each role can do, and your own account. */
+const ICON_BY_NAME: Record<string, typeof ShieldCheck> = { bdm: Megaphone, coo: Building2, hr: Briefcase };
+const iconOf = (r: Pick<Role, "key" | "name">) =>
+  isItRole(r) ? ShieldCheck : (ICON_BY_NAME[r.name.trim().toLowerCase()] ?? UserRound);
+
+/** The roles people can have, IT manager first. The server's old built-in roles are left out. */
+const usable = (roles: Role[]) =>
+  roles.filter((r) => !isOldRole(r)).sort((a, b) => Number(isItRole(b)) - Number(isItRole(a)));
+
+/** The starting roles not on the server yet, offered to set up. */
+const missing = (roles: Role[]) =>
+  SUGGESTED_ROLES.filter((s) => !usable(roles).some((r) => r.name.trim().toLowerCase() === s.name.toLowerCase()));
+
+/** The role's name, or the old role's name for accounts still on one of the server's first roles. */
+function nameOf(roles: Role[], key: string) {
+  const r = roles.find((x) => x.key === key);
+  if (!r) return "…";
+  return isOldRole(r) ? `${r.name} (old role)` : roleLabel(r);
+}
+
+/** The pages a role opens, as short names. */
+function opensOf(roles: Role[], key: string) {
+  const r = roles.find((x) => x.key === key);
+  if (!r) return "";
+  if (isItRole(r)) return "Everything";
+  return pagesOf(r.permissions).map((a) => a.label).join(", ") || "Nothing";
+}
+
+type RoleEdit = { role: Role } | { setUp: (typeof SUGGESTED_ROLES)[number] } | "new";
+
+/** Admin › Users & roles: the IT manager adds people and picks which pages they can open. */
 export function UsersView() {
   const { data, setData, error, loading, reload } = useAsync(listUsers, [], "users");
   const roles = useAsync(listRoles, []);
   const [tab, setTab] = useState<"users" | "roles" | "me">("users");
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<TeamUser | null>(null);
-  const [editingRole, setEditingRole] = useState<Role | "new" | null>(null);
+  const [editingRole, setEditingRole] = useState<RoleEdit | null>(null);
   const [toast, showToast] = useToast();
   const users = data ?? [];
   const roleList = roles.data ?? [];
-  const roleName = (key: string) => roleList.find((r) => r.key === key)?.name ?? "…";
 
   function showUser(u: TeamUser, done: string) {
     setData(users.some((x) => x.id === u.id) ? users.map((x) => (x.id === u.id ? u : x)) : [...users, u]);
@@ -69,7 +109,7 @@ export function UsersView() {
       <PageHeader
         title="Users & roles"
         chip={data && <CountChip>{users.length} users</CountChip>}
-        meta="Who can sign in and what they can do"
+        meta="Who can sign in and which pages they can open"
         actions={
           tab === "roles" ? (
             <Button variant="primary" onClick={() => setEditingRole("new")}>
@@ -77,18 +117,18 @@ export function UsersView() {
             </Button>
           ) : (
             <Button variant="primary" onClick={() => setInviting(true)}>
-              <Plus className="size-4" aria-hidden /> Invite user
+              <Plus className="size-4" aria-hidden /> Add a person
             </Button>
           )
         }
       />
-      <div className="mt-6">
+      <div className="mt-4">
         <Segmented
           value={tab}
           onChange={setTab}
           options={[
-            { value: "users", label: `Users${data ? ` (${users.length})` : ""}` },
-            { value: "roles", label: "Roles and permissions" },
+            { value: "users", label: `People${data ? ` (${users.length})` : ""}` },
+            { value: "roles", label: "What each role can open" },
             { value: "me", label: "My account" },
           ]}
         />
@@ -97,23 +137,24 @@ export function UsersView() {
       {tab === "roles" && <LoadState loading={roles.loading && !roles.data} error={roles.error} onRetry={roles.reload} label="roles" />}
 
       {data && tab === "users" && (
-        <div className="mt-5">
-          <Table head={["Name", "Email", "Role", "Last active", "Status"]}>
+        <div className="mt-4">
+          <Table head={["Name", "Role", "Can open", "Last active", "Status", ""]}>
             {users.map((u) => (
-              <tr key={u.id} className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
-                <td className="py-4 pl-5 pr-4 font-medium">
-                  <button type="button" onClick={() => setEditing(u)} className="text-left hover:underline">
+              <tr key={u.id} className="border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]">
+                <td className="py-4 pl-4 pr-4">
+                  <button type="button" onClick={() => setEditing(u)} className="text-left font-medium hover:underline">
                     {u.name}
                   </button>
+                  <span className="block max-w-[240px] truncate text-xs text-stone">{u.email ?? u.username}</span>
                 </td>
-                <td className="max-w-[200px] truncate px-4 py-4 text-stone">{u.email ?? u.username}</td>
-                <td className="px-4 py-4 text-stone">{roleName(u.role)}</td>
-                <td className="whitespace-nowrap px-4 py-4 text-stone">{u.status === "invited" ? "Invite sent" : fmtAgo(u.lastActiveAt)}</td>
+                <td className="whitespace-nowrap px-4 py-4">{nameOf(roleList, u.role)}</td>
+                <td className="max-w-[280px] px-4 py-4 text-sm text-stone">{opensOf(roleList, u.role)}</td>
+                <td className="whitespace-nowrap px-4 py-4 text-stone">{u.status === "invited" ? "Not signed in yet" : fmtAgo(u.lastActiveAt)}</td>
                 <td className="px-4 py-4">
                   <StatusPill tone={u.status === "active" ? "dot" : u.status === "invited" ? "new" : "outline"}>{STATUS[u.status]}</StatusPill>
                 </td>
                 <td className="pr-4">
-                  <button type="button" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`} className="rounded-md p-1 text-stone hover:bg-black/[0.05] hover:text-ink">
+                  <button type="button" onClick={() => setEditing(u)} aria-label={`Edit ${u.name}`} className="rounded-md p-1 text-stone hover:bg-[#eaecf0] hover:text-ink">
                     <Pencil className="size-4" />
                   </button>
                 </td>
@@ -123,17 +164,20 @@ export function UsersView() {
         </div>
       )}
 
-      {tab === "roles" && roles.data && <RolesGrid roles={roleList} onEdit={setEditingRole} />}
-      {tab === "me" && <MyAccount />}
+      {tab === "roles" && roles.data && <RoleCards roles={roleList} users={users} onEdit={setEditingRole} />}
+      {tab === "me" && <MyAccount roles={roleList} />}
 
-      {inviting && <InviteDialog roles={roleList} onClose={() => setInviting(false)} onInvited={(u) => showUser(u, `Invite sent to ${u.email}. The link works for 7 days.`)} />}
+      {inviting && <AddPersonDialog roles={roleList} onClose={() => setInviting(false)} onAdded={(u) => showUser(u, `${u.name} is added. They sign in as ${u.username} with the one-time password.`)} />}
       {editing && <UserDialog user={editing} users={users} roles={roleList} onClose={() => setEditing(null)} onSaved={showUser} showToast={showToast} />}
       {editingRole && (
         <RoleDialog
-          role={editingRole === "new" ? null : editingRole}
+          edit={editingRole}
+          roles={roleList}
+          users={users}
           onClose={() => setEditingRole(null)}
           onSaved={(done) => {
             setEditingRole(null);
+            void reload();
             showToast(done);
             void roles.reload();
           }}
@@ -144,66 +188,104 @@ export function UsersView() {
   );
 }
 
-const STATUS = { active: "Active", invited: "Invited", deactivated: "Deactivated" } as const;
+const STATUS = { active: "Active", invited: "New", deactivated: "Deactivated" } as const;
 
-function RolesGrid({ roles, onEdit }: { roles: Role[]; onEdit: (role: Role) => void }) {
+/** Every role side by side, each with the pages it opens. The IT manager's is the only one that can't change. */
+function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[]; onEdit: (e: RoleEdit) => void }) {
   return (
-    <div className="mt-5 overflow-x-auto rounded-xl border border-black/10 bg-white">
-      <table className="w-full min-w-[760px] text-left text-sm">
-        <thead className="border-b border-black/10 text-[13px] text-stone">
-          <tr>
-            <th className="px-5 py-3 font-medium">Can they…</th>
-            {roles.map((r) => (
-              <th key={r.key} className="px-3 py-3 text-center align-top font-medium">
-                {r.builtIn ? (
-                  r.name
-                ) : (
-                  <button type="button" onClick={() => onEdit(r)} className="text-ink underline hover:opacity-70">
-                    {r.name}
-                  </button>
-                )}
-                <span className="block text-xs font-normal">
-                  {r.users} {r.users === 1 ? "person" : "people"}
-                </span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {PERMISSIONS.map((p) => (
-            <tr key={p.key} className="border-b border-black/[0.06] last:border-0">
-              <td className="px-5 py-3">
-                <span className="font-medium">{p.label}</span>
-                <span className="block text-xs text-stone">{p.hint}</span>
-              </td>
-              {roles.map((r) => (
-                <td key={r.key} className="px-3 py-3 text-center">
-                  {r.permissions.includes(p.key) ? (
-                    <>
-                      <Check className="mx-auto size-4 text-success" aria-hidden />
-                      <span className="sr-only">Yes</span>
-                    </>
-                  ) : (
-                    <span className="text-stone-400" aria-label="No">
-                      –
-                    </span>
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="border-t border-black/10 px-5 py-3 text-xs text-stone">The built-in roles are fixed. Make a new role for anything else.</p>
+    <div className="mt-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+      {usable(roles).map((r) => {
+        const Icon = iconOf(r);
+        const it = isItRole(r);
+        const people = users.filter((u) => u.role === r.key && u.status !== "deactivated").length;
+        const opens = it ? PAGE_ACCESS.map((a) => a.key) : pagesOf(r.permissions).map((a) => a.key);
+        return (
+          <section key={r.key} className="flex flex-col rounded-2xl border border-[#eceef2] bg-white p-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
+                <Icon className="size-5" strokeWidth={1.7} aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-[16px] font-semibold">{roleLabel(r)}</h2>
+                <p className="text-sm text-stone">
+                  {people} {people === 1 ? "person" : "people"}
+                </p>
+              </div>
+            </div>
+            <ul className="mt-3 flex-1 space-y-2 border-t border-[#f0f2f5] pt-3 text-[14px]">
+              {PAGE_ACCESS.map((a) => {
+                const on = opens.includes(a.key);
+                return (
+                  <li key={a.key} className={cn("flex items-center gap-2", !on && "text-[#98a2b3]")}>
+                    {on ? <Check className="size-4 shrink-0 text-success" aria-hidden /> : <span className="w-4 shrink-0 text-center" aria-hidden>–</span>}
+                    {a.label}
+                    <span className="sr-only">{on ? "can open" : "can't open"}</span>
+                  </li>
+                );
+              })}
+              <li className={cn("flex items-center gap-2", !it && "text-[#98a2b3]")}>
+                {it ? <Check className="size-4 shrink-0 text-success" aria-hidden /> : <Lock className="size-3.5 w-4 shrink-0" aria-hidden />}
+                {IT_ONLY}
+              </li>
+            </ul>
+            <div className="mt-4">
+              {it ? (
+                <p className="text-xs text-stone">Always everything, so someone can add people and fix any mistake.</p>
+              ) : (
+                <Button className="h-9 w-full text-sm" onClick={() => onEdit({ role: r })}>
+                  Change pages
+                </Button>
+              )}
+            </div>
+          </section>
+        );
+      })}
+      {missing(roles).map((m) => (
+        <section key={m.name} className="flex flex-col justify-between gap-4 rounded-2xl border border-dashed border-[#d0d5dd] bg-white p-4">
+          <div>
+            <h2 className="text-[16px] font-semibold">{m.name}</h2>
+            <p className="mt-1 text-sm text-stone">Not set up yet. Opens {PAGE_ACCESS.filter((a) => m.pages.includes(a.key)).map((a) => a.label).join(", ")}.</p>
+          </div>
+          <Button variant="primary" className="h-9 w-full text-sm" onClick={() => onEdit({ setUp: m })}>
+            Set up {m.name}
+          </Button>
+        </section>
+      ))}
+      <button
+        type="button"
+        onClick={() => onEdit("new")}
+        className="flex min-h-[160px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#d0d5dd] bg-white p-4 text-stone hover:border-cobalt/50 hover:text-cobalt"
+      >
+        <Plus className="size-5" aria-hidden />
+        <span className="font-medium">New role</span>
+        <span className="text-xs">For anyone else, or someone covering for a while</span>
+      </button>
     </div>
   );
 }
 
-function RoleDialog({ role, onClose, onSaved }: { role: Role | null; onClose: () => void; onSaved: (done: string) => void }) {
-  const [name, setName] = useState(role?.name ?? "");
-  const [permissions, setPermissions] = useState(role?.permissions ?? []);
+/** Names a role and ticks the pages it opens: a new one, one of the starting ones, or a change to an existing one. */
+function RoleDialog({
+  edit,
+  roles,
+  users,
+  onClose,
+  onSaved,
+}: {
+  edit: RoleEdit;
+  roles: Role[];
+  users: TeamUser[];
+  onClose: () => void;
+  onSaved: (done: string) => void;
+}) {
+  const role = typeof edit === "object" && "role" in edit ? edit.role : null;
+  const setUp = typeof edit === "object" && "setUp" in edit ? edit.setUp : null;
+  const [name, setName] = useState(role?.name ?? setUp?.name ?? "");
+  const [pages, setPages] = useState(role ? pagesOf(role.permissions).map((a) => a.key) : (setUp?.pages ?? []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const people = role ? users.filter((u) => u.role === role.key && u.status !== "deactivated").length : 0;
+  const clash = usable(roles).some((r) => r.key !== role?.key && roleLabel(r).trim().toLowerCase() === name.trim().toLowerCase());
 
   async function run(step: () => Promise<void>, done: string) {
     setBusy(true);
@@ -217,19 +299,24 @@ function RoleDialog({ role, onClose, onSaved }: { role: Role | null; onClose: ()
     }
   }
 
+  const input = { name: name.trim(), permissions: permissionsOf(pages) };
+  const save = () =>
+    role
+      ? run(() => changeRole(role, input, users), `${input.name} changed. It applies at once.`)
+      : run(() => saveRole(null, input), `${input.name} added. Give it to someone from People.`);
+
   return (
     <Dialog
-      title={role ? `Change ${role.name}` : "New role"}
+      title={role ? `What ${role.name} can open` : setUp ? `Set up ${setUp.name}` : "New role"}
       onClose={onClose}
-      wide
       footer={
         <>
-          {role && (
+          {role && !role.builtIn && (
             <Button
               variant="ghost"
               className="mr-auto text-danger hover:text-danger"
-              disabled={busy || role.users > 0}
-              title={role.users ? "Give its people another role first" : undefined}
+              disabled={busy || people > 0}
+              title={people ? "Give its people another role first" : undefined}
               onClick={() => run(() => deleteRole(role.key), `Deleted the ${role.name} role.`)}
             >
               Delete role
@@ -238,46 +325,45 @@ function RoleDialog({ role, onClose, onSaved }: { role: Role | null; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            disabled={busy || !name.trim() || !permissions.length}
-            onClick={() => run(() => saveRole(role?.key ?? null, { name: name.trim(), permissions }), role ? `${name.trim()} changed. It applies at once.` : `${name.trim()} added.`)}
-          >
-            {role ? "Save" : "Add role"}
+          <Button variant="primary" disabled={busy || !input.name || clash || !pages.length} onClick={save}>
+            {role ? "Save" : setUp ? "Set up" : "Add role"}
           </Button>
         </>
       }
     >
-      <Field label="Name">
-        <input autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Events coordinator" />
+      <Field label="Name" hint={clash ? "There's already a role with that name." : role ? `${people} ${people === 1 ? "person has" : "people have"} it. They get the change at once.` : "For example, Events coordinator."}>
+        <input autoFocus={!role} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
       </Field>
-      <Card title="They can" className="mt-4">
-        {PERMISSIONS.map((p) => (
+      <p className="mt-4 text-sm font-medium">Pages they can open</p>
+      <Card className="mt-1.5">
+        {PAGE_ACCESS.map((a) => (
           <CheckRow
-            key={p.key}
-            label={p.label}
-            checked={permissions.includes(p.key)}
-            onChange={(on) => setPermissions(on ? [...permissions, p.key] : permissions.filter((x) => x !== p.key))}
+            key={a.key}
+            label={a.label}
+            checked={pages.includes(a.key)}
+            onChange={(on) => setPages(on ? [...pages, a.key] : pages.filter((x) => x !== a.key))}
           />
         ))}
       </Card>
+      <p className="mt-2 text-xs text-stone">{IT_ONLY} stay with the IT manager.</p>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Dialog>
   );
 }
 
-function MyAccount() {
+function MyAccount({ roles }: { roles: Role[] }) {
   const { user } = useAdminAuth();
   const [toast, showToast] = useToast();
+  const [changing, setChanging] = useState(false);
   if (!user) return null;
   return (
-    <div className="mt-5 max-w-xl space-y-6">
+    <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <InfoCard
         title="Profile"
         rows={[
           ["Name", user.name],
           ["Email", user.email ?? "Not set"],
-                        ["Role", user.role],
+          ["Role", roles.length ? nameOf(roles, user.role) : "…"],
           ["Last sign-in", user.lastLoginAt ? fmtAgo(user.lastLoginAt) : "Now"],
         ]}
       />
@@ -292,64 +378,216 @@ function MyAccount() {
         </div>
         <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
           <span>Password</span>
-          <Button className="h-8 px-3 text-sm" onClick={() => showToast("Changing your password needs the admin API.")}>
+          <Button className="h-8 px-3 text-sm" onClick={() => setChanging(true)}>
             Change
           </Button>
         </div>
       </InfoCard>
+      {changing && <ChangePasswordDialog onClose={() => setChanging(false)} onDone={() => (setChanging(false), showToast("Password changed. Use it next time you sign in."))} />}
       {toast}
     </div>
   );
 }
 
-function RoleSelect({ roles, value, onChange }: { roles: Role[]; value: string; onChange: (key: string) => void }) {
-  const chosen = roles.find((r) => r.key === value);
-  const can = PERMISSIONS.filter((p) => chosen?.permissions.includes(p.key)).map((p) => p.label);
+/** The roles as cards to pick from, each with what it opens. */
+function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string; onChange: (key: string) => void }) {
+  const current = roles.find((r) => r.key === value);
   return (
-    <Field label="Role" hint={can.length ? `Can: ${can.join(", ").toLowerCase()}.` : undefined}>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
-        {roles.map((r) => (
-          <option key={r.key} value={r.key}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <fieldset className="mt-4">
+      <legend className="text-sm font-medium">Role</legend>
+      {current && isOldRole(current) && <p className="mt-1 text-xs text-stone">They&apos;re on an old role ({current.name}). Pick one of these.</p>}
+      <div className="mt-1.5 grid gap-2">
+        {usable(roles).map((r) => {
+          const Icon = iconOf(r);
+          const chosen = r.key === value;
+          return (
+            <label
+              key={r.key}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors",
+                chosen ? "border-cobalt bg-cobalt-25" : "border-[#d0d5dd] hover:border-black/30",
+              )}
+            >
+              <input type="radio" name="role" className="sr-only" checked={chosen} onChange={() => onChange(r.key)} />
+              <Icon className={cn("mt-0.5 size-4 shrink-0", chosen ? "text-cobalt" : "text-stone")} aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{roleLabel(r)}</span>
+                <span className="block text-xs text-stone">{opensOf(roles, r.key)}</span>
+              </span>
+              {chosen && <Check className="size-4 shrink-0 text-cobalt" aria-hidden />}
+            </label>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-xs text-stone">Need different pages? Make a new role in &ldquo;What each role can open&rdquo;.</p>
+    </fieldset>
   );
 }
 
-/** Links an account to its Our People profile, so they can edit their own page. */
-function ProfileSelect({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
-  const { data } = useAsync(listPeople, []);
+/** A one-time password with Copy and "make another", as the IT manager hands it over. */
+function OneTimePassword({ value, onRemake }: { value: string; onRemake?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [value]);
   return (
-    <Field label="Their Our People profile" hint="So they can edit their own page. Leave it empty for staff who aren't on the site.">
-      <select value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} className={inputClass}>
-        <option value="">None</option>
-        {value && !data?.some((p) => p.id === value) && <option value={value}>Linked</option>}
-        {data?.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#d0d5dd] bg-[#f9fafb] py-1 pl-3 pr-1">
+      <KeyRound className="size-4 shrink-0 text-stone" aria-hidden />
+      <span className="flex-1 font-mono text-[15px] tracking-wide">{value}</span>
+      {onRemake && (
+        <button type="button" onClick={onRemake} aria-label="Make another one-time password" className="grid size-9 place-items-center rounded-md text-stone hover:bg-white hover:text-ink">
+          <RefreshCw className="size-4" aria-hidden />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void navigator.clipboard?.writeText(value).then(() => setCopied(true))}
+        className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-cobalt hover:bg-white"
+      >
+        {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
   );
 }
 
-function InviteDialog({ roles, onClose, onInvited }: { roles: Role[]; onClose: () => void; onInvited: (u: TeamUser) => void }) {
+/** What the IT manager gives the new person: their role, username and one-time password. */
+function SignInDetails({ name, username, password }: { name: string; username: string; password: string }) {
+  const card = signInCardFor(username);
+  const text = `SPA Ajibade admin\nOn the sign-in screen pick: ${card}${card === "Someone else" ? `\nUsername: ${username}` : ""}\nOne-time password: ${password}\nYou'll choose your own password when you first sign in.`;
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <p className="text-[15px] leading-6">
+        Give {name} these details in person or by message. When they sign in, they&apos;ll choose their own password.
+      </p>
+      <dl className="mt-4 divide-y divide-[#f0f2f5] rounded-2xl border border-[#eceef2] text-[15px]">
+        {[
+          ["Pick on the sign-in screen", card],
+          ...(card === "Someone else" ? [["Username", username]] : []),
+          ["One-time password", password],
+        ].map(([k, v]) => (
+          <div key={k} className="flex items-center justify-between gap-4 px-4 py-3">
+            <dt className="text-stone">{k}</dt>
+            <dd className={cn("font-medium", k !== "Pick on the sign-in screen" && "font-mono")}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <Button className="mt-3" onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}>
+        {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+        {copied ? "Copied" : "Copy all"}
+      </Button>
+      <p className="mt-3 text-xs text-stone">The one-time password won&apos;t be shown again. If it&apos;s lost, make a new one from their name in People.</p>
+    </>
+  );
+}
+
+function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: () => void; onAdded: (u: TeamUser) => void }) {
   const [name, setName] = useState("");
+  const [role, setRole] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernameTouched, setUsernameTouched] = useState(false);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("author");
-  const [person, setPerson] = useState<string | null>(null);
+  const [password, setPassword] = useState(makeOneTimePassword);
+  const [added, setAdded] = useState<TeamUser | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = name.trim().length > 1 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const emailOk = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const valid = name.trim().length > 1 && !!role && /^[a-z0-9_.-]{2,40}$/.test(username) && emailOk;
 
-  async function send() {
+  function pickRole(key: string) {
+    setRole(key);
+    if (!usernameTouched) setUsername(suggestedUsername(roles.find((r) => r.key === key)));
+  }
+
+  async function add() {
     setBusy(true);
     setError(null);
     try {
-      onInvited(await inviteUser({ name: name.trim(), email: email.trim().toLowerCase(), role, person }));
+      setAdded(await addUser({ name: name.trim(), username, email: email.trim().toLowerCase() || null, role, temporaryPassword: password }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (added)
+    return (
+      <Dialog
+        title={`${added.name} is added`}
+        onClose={() => onAdded(added)}
+        footer={
+          <Button variant="primary" onClick={() => onAdded(added)}>
+            Done
+          </Button>
+        }
+      >
+        <SignInDetails name={added.name} username={added.username} password={password} />
+      </Dialog>
+    );
+
+  return (
+    <Dialog
+      title="Add a person"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy || !valid} onClick={add}>
+            {busy ? "Adding…" : "Add person"}
+          </Button>
+        </>
+      }
+    >
+      <Field label="Name">
+        <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus />
+      </Field>
+      <RolePicker roles={roles} value={role} onChange={pickRole} />
+      <Field
+        label="Username"
+        hint={
+          signInCardFor(username) === "Someone else"
+            ? "They'll pick “Someone else” on the sign-in screen and type this."
+            : `They'll just pick “${signInCardFor(username)}” on the sign-in screen.`
+        }
+      >
+        <input
+          value={username}
+          maxLength={40}
+          onChange={(e) => (setUsernameTouched(true), setUsername(e.target.value.toLowerCase().replace(/\s+/g, "_")))}
+          className={inputClass}
+        />
+      </Field>
+      <div className="mt-4">
+        <p className="text-sm font-medium">One-time password</p>
+        <OneTimePassword value={password} onRemake={() => setPassword(makeOneTimePassword())} />
+        <p className="mt-1.5 text-xs text-stone">Works once. They choose their own password straight after.</p>
+      </div>
+      <Field label="Work email (optional)" hint="Only used to email them a reset link later.">
+        <input type="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+      </Field>
+      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
+    </Dialog>
+  );
+}
+
+/** My account › Change password: current, new and confirm. */
+function ChangePasswordDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const problem = passwordProblem(next, confirm) ?? (next !== confirm ? "The two passwords don't match." : null);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      await changePassword(current, next);
+      onDone();
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -358,33 +596,34 @@ function InviteDialog({ roles, onClose, onInvited }: { roles: Role[]; onClose: (
 
   return (
     <Dialog
-      title="Invite a user"
+      title="Change your password"
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !valid} onClick={send}>
-            {busy ? "Sending…" : "Send invite"}
+          <Button variant="primary" disabled={busy || !current || !next || !confirm} onClick={save}>
+            {busy ? "Saving…" : "Change password"}
           </Button>
         </>
       }
     >
-      <Field label="Name">
-        <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus />
+      <Field label="Current password">
+        <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} autoFocus />
       </Field>
-      <Field label="Work email" hint="They get a link to set their own password.">
-        <input type="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+      <Field label="New password" hint={PASSWORD_RULE}>
+        <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={inputClass} />
       </Field>
-      <RoleSelect roles={roles} value={role} onChange={setRole} />
-      <ProfileSelect value={person} onChange={setPerson} />
+      <Field label="Confirm new password">
+        <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+      </Field>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Dialog>
   );
 }
 
-/** One user: their role and profile, sign-in help, what they did lately, and leaving. */
+/** One user: their role, sign-in help, what they did lately, and leaving. */
 function UserDialog({
   user,
   users,
@@ -403,13 +642,13 @@ function UserDialog({
   const me = useAdminAuth().user?.id === user.id;
   const activity = useAsync(() => listActivity(user.id), [user.id]);
   const [name, setName] = useState(user.name);
-  const [person, setPerson] = useState(user.person);
   const [role, setRole] = useState(user.role);
   const [note, setNote] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const [newPassword, setNewPassword] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const detailsChanged = name.trim() !== user.name || person !== user.person;
+  const detailsChanged = name.trim() !== user.name;
   const roleChanged = role !== user.role;
 
   async function run(step: () => Promise<void>) {
@@ -427,9 +666,9 @@ function UserDialog({
   const save = () =>
     run(async () => {
       let saved = user;
-      if (detailsChanged) saved = await saveUserDetails(user.id, { name: name.trim(), person });
+      if (detailsChanged) saved = await saveUserDetails(user.id, { name: name.trim(), person: user.person });
       if (roleChanged) saved = await changeUserRole(user.id, role, note);
-      onSaved(saved, roleChanged ? `${saved.name} is now ${roles.find((r) => r.key === role)?.name}.` : "Saved.");
+      onSaved(saved, roleChanged ? `${saved.name} is now ${nameOf(roles, role)}.` : "Saved.");
     });
 
   return (
@@ -454,20 +693,54 @@ function UserDialog({
       <Field label="Name">
         <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={inputClass} />
       </Field>
-      <RoleSelect roles={roles} value={role} onChange={setRole} />
+      <RolePicker roles={roles} value={role} onChange={setRole} />
       {roleChanged && (
         <Field label="Why (optional)" hint="Kept in their activity.">
           <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className={inputClass} />
         </Field>
       )}
-      <ProfileSelect value={person} onChange={setPerson} />
 
-      {user.status === "active" && (
+      {user.status !== "deactivated" && (
         <Card title="Signing in" className="mt-5">
+          <div className="px-4 py-3 text-[15px]">
+            <div className="flex items-center justify-between gap-4">
+              <span>
+                Forgot their password
+                <span className="block text-xs text-stone">Gives them a new one-time password. They choose their own when they sign in.</span>
+              </span>
+              <Button
+                className="h-9 shrink-0 text-sm"
+                disabled={busy || me}
+                onClick={() =>
+                  run(async () => {
+                    const fresh = makeOneTimePassword();
+                    await setTemporaryPassword(user.id, fresh);
+                    setNewPassword(fresh);
+                  })
+                }
+              >
+                {newPassword ? "Make another" : "New one-time password"}
+              </Button>
+            </div>
+            {newPassword && (
+              <>
+                <OneTimePassword value={newPassword} />
+                <p className="mt-1.5 text-xs text-stone">
+                  Give it to {user.name}. On the sign-in screen they pick &ldquo;{signInCardFor(user.username)}&rdquo;
+                  {signInCardFor(user.username) === "Someone else" && (
+                    <>
+                      {" "}and type <span className="font-mono">{user.username}</span>
+                    </>
+                  )}
+                  . Their old password no longer works.
+                </p>
+              </>
+            )}
+          </div>
           <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
             <span>
-              Forgot their password
-              <span className="block text-xs text-stone">{user.email ? "Emails them a link that works for 30 minutes" : "They need an email address first"}</span>
+              Email a reset link
+              <span className="block text-xs text-stone">{user.email ? "A link that works for 30 minutes" : "They have no email address"}</span>
             </span>
             <Button
               className="h-9 shrink-0 text-sm"
@@ -516,13 +789,13 @@ function UserDialog({
         </Card>
       )}
 
-      <div className="mt-5 border-t border-black/10 pt-4">
+      <div className="mt-5 border-t border-[#e4e7ec] pt-4">
         {user.status === "deactivated" ? (
           <Button className="h-9 text-sm" disabled={busy} onClick={() => run(async () => onSaved(await reactivateUser(user.id), `${user.name} can sign in again.`))}>
             Reactivate
           </Button>
         ) : me ? (
-          <p className="text-sm text-stone">This is you. Another Super admin has to deactivate your account.</p>
+          <p className="text-sm text-stone">This is you. Another IT manager has to deactivate your account.</p>
         ) : leaving ? (
           <LeavePanel user={user} others={users.filter((u) => u.id !== user.id && u.status === "active")} onBack={() => setLeaving(false)} onDone={onSaved} />
         ) : (

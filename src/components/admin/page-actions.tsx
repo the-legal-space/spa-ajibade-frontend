@@ -129,7 +129,7 @@ export function PageActions({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-12 z-30 w-56 rounded-xl border border-black/10 bg-white p-1 shadow-lg"
+          className="absolute right-0 top-12 z-30 w-56 rounded-2xl border border-[#eceef2] bg-white p-1 shadow-lg"
         >
           {steps.map((name) => (
             <button
@@ -140,7 +140,7 @@ export function PageActions({
                 setOpen(false);
                 setStep(name);
               }}
-              className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-black/[0.05] ${name === "delete" ? "text-danger" : ""}`}
+              className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#eaecf0] ${name === "delete" ? "text-danger" : ""}`}
             >
               {LABELS[name]}
             </button>
@@ -250,7 +250,7 @@ function DuplicateDialog({
           className={inputClass}
         />
       </Field>
-      <div className="mt-4 rounded-xl border border-black/10">
+      <div className="mt-4 rounded-xl border border-[#e4e7ec]">
         <ToggleRow
           label="Copy the texts and pictures too"
           hint="Key contacts and pinned posts are never copied."
@@ -291,7 +291,7 @@ function ArchiveDialog({ page, onClose, onDone }: DialogProps) {
           : "It also leaves the menu. Nothing is deleted."}
       </p>
       {!isArea && (
-        <div className="mt-4 rounded-xl border border-black/10">
+        <div className="mt-4 rounded-xl border border-[#e4e7ec]">
           <CheckRow
             label="Send visitors to another page"
             checked={redirect}
@@ -409,18 +409,18 @@ function LeaveDialog({ page, onClose, onDone }: DialogProps) {
               <legend className="text-sm font-medium">
                 Their {data.insights} {data.insights === 1 ? "post" : "posts"}
               </legend>
-              <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+              <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
                 {choices.map(([value, label]) => (
                   <label
                     key={value}
-                    className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] hover:bg-black/[0.02]"
+                    className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] hover:bg-[#f5f7fa]"
                   >
                     <input
                       type="radio"
                       name="posts"
                       checked={posts === value}
                       onChange={() => setPosts(value)}
-                      className="size-4 accent-[#526d80]"
+                      className="size-4 accent-cobalt"
                     />
                     {label}
                   </label>
@@ -446,7 +446,7 @@ function LeaveDialog({ page, onClose, onDone }: DialogProps) {
               </select>
             </Field>
           )}
-          <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+          <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
             {data.keyContactFor.length > 0 && (
               <ToggleRow
                 label="Stop showing them as a key contact"

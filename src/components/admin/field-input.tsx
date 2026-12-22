@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  actionMeaning,
   fromLagosInput,
   readFields,
   rowTitle,
@@ -58,7 +59,7 @@ export function FieldInput({ field, onChange }: Props) {
   switch (field.type) {
     case "toggle":
       return (
-        <div className="rounded-xl border border-black/10">
+        <div className="rounded-xl border border-[#e4e7ec]">
           <ToggleRow
             label={field.label}
             hint={field.hint}
@@ -206,6 +207,11 @@ function LinkFields({ field, onChange }: Props) {
         value={href}
         onChange={(next) => set(label, next)}
       />
+      {actionMeaning(href) && (
+        <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-cobalt-50 px-3 py-2 text-[13px] text-cobalt-600">
+          <span aria-hidden>→</span> {actionMeaning(href)}. It isn&apos;t a page address, so leave it as it is unless the button should do something else.
+        </p>
+      )}
       {label && !href && (
         <p className="mt-1 text-xs text-danger">Pick where it goes.</p>
       )}
@@ -222,7 +228,7 @@ function FileField({ field, onChange }: Props) {
   const name = ref?.name ?? field.value.split(" · ")[0] ?? "";
   return (
     <div className="mt-4 first:mt-0">
-      <div className="rounded-xl border border-black/10">
+      <div className="overflow-hidden rounded-xl border border-[#e4e7ec]">
         <MediaRow
           label={field.label}
           hint={field.hint}
@@ -275,7 +281,7 @@ function ItemButtons({
   onRemove?: () => void;
 }) {
   const button =
-    "rounded-md p-1 text-stone hover:bg-black/[0.05] hover:text-ink disabled:opacity-30";
+    "rounded-md p-1 text-stone hover:bg-[#eaecf0] hover:text-ink disabled:opacity-30";
   return (
     <span className="flex shrink-0">
       {count > 1 && (
@@ -321,13 +327,13 @@ function ImagesField({ field, onChange }: Props) {
     onChange({ value: JSON.stringify(next), refs });
   return (
     <Group field={field}>
-      <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
+      <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
         {ids.map((id, i) => {
           const ref = field.refs?.[id];
           return (
             <li key={`${id}-${i}`} className="flex items-center gap-3 p-2">
               <span
-                className="h-10 w-14 shrink-0 rounded-md bg-black/[0.06] bg-cover bg-center"
+                className="h-10 w-14 shrink-0 rounded-md bg-[#eaecf0] bg-cover bg-center"
                 style={
                   ref?.url
                     ? { backgroundImage: `url("${ref.url}")` }
@@ -392,7 +398,7 @@ function AddButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-black/[0.05]"
+      className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-[#eaecf0]"
     >
       <Plus className="size-4" aria-hidden /> {label}
     </button>
@@ -434,7 +440,7 @@ export function PickField({ field, onChange }: Props) {
   const full = !field.single && !!field.limit && ids.length >= field.limit;
   return (
     <Group field={field}>
-      <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
+      <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
         {ids.map((id, i) => (
           <li
             key={id}
@@ -563,7 +569,7 @@ function PickDialog({
                 "flex items-center gap-3 rounded-lg px-2 py-2 text-[15px]",
                 !on && full && !field.single
                   ? "cursor-not-allowed opacity-40"
-                  : "cursor-pointer hover:bg-black/[0.05]",
+                  : "cursor-pointer hover:bg-[#eaecf0]",
               )}
             >
               <input
@@ -575,7 +581,7 @@ function PickDialog({
                   else if (on) setIds(ids.filter((id) => id !== option.id));
                   else setIds([...ids, option.id]);
                 }}
-                className="size-4 shrink-0 accent-[#526d80]"
+                className="size-4 shrink-0 accent-cobalt"
               />
               <span className="min-w-0 flex-1 truncate">{option.name}</span>
               <span className="shrink-0 text-xs text-stone">
@@ -611,7 +617,7 @@ function RowsField({ field, onChange }: Props) {
 
   return (
     <Group field={field}>
-      <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
+      <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
         {rows.map((row, i) => {
           const title = rowTitle(field, row);
           return (
@@ -644,7 +650,7 @@ function RowsField({ field, onChange }: Props) {
                 />
               </div>
               {open === i && (
-                <div className="space-y-4 bg-black/[0.02] p-4">
+                <div className="space-y-4 bg-[#f9fafb] p-4">
                   {readFields(columns, row, field.refs ?? {}).map((cell) => (
                     <FieldInput
                       key={cell.key}
@@ -691,8 +697,8 @@ function IconField({ field, onChange }: Props) {
             className={cn(
               "rounded-lg border p-2",
               field.value === icon
-                ? "border-ink bg-black/[0.05]"
-                : "border-black/10 hover:border-black/30",
+                ? "border-ink bg-[#f2f4f7]"
+                : "border-[#e4e7ec] hover:border-black/30",
             )}
           >
             <CmsIcon name={icon} className="size-5" />

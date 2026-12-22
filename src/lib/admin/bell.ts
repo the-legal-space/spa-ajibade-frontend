@@ -28,7 +28,7 @@ let demoNotices: Notice[] = [
     id: "n1",
     title: "New booking BKG-7KQ2MD",
     detail: "Lagos office",
-    href: "/admin/bookings/",
+    href: "/admin/discuss/",
     read: false,
     at: daysAgo(0, 8, 14),
   },

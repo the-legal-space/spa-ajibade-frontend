@@ -109,12 +109,14 @@ const SIMPLE_FIELDS: Record<
   "top-bar": [
     { key: "phone", label: "Phone", path: "phone" },
     { key: "email", label: "Email", path: "email" },
-    { key: "linkedin", label: "LinkedIn", path: "socials.linkedin" },
-    { key: "x", label: "X (Twitter)", path: "socials.x" },
+    // In the order the site shows the icons.
     { key: "instagram", label: "Instagram", path: "socials.instagram" },
     { key: "facebook", label: "Facebook", path: "socials.facebook" },
+    { key: "x", label: "X (Twitter)", path: "socials.x" },
+    { key: "linkedin", label: "LinkedIn", path: "socials.linkedin" },
     { key: "youtube", label: "YouTube", path: "socials.youtube" },
   ],
+
   newsletter: [
     { key: "headline", label: "Headline", path: "newsletter.title" },
     {
@@ -393,7 +395,7 @@ type ApiFaq = Editable & {
 
 const FAQS = "/admin/content/faqs";
 
-const PLACES: Record<FaqPlace, ApiPlace> = {
+export const PLACES: Record<FaqPlace, ApiPlace> = {
   Home: "home",
   "About Us": "about",
   "Practice area pages": "practice-areas",

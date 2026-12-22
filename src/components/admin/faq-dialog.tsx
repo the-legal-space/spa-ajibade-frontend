@@ -83,7 +83,7 @@ export function FaqDialog({
       <label className="block text-sm font-medium" htmlFor="faq-q">
         Question
       </label>
-      <input id="faq-q" value={question} onChange={(e) => setQuestion(e.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-black/15 px-3 text-[15px] outline-none focus:border-ink" />
+      <input id="faq-q" value={question} onChange={(e) => setQuestion(e.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-[#d0d5dd] px-3 text-[15px] outline-none focus:border-cobalt/50" />
       {similar && (
         <p className="mt-1.5 text-xs text-stone">
           <span className="font-medium text-ink">Also matches </span>

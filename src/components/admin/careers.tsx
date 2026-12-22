@@ -20,12 +20,10 @@ import {
   type Openings,
 } from "@/lib/admin/jobs";
 import { useAdminAuth } from "@/components/admin/auth";
-import { ApplicationsView } from "@/components/admin/applications";
 import { LandingTabs } from "@/components/admin/page-lists";
 import { RichText } from "@/components/admin/rich-text";
 import {
   Button,
-  Chips,
   CountChip,
   Dialog,
   EmptyRow,
@@ -33,10 +31,8 @@ import {
   LoadState,
   PageHeader,
   SearchBox,
-  Segmented,
   StatusPill,
   Table,
-  ToggleRow,
   errorText,
   fmtDate,
   inputClass,
@@ -44,11 +40,8 @@ import {
   useToast,
 } from "@/components/admin/ui";
 
-const STATUS: Record<JobStatus, string> = {
-  open: "Open",
-  closed: "Closed",
-  draft: "Draft",
-};
+/** Where applications go when a role doesn't name another address. */
+const HR_EMAIL = "hr@spaajibade.com";
 
 type Editing = { job: Job | null; fields: JobFields };
 
@@ -76,8 +69,7 @@ export function CareersView() {
     [],
     "openings",
   );
-  const [tab, setTab] = useState<"all" | "applications" | "landing">("all");
-  const [filter, setFilter] = useState<JobStatus | "all">("all");
+  const [tab, setTab] = useState<"all" | "landing">("all");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
   const [editingMessage, setEditingMessage] = useState(false);
@@ -86,10 +78,8 @@ export function CareersView() {
   const jobs = data?.jobs ?? [];
   const count = (status: JobStatus) =>
     jobs.filter((job) => statusOf(job) === status).length;
-  const shown = jobs.filter(
-    (job) =>
-      (filter === "all" || statusOf(job) === filter) &&
-      job.title.toLowerCase().includes(q.trim().toLowerCase()),
+  const shown = jobs.filter((job) =>
+    job.title.toLowerCase().includes(q.trim().toLowerCase()),
   );
   const nameIn = (list: { id: string; name: string }[], id: string | null) =>
     list.find((item) => item.id === id)?.name ?? "—";
@@ -98,44 +88,43 @@ export function CareersView() {
     <div>
       <PageHeader
         title="Careers"
-        chip={data && <CountChip>{count("open")} open</CountChip>}
-        meta="Open roles and the people who applied"
+        chip={
+          data && (
+            <CountChip>
+              {count("open")} {count("open") === 1 ? "role" : "roles"} live
+            </CountChip>
+          )
+        }
+        meta={`Roles on the website. Applications go to ${HR_EMAIL} by email.`}
         actions={
           can(user, "careers") && (
             <Button
               variant="primary"
-              onClick={() => setEditing({ job: null, fields: newJob() })}
+              onClick={() =>
+                setEditing({
+                  job: null,
+                  fields: { ...newJob(), closingDate: null, autoClose: false },
+                })
+              }
             >
-              <Plus className="size-4" aria-hidden /> New role
+              <Plus className="size-4" aria-hidden /> Add role
             </Button>
           )
         }
       />
       <LandingTabs
         landingId="careers-landing"
-        tabs={[
-          { value: "all", label: "Roles" },
-          { value: "applications", label: "Applications" },
-        ]}
+        tabs={[{ value: "all", label: "Roles" }]}
         value={tab}
         onChange={setTab}
       >
-        {tab === "applications" && <ApplicationsView />}
         {tab === "all" && (
           <>
-            <SearchBox value={q} onChange={setQ} placeholder="Search roles" />
-            <div className="mt-4">
-              <Chips
-                options={[
-                  { value: "all", label: "All" },
-                  { value: "open", label: `Open (${count("open")})` },
-                  { value: "closed", label: `Closed (${count("closed")})` },
-                  { value: "draft", label: `Drafts (${count("draft")})` },
-                ]}
-                value={filter}
-                onChange={setFilter}
-              />
-            </div>
+            {jobs.length > 6 && (
+              <div className="mb-4">
+                <SearchBox value={q} onChange={setQ} placeholder="Search roles" />
+              </div>
+            )}
             <LoadState
               loading={loading && !data}
               error={error}
@@ -144,23 +133,14 @@ export function CareersView() {
             />
             {data && (
               <>
-                <div className="mt-4">
-                  <Table
-                    head={[
-                      "Role",
-                      "Office",
-                      "Practice area",
-                      "Type",
-                      "Closes",
-                      "Status",
-                    ]}
-                  >
+                <div>
+                  <Table head={["Role", "Office", "Type", "Closes", ""]}>
                     {shown.map((job) => {
                       const status = statusOf(job);
                       return (
                         <tr
                           key={job.id}
-                          className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
+                          className="border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]"
                         >
                           <td className="px-4 py-4 pl-5 font-medium">
                             <button
@@ -177,9 +157,6 @@ export function CareersView() {
                             {nameIn(data.offices, job.office)}
                           </td>
                           <td className="px-4">
-                            {nameIn(data.areas, job.practiceArea)}
-                          </td>
-                          <td className="px-4">
                             {JOB_TYPES.find(
                               ([key]) => key === job.employmentType,
                             )?.[1] ?? "—"}
@@ -188,19 +165,21 @@ export function CareersView() {
                             {job.closingDate ? fmtDate(job.closingDate) : "—"}
                           </td>
                           <td className="px-4">
-                            <StatusPill
-                              tone={status === "open" ? "dot" : "outline"}
-                            >
-                              {STATUS[status]}
-                            </StatusPill>
+                            {/* Only roles left over from before show this: new ones go straight on the site. */}
+                            {status !== "open" && (
+                              <StatusPill tone="outline">
+                                Not on the website
+                              </StatusPill>
+                            )}
                           </td>
-                          <td />
                         </tr>
                       );
                     })}
                     {!shown.length && (
-                      <EmptyRow colSpan={6}>
-                        {q ? `No role matches “${q}”.` : "No roles here."}
+                      <EmptyRow colSpan={5}>
+                        {q
+                          ? `No role matches “${q}”.`
+                          : "No roles on the website. Visitors see the message below."}
                       </EmptyRow>
                     )}
                   </Table>
@@ -219,16 +198,6 @@ export function CareersView() {
           editing={editing}
           openings={data}
           onClose={() => setEditing(null)}
-          onCopy={(job) =>
-            setEditing({
-              job: null,
-              fields: {
-                ...fieldsOf(job),
-                title: `${job.title} (copy)`,
-                closingDate: newJob().closingDate,
-              },
-            })
-          }
           onDone={(message) => {
             setEditing(null);
             showToast(message);
@@ -267,7 +236,7 @@ function NoOpeningsCard({
       <button
         type="button"
         onClick={onEdit}
-        className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-left text-[15px] hover:border-black/25"
+        className="w-full rounded-2xl border border-[#eceef2] bg-white px-4 py-3 text-left text-[15px] hover:border-black/25"
       >
         <span className="font-medium">{message.title}</span>
         <span className="line-clamp-2 block text-stone">
@@ -275,8 +244,7 @@ function NoOpeningsCard({
         </span>
       </button>
       <p className="mt-2 text-xs text-stone">
-        Careers shows this instead of the list. Closed roles stay above, so you
-        can reopen or copy them.
+        Careers shows this instead of the list when there are no roles.
       </p>
     </section>
   );
@@ -286,13 +254,11 @@ function RoleDialog({
   editing,
   openings,
   onClose,
-  onCopy,
   onDone,
 }: {
   editing: Editing;
   openings: Openings;
   onClose: () => void;
-  onCopy: (job: Job) => void;
   onDone: (message: string) => void;
 }) {
   const { job } = editing;
@@ -326,7 +292,9 @@ function RoleDialog({
   async function remove() {
     if (
       !job ||
-      !window.confirm(`Delete “${job.title}”? It stays in Trash for 30 days.`)
+      !window.confirm(
+        `Take “${job.title}” off the website? It stays in Trash for 30 days.`,
+      )
     )
       return;
     setBusy(true);
@@ -355,50 +323,28 @@ function RoleDialog({
       footer={
         <>
           {job && (
-            <span className="mr-auto flex gap-1">
-              <Button
-                variant="ghost"
-                className="px-2"
-                onClick={() => onCopy(job)}
-              >
-                Copy
-              </Button>
-              <Button
-                variant="ghost"
-                className="px-2 text-danger hover:text-danger"
-                disabled={busy}
-                onClick={remove}
-              >
-                Delete
-              </Button>
-            </span>
-          )}
-          {status === "open" && (
             <Button
+              variant="ghost"
+              className="mr-auto px-2 text-danger hover:text-danger"
               disabled={busy}
-              onClick={() => save("closed", `${title} is closed.`)}
+              onClick={remove}
             >
-              Close role now
-            </Button>
-          )}
-          {status === "draft" && (
-            <Button
-              disabled={busy}
-              onClick={() => save("draft", "Draft saved.")}
-            >
-              Save draft
+              Delete role
             </Button>
           )}
           <Button
             variant="primary"
             disabled={busy || datePassed}
-            onClick={() => save("open", `${title} is live on Careers.`)}
+            onClick={() =>
+              save(
+                "open",
+                job && status === "open"
+                  ? "Saved. The website shows the change."
+                  : `${title} is on the Careers page.`,
+              )
+            }
           >
-            {status === "open"
-              ? "Publish changes"
-              : status === "closed"
-                ? "Reopen"
-                : "Publish"}
+            {job && status === "open" ? "Save changes" : "Publish"}
           </Button>
         </>
       }
@@ -464,64 +410,42 @@ function RoleDialog({
         />
       </Field>
       <Field
-        label="Closing date"
+        label="Closing date (optional)"
         hint={
           datePassed
-            ? "This date has passed. Pick a new one to open the role."
-            : undefined
+            ? "This date has passed. Pick a new one, or clear it."
+            : "The role comes off the website after this day."
         }
       >
         <input
           type="date"
           value={closesSoon}
-          onChange={(e) => set({ closingDate: e.target.value || null })}
+          onChange={(e) =>
+            // With a date, the role comes off by itself; without one, it stays until it's deleted.
+            set({ closingDate: e.target.value || null, autoClose: !!e.target.value })
+          }
           className={inputClass}
         />
       </Field>
-      <div className="mt-3 rounded-xl border border-black/10">
-        <ToggleRow
-          label="Close by itself at the end of that day"
-          hint="It comes off the Careers page at 23:59, Lagos time."
-          checked={fields.autoClose}
-          onChange={(autoClose) => set({ autoClose })}
-        />
-      </div>
-      <div className="mt-5 flex items-center justify-between gap-3 text-sm font-medium">
-        How people apply
-        <Segmented
-          value={fields.applyBy}
-          onChange={(applyBy) => set({ applyBy })}
-          options={[
-            { value: "email", label: "By email" },
-            { value: "form", label: "With a form" },
-          ]}
-        />
-      </div>
-      {fields.applyBy === "email" ? (
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
-          <Field label="Email" hint="Leave empty to use the HR address.">
-            <input
-              type="email"
-              value={fields.applyEmail ?? ""}
-              onChange={(e) => set({ applyEmail: e.target.value || null })}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Subject line (optional)">
-            <input
-              value={fields.applySubject ?? ""}
-              onChange={(e) => set({ applySubject: e.target.value || null })}
-              placeholder={title || "Associate, Tax"}
-              className={inputClass}
-            />
-          </Field>
-        </div>
-      ) : (
-        <Field label="Link to the form">
+      {fields.applyBy === "form" ? (
+        <Field label="Link to the application form">
           <input
             value={fields.applyUrl ?? ""}
             onChange={(e) => set({ applyUrl: e.target.value.trim() || null })}
             placeholder="https://"
+            className={inputClass}
+          />
+        </Field>
+      ) : (
+        <Field
+          label="Applications go to"
+          hint={`People apply by email. Leave empty to use ${HR_EMAIL}.`}
+        >
+          <input
+            type="email"
+            value={fields.applyEmail ?? ""}
+            onChange={(e) => set({ applyEmail: e.target.value || null })}
+            placeholder={HR_EMAIL}
             className={inputClass}
           />
         </Field>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTrailTitle } from "@/components/admin/trail";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
@@ -18,7 +19,6 @@ import {
 } from "@/lib/admin/data";
 import { DESIGN_ONLY } from "@/lib/admin/features";
 import {
-  BackLink,
   Button,
   CheckRow,
   Dialog,
@@ -44,6 +44,7 @@ type Action = "reschedule" | "reassign" | "decline" | "cancel" | "hold" | null;
 export function BookingDetail() {
   const id = useSearchParams().get("id") ?? "";
   const { data: booking, setData, error, loading, reload } = useAsync(() => getBooking(id), [id]);
+  useTrailTitle(booking?.clientName);
   const [action, setAction] = useState<Action>(null);
   const [busy, setBusy] = useState(false);
   const [toast, showToast] = useToast();
@@ -64,7 +65,6 @@ export function BookingDetail() {
   if (!booking) {
     return (
       <div>
-        <BackLink href="/admin/bookings/">Bookings</BackLink>
         <LoadState loading={loading} error={error} onRetry={reload} label="the booking" />
         {!loading && !error && <p className="mt-6 text-sm text-stone">That booking wasn&apos;t found. It may have been removed.</p>}
       </div>
@@ -76,8 +76,7 @@ export function BookingDetail() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-4">
-        <BackLink href="/admin/bookings/">Bookings</BackLink>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-b border-[#e4e7ec] pb-4">
         <div className="flex flex-wrap gap-2">
           {open && (
             <Button variant="ghost" onClick={() => setAction("cancel")}>
@@ -133,12 +132,12 @@ export function BookingDetail() {
             </p>
           </div>
 
-          <ol className="flex overflow-x-auto rounded-lg border border-black/10 bg-white text-sm" aria-label="Status">
+          <ol className="flex overflow-x-auto rounded-lg border border-[#e4e7ec] bg-white text-sm" aria-label="Status">
             {STEPS.map((s) => (
               <li
                 key={s}
                 aria-current={booking.status === s ? "step" : undefined}
-                className={cn("flex-1 whitespace-nowrap border-r border-black/10 px-3 py-2 text-center last:border-0", booking.status === s ? "bg-ink text-white" : "text-stone")}
+                className={cn("flex-1 whitespace-nowrap border-r border-[#e4e7ec] px-3 py-2 text-center last:border-0", booking.status === s ? "bg-cobalt font-medium text-white" : "text-stone")}
               >
                 {BOOKING_STATUS_LABEL[s]}
               </li>
@@ -147,7 +146,7 @@ export function BookingDetail() {
 
           <section>
             <h2 className="mb-2 text-sm font-semibold">Their brief</h2>
-            <p className="rounded-xl border border-black/10 bg-white p-4 text-[15px] leading-6">{booking.brief}</p>
+            <p className="rounded-2xl border border-[#eceef2] bg-white p-4 text-[15px] leading-6">{booking.brief}</p>
           </section>
 
           <InfoCard
@@ -162,7 +161,7 @@ export function BookingDetail() {
 
           <section>
             <h2 className="mb-2 text-sm font-semibold">History</h2>
-            <ol className="divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">
+            <ol className="divide-y divide-black/[0.06] rounded-2xl border border-[#eceef2] bg-white">
               {[...booking.history].reverse().map((h, i) => (
                 <li key={i} className="flex gap-4 px-4 py-3 text-sm">
                   <span className="w-28 shrink-0 text-stone">{fmtReceived(h.at)}</span>
@@ -176,7 +175,7 @@ export function BookingDetail() {
         <div className="space-y-6">
           <InfoCard title="Meeting">
             <div className="flex items-center gap-3 px-4 py-3">
-              <span className="flex size-8 items-center justify-center rounded-full bg-card-blue text-xs font-medium text-white">{lawyer?.initials}</span>
+              <span className="flex size-8 items-center justify-center rounded-full bg-cobalt text-xs font-medium text-white">{lawyer?.initials}</span>
               <span className="font-medium">{lawyer?.name}</span>
               <span className="text-sm text-stone">Booked lawyer</span>
             </div>
@@ -211,7 +210,7 @@ export function BookingDetail() {
                 type="button"
                 disabled={busy}
                 onClick={() => apply({ type: "conflict" }, "Conflict check run: clear.")}
-                className="flex w-full items-center gap-2 px-4 py-3 text-left text-[15px] hover:bg-black/[0.02]"
+                className="flex w-full items-center gap-2 px-4 py-3 text-left text-[15px] hover:bg-[#f5f7fa]"
               >
                 <Plus className="size-4" aria-hidden /> Run conflict check
               </button>
@@ -255,7 +254,7 @@ function Notes({ booking, busy, onAdd }: { booking: Booking; busy: boolean; onAd
   return (
     <section>
       <h2 className="mb-2 text-sm font-semibold">Internal notes</h2>
-      <div className="divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">
+      <div className="divide-y divide-black/[0.06] rounded-2xl border border-[#eceef2] bg-white">
         {booking.notes.map((n, i) => (
           <p key={i} className="px-4 py-3 text-[15px]">
             <span className="font-medium">{n.text}</span> <span className="text-sm text-stone">{n.by} · {fmtReceived(n.at)}</span>
@@ -333,7 +332,7 @@ function RescheduleDialog({ booking, busy, onClose, onSave }: { booking: Booking
                   type="button"
                   onClick={() => setPick(slot)}
                   aria-pressed={pick === slot}
-                  className={cn("rounded-lg border py-2 text-center text-sm hover:border-ink/40", pick === slot ? "border-ink bg-ink text-white" : "border-black/15")}
+                  className={cn("rounded-lg border py-2 text-center text-sm hover:border-cobalt/40", pick === slot ? "border-cobalt bg-cobalt text-white" : "border-[#d0d5dd]")}
                 >
                   {fmtTime(slot)}
                 </button>
@@ -367,14 +366,14 @@ function ReassignDialog({ booking, busy, onClose, onSave }: { booking: Booking; 
       {lawyers && !lawyers.length && <p className="mt-4 text-sm">Nobody else is free then. Reschedule the booking instead.</p>}
       <div className="mt-4 space-y-2">
         {lawyers?.map((l) => (
-          <label key={l.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 hover:border-ink/40", pick?.id === l.id ? "border-ink" : "border-black/15")}>
+          <label key={l.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 hover:border-cobalt/40", pick?.id === l.id ? "border-ink" : "border-[#d0d5dd]")}>
             <input type="radio" name="lawyer" checked={pick?.id === l.id} onChange={() => setPick(l)} />
             <span className="font-medium">{l.name}</span>
             <span className="ml-auto text-sm text-stone">{l.office}</span>
           </label>
         ))}
       </div>
-      <div className="mt-3 rounded-xl border border-black/10">
+      <div className="mt-3 rounded-xl border border-[#e4e7ec]">
         <CheckRow label="Tell the client who they're meeting now" checked={tellClient} onChange={setTellClient} />
       </div>
     </Dialog>
@@ -438,7 +437,7 @@ function ReasonDialog({ kind, busy, onClose, onSave }: { kind: "decline" | "canc
         </select>
       </Field>
       <Field label="Message to the client">
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="w-full rounded-lg border border-black/15 p-3 text-[15px] outline-none focus:border-ink" />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className="w-full rounded-lg border border-[#d0d5dd] p-3 text-[15px] outline-none focus:border-cobalt/50" />
       </Field>
     </Dialog>
   );

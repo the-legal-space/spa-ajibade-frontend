@@ -101,7 +101,7 @@ const PAGES: Record<string, Record<string, FieldDef[]>> = {
     ],
     videoShowcase: [
       text("videoShowcase.videoUrl", "Video link", {
-        hint: "Paste the YouTube or Vimeo address. Without one the section stays hidden.",
+        hint: "Paste the YouTube or Vimeo address. Without one the site plays its built-in default video.",
       }),
       image("videoShowcase.poster", "Picture before it plays"),
       long("videoShowcase.caption", "Caption"),

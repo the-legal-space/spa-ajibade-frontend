@@ -164,8 +164,8 @@ export function RichText({
   ];
 
   return (
-    <div className="rounded-lg border border-black/15 bg-white focus-within:border-ink">
-      <div className="flex flex-wrap gap-0.5 border-b border-black/10 p-1">
+    <div className="rounded-lg border border-[#d0d5dd] bg-white focus-within:border-ink">
+      <div className="flex flex-wrap gap-0.5 border-b border-[#e4e7ec] p-1">
         {tools.map((tool) => (
           <button
             key={tool.label}
@@ -174,7 +174,7 @@ export function RichText({
             aria-label={tool.label}
             onMouseDown={(e) => e.preventDefault()}
             onClick={tool.run}
-            className="rounded-md p-1.5 text-stone hover:bg-black/[0.05] hover:text-ink"
+            className="rounded-md p-1.5 text-stone hover:bg-[#eaecf0] hover:text-ink"
           >
             <tool.icon className="size-4" aria-hidden />
           </button>
@@ -197,7 +197,7 @@ export function RichText({
           const text = e.clipboardData.getData("text/plain");
           format("insertHTML", html ? cleanHtml(html) : textToHtml(text));
         }}
-        className={`${tall ? "min-h-80" : "min-h-28 max-h-96"} overflow-y-auto px-3 py-2.5 text-[15px] leading-7 outline-none [&_a]:underline [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-black/20 [&_blockquote]:pl-4 [&_h2]:mb-1 [&_h2]:mt-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_p]:mb-3 [&_ul]:list-disc`}
+        className={`${tall ? "min-h-80" : "min-h-28 max-h-96"} overflow-y-auto px-3 py-2.5 text-[15px] leading-7 outline-none [&_a]:underline [&_blockquote]:my-3 [&_blockquote]:border-l-2 [&_blockquote]:border-[#c9d0da] [&_blockquote]:pl-4 [&_h2]:mb-1 [&_h2]:mt-4 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-3 [&_h3]:font-semibold [&_li]:ml-5 [&_ol]:list-decimal [&_p]:mb-3 [&_ul]:list-disc`}
       />
       {linking && (
         <LinkPickDialog onClose={() => setLinking(false)} onPick={addLink} />

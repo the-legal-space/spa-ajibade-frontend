@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Film, Image as ImageIcon, Upload } from "lucide-react";
+import { ExternalLink, FileText, Film, Image as ImageIcon, Trash2, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { addMedia, listMedia, type MediaItem } from "@/lib/admin/data";
 import {
@@ -22,13 +22,14 @@ const ACCEPT = {
 export function Thumb({ item }: { item: Pick<MediaItem, "kind" | "url"> }) {
   const box =
     "flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg";
-  if (item.url) {
+  // A PDF's address is the file itself, not a picture of it.
+  if (item.url && item.kind !== "pdf") {
     return (
       <img
         src={item.url}
         alt=""
         loading="lazy"
-        className={cn(box, "bg-black/[0.05] object-cover")}
+        className={cn(box, "bg-[#f2f4f7] object-cover")}
       />
     );
   }
@@ -37,7 +38,7 @@ export function Thumb({ item }: { item: Pick<MediaItem, "kind" | "url"> }) {
       <span
         className={cn(
           box,
-          "border border-black/10 bg-white text-xs font-semibold text-danger",
+          "border border-[#e4e7ec] bg-white text-xs font-semibold text-danger",
         )}
       >
         <FileText className="mr-1 size-4" aria-hidden /> PDF
@@ -154,6 +155,27 @@ export function MediaPickDialog({
 /** The file chosen for a field: enough to show it, and the id the API stores. */
 export type PickedFile = { id: string; name: string; url: string | null };
 
+/** Top right of a file row: a small picture, or a tag saying what kind of file it is. */
+function KindMark({ kind, url }: { kind: MediaItem["kind"]; url: string | null }) {
+  if (kind === "image" && url) {
+    return (
+      <img src={url} alt="" className="size-12 shrink-0 rounded-lg bg-[#f2f4f7] object-cover" />
+    );
+  }
+  const Icon = kind === "pdf" ? FileText : kind === "video" ? Film : ImageIcon;
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold",
+        kind === "pdf" ? "bg-danger/10 text-danger" : "bg-[#f2f4f7] text-[#667085]",
+      )}
+    >
+      <Icon className="size-3.5" aria-hidden />
+      {kind === "pdf" ? "PDF" : kind === "video" ? "Video" : "Picture"}
+    </span>
+  );
+}
+
 /** A card row for a picture, PDF or video: what's chosen now, with Change and Remove. */
 export function MediaRow({
   label,
@@ -162,6 +184,7 @@ export function MediaRow({
   value,
   onChange,
   required,
+  openUrl,
 }: {
   label: string;
   hint?: string;
@@ -169,41 +192,139 @@ export function MediaRow({
   value: PickedFile | null;
   onChange: (file: PickedFile | null) => void;
   required?: boolean;
+  /** Shows a button that opens the file in a new tab. */
+  openUrl?: string | null;
 }) {
   const [picking, setPicking] = useState(false);
+  const iconButton =
+    "flex size-8 items-center justify-center rounded-lg transition-colors";
+  const changeBar = (
+    // The whole width of the card, as its last step.
+    <button
+      type="button"
+      onClick={() => setPicking(true)}
+      className="block w-full border-t border-[#eceef2] py-2.5 text-center text-sm font-medium text-cobalt transition-colors hover:bg-cobalt-25"
+    >
+      {value ? "Change" : "Choose"}
+    </button>
+  );
+  const picker = picking && (
+    <MediaPickDialog
+      kind={kind}
+      onClose={() => setPicking(false)}
+      onPick={(file) => {
+        onChange({ id: file.id, name: file.name, url: file.url });
+        setPicking(false);
+      }}
+    />
+  );
+
+  // A picture: the picture itself, big, with its name beside it and Remove in the corner.
+  if (kind === "image") {
+    return (
+      <div>
+        <div className="relative flex items-end gap-4 p-4">
+          {value?.url ? (
+            <img
+              src={value.url}
+              alt=""
+              className="size-24 shrink-0 rounded-xl bg-[#f2f4f7] object-cover"
+            />
+          ) : (
+            <span className="flex size-24 shrink-0 items-center justify-center rounded-xl border border-dashed border-[#c9d0da] text-[#98a2b3]">
+              <ImageIcon className="size-6" aria-hidden />
+            </span>
+          )}
+          <span className="min-w-0 flex-1 pb-0.5 pr-8">
+            <span className="block text-[13px] text-[#667085]">{label}</span>
+            <span
+              className={cn(
+                "mt-0.5 block break-words text-[15px] leading-snug",
+                value ? "font-medium text-ink" : "text-[#98a2b3]",
+              )}
+            >
+              {value?.name ?? hint ?? "None chosen"}
+            </span>
+          </span>
+          {value && !required && (
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              aria-label={`Remove ${label.toLowerCase()}`}
+              title="Remove"
+              className={cn(iconButton, "absolute right-3 top-3 text-danger hover:bg-danger/10")}
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </button>
+          )}
+        </div>
+        {changeBar}
+        {picker}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex items-center gap-4 px-4 py-3 text-[15px]">
-      <span className="w-16 shrink-0">
-        <Thumb item={{ kind, url: value?.url ?? null }} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block">{label}</span>
-        <span className="block truncate text-xs text-stone">
-          {value?.name ?? hint ?? "None chosen"}
-        </span>
-      </span>
-      {value && !required && (
-        <button
-          type="button"
-          onClick={() => onChange(null)}
-          className="text-sm text-stone hover:text-danger"
-        >
-          Remove
-        </button>
-      )}
-      <Button className="h-9 text-sm" onClick={() => setPicking(true)}>
-        {value ? "Change" : "Choose"}
-      </Button>
-      {picking && (
-        <MediaPickDialog
-          kind={kind}
-          onClose={() => setPicking(false)}
-          onPick={(file) => {
-            onChange({ id: file.id, name: file.name, url: file.url });
-            setPicking(false);
-          }}
-        />
-      )}
+    <div>
+      <div className="px-4 pb-3 pt-3.5">
+        <span className="block text-[13px] text-[#667085]">{label}</span>
+        {value && openUrl ? (
+          <a
+            href={openUrl}
+            target="_blank"
+            rel="noreferrer"
+            title="Open in a new tab"
+            className="mt-0.5 block break-words text-[15px] font-medium leading-snug text-ink hover:text-cobalt hover:underline"
+          >
+            {value.name}
+          </a>
+        ) : (
+          <span
+            className={cn(
+              "mt-0.5 block break-words text-[15px] leading-snug",
+              value ? "font-medium text-ink" : "text-[#98a2b3]",
+            )}
+          >
+            {value?.name ?? hint ?? "None chosen"}
+          </span>
+        )}
+        <div className="mt-3 flex min-h-8 items-center justify-between gap-3">
+          <span className="-ml-1.5 flex items-center gap-0.5">
+            {value && openUrl && (
+              <a
+                href={openUrl}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open ${value.name}`}
+                title="Open in a new tab"
+                className={cn(iconButton, "text-[#667085] hover:bg-cobalt-50 hover:text-cobalt")}
+              >
+                <ExternalLink className="size-4" aria-hidden />
+              </a>
+            )}
+            {value && !required && (
+              <button
+                type="button"
+                onClick={() => onChange(null)}
+                aria-label={`Remove ${label.toLowerCase()}`}
+                title="Remove"
+                className={cn(iconButton, "text-danger hover:bg-danger/10")}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            )}
+          </span>
+          {value && openUrl ? (
+            <a href={openUrl} target="_blank" rel="noreferrer" title="Open in a new tab" className="rounded-md hover:opacity-80">
+              <KindMark kind={kind} url={value.url} />
+            </a>
+          ) : (
+            <KindMark kind={kind} url={value?.url ?? null} />
+          )}
+        </div>
+      </div>
+      {changeBar}
+      {picker}
     </div>
   );
 }

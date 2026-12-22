@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTrailTitle } from "@/components/admin/trail";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Flag, SlidersHorizontal } from "lucide-react";
@@ -8,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { dismissUnanswered, getChat, listChats, markChatReviewed, type Chat, type Unanswered } from "@/lib/admin/content";
 import { FaqDialog } from "@/components/admin/faq-dialog";
 import {
-  BackLink,
   Button,
   Chips,
   EmptyRow,
@@ -69,12 +69,12 @@ export function ChatsView() {
         chip={data && <span className="rounded bg-[#fdf1dc] px-2 py-0.5 text-xs font-medium text-[#8a5a00]">{queue.length} unanswered</span>}
         meta="SPAACO AI · “Chat with us” on every page"
         actions={
-          <Link href="/admin/blocks/assistant/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-4 text-[15px] font-medium hover:bg-black/[0.03]">
+          <Link href="/admin/blocks/assistant/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d0d5dd] bg-white px-4 text-[15px] font-medium hover:bg-[#f5f7fa]">
             <SlidersHorizontal className="size-4" aria-hidden /> Assistant settings
           </Link>
         }
       />
-      <div className="mt-6">
+      <div className="mt-4">
         <Segmented
           value={tab}
           onChange={setTab}
@@ -132,7 +132,7 @@ export function ChatsView() {
         <div className="mt-5">
           <Table head={["Question", "Asked", "Last asked", ""]}>
             {queue.map((u) => (
-              <tr key={u.id} className="border-b border-black/[0.06] last:border-0">
+              <tr key={u.id} className="border-b border-[#f0f2f5] last:border-0">
                 <td className="py-4 pl-5 pr-4">
                   <span className="font-medium">{u.topic}</span>
                   <span className="block text-sm text-stone">
@@ -186,13 +186,13 @@ export function ChatsView() {
 export function ChatDetail() {
   const id = useSearchParams().get("id") ?? "";
   const { data: chat, setData, error, loading, reload } = useAsync(() => getChat(id), [id]);
+  useTrailTitle(chat?.firstQuestion);
   const [faq, setFaq] = useState(false);
   const [toast, showToast] = useToast();
 
   if (!chat) {
     return (
       <div>
-        <BackLink href="/admin/chats/">AI chats</BackLink>
         <LoadState loading={loading} error={error} onRetry={reload} label="the chat" />
         {!loading && !error && <p className="mt-6 text-sm text-stone">That chat wasn&apos;t found. Chats are kept for 90 days.</p>}
       </div>
@@ -203,12 +203,11 @@ export function ChatDetail() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-4">
-        <BackLink href="/admin/chats/">AI chats</BackLink>
+      <div className="flex flex-wrap items-center justify-end gap-3 border-b border-[#e4e7ec] pb-4">
         <div className="flex gap-2">
           <Button
             disabled={chat.reviewed}
-            className="border-transparent bg-black/[0.05]"
+            className="border-transparent bg-[#f2f4f7]"
             onClick={async () => {
               try {
                 setData(await markChatReviewed(chat.id));
@@ -237,8 +236,8 @@ export function ChatDetail() {
                 <div
                   className={cn(
                     "max-w-[80%] rounded-2xl px-4 py-3 text-[15px] leading-6",
-                    t.from === "visitor" && "bg-ink text-white",
-                    t.from === "ai" && !t.unanswered && "border border-black/10 bg-white",
+                    t.from === "visitor" && "bg-cobalt text-white",
+                    t.from === "ai" && !t.unanswered && "border border-[#e4e7ec] bg-white",
                     t.unanswered && "border border-[#c9a24a] bg-[#fdf1dc]",
                   )}
                 >

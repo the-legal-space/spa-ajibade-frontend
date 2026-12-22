@@ -169,7 +169,7 @@ export function MoveCandidatesDialog({
         label="move candidates"
       />
       {data && (
-        <ul className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+        <ul className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           {data.map((candidate) => (
             <li
               key={candidate.id}

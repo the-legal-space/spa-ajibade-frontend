@@ -4,7 +4,8 @@ import { listLiveContent } from "@/lib/admin/content-live";
 import { listLiveCustomPages, listLiveLegalPages } from "@/lib/admin/more-pages-live";
 import { demo } from "@/lib/admin/data";
 import type { FieldType, SectionField } from "@/lib/admin/fields";
-import { fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
+import { fetchPublicArea, fetchPublicAreas, fetchPublicPeople, fillFromPublicSite, groupForRole } from "@/lib/admin/demo-fill";
+import { livePosts } from "@/lib/admin/demo-live";
 
 /**
  * Website pages for the part 1 editors: every page is a stack of sections, and every section is a set of
@@ -77,22 +78,6 @@ const header = () => sec("Site header", "Logo, menu and the Discuss a Mandate bu
 const closing = () => sec("Closing banner", "“Start With A Conversation, Not A Form.”", "cta", [], { shared: "closing-banner" });
 const footer = () => sec("Footer", "Quick Links, practice areas, offices, legal links", "list", [], { shared: "footer" });
 
-function slide(n: number, title: string, headline: string, para: string) {
-  return {
-    id: demoId(),
-    title,
-    state: "live" as SectionState,
-    fields: [
-      f("image", "Image", `home-slide-${n}.jpg · 2400 × 1350 · 610 KB`, "image", { src: n % 2 ? "/figma/hero-bg.jpg" : "/figma/home-hero-second-slide.jpg" }),
-      f("alt", "Alt text", title),
-      f("headline", "Headline", headline, "text", { max: 70, hint: "Keep the headline under 70 characters so it fits on two lines." }),
-      f("paragraph", "Paragraph", para, "long"),
-      f("button1", "First button", "Discuss a Mandate → /discuss/", "link"),
-      f("button2", "Second button", "Our Practice Areas → /practice-areas/", "link"),
-    ],
-  };
-}
-
 function homePage(): SitePage {
   return {
     id: "home",
@@ -101,32 +86,59 @@ function homePage(): SitePage {
     path: "/",
     status: "live",
     publishedAt: daysAgo(2),
-    publishedBy: "Ada",
+    publishedBy: "BDM",
     description: "S.P.A. Ajibade & Co. is a full-service Nigerian law firm with offices in Lagos, Abuja and Ibadan.",
     versions: [],
     sections: [
       header(),
-      sec("Hero carousel", "3 slides · changes every 6 seconds", "carousel", [f("interval", "Change every", "6", "text"), f("arrows", "Show arrows", "no"), f("dots", "Show dots", "yes")], {
-        slides: [
-          slide(1, "Lady Justice statue", "Trusted Counsel For Nigeria's Most Complex Mandates.", "For over five decades, we have advised governments, financial institutions and multinational corporations."),
-          slide(2, "Gavel", "Six Decades Of Practice Across Lagos, Abuja And Ibadan.", "A full-service firm with partners who stay with your matter from first call to final order."),
-          slide(3, "Handshake", "Recognised By Chambers, Legal 500 And IFLR1000.", "Independent rankings, year after year, across disputes, tax, energy and corporate work."),
-        ],
-      }),
-      sec("Intro", "“A Firm Built On Integrity, Proven In Outcomes.”", "split", [
-        f("headline", "Headline", "A Firm Built On Integrity, Proven In Outcomes."),
-        f("text", "Text", "Founded in 1965, S.P.A. Ajibade & Co. has grown into one of Nigeria's leading full-service law firms.", "long"),
-        f("link", "Link", "About the firm → /about-us/", "link"),
+      // Same sections, order and field names as the live Home page (layout from /pages/home). The demo fill
+      // replaces these values with what the live site shows when the API can be reached.
+      sec("Page header", "“Counsel To The Institutions Building Nigeria's Economy.”", "hero", [
+        f("hero.title", "Headline", "Counsel To The Institutions Building Nigeria's Economy."),
+        f("hero.subtitle", "Intro", "For over five decades, we have advised governments, financial institutions and multinational corporations.", "long"),
+        f("hero.images", "Pictures", "[]", "images"),
+        f("hero.primaryCta", "Main button", "Discuss a Mandate → action:mandate", "link"),
+        f("hero.secondaryCta", "Second button", "Explore Our Practice Areas → /practice-areas", "link"),
+        f("hero.carousel.autoplay", "Change slides by itself", "yes", "toggle"),
+        f("hero.carousel.intervalSeconds", "Seconds on each slide", "6", "number"),
+        f("hero.carousel.pauseOnHover", "Pause while the mouse is on it", "yes", "toggle"),
+        f("hero.carousel.showArrows", "Show the arrows", "yes", "toggle"),
+        f("hero.carousel.showDots", "Show the dots", "yes", "toggle"),
+      ], { slides: [] }),
+      sec("Intro", "“A Firm Built On Integrity, Proven In Outcomes.”", "text", [
+        f("aboutFirm.title", "Title", "A Firm Built On Integrity, Proven In Outcomes."),
+        f("aboutFirm.paragraphs", "Text", "S. P. A. Ajibade & Co was founded in 1967.", "long"),
+        f("aboutFirm.cta", "Button", "Learn more about our history → /about", "link"),
       ]),
-      sec("Practice areas", "Grid of 8 practice areas, chosen in Practice Areas", "grid", [f("headline", "Headline", "Our Practice Areas"), f("count", "How many", "8")]),
-      sec("Stats", "4 numbers: years, lawyers, offices, rankings", "grid", [
-        f("s1", "Number 1", "60+ · Years in practice"),
-        f("s2", "Number 2", "70+ · Lawyers"),
-        f("s3", "Number 3", "3 · Offices"),
-        f("s4", "Number 4", "25+ · Rankings this year"),
+      sec("Video", "No video link set", "split", [
+        f("videoShowcase.videoUrl", "Video link", ""),
+        f("videoShowcase.poster", "Picture before it plays", "", "image"),
+        f("videoShowcase.caption", "Caption", "Relive our 18th Annual Business Luncheon with us.", "long"),
       ]),
-      sec("Our people", "6 people, chosen in Our People", "grid", [f("headline", "Headline", "The People Behind The Practice")]),
-      sec("Latest insights", "The newest 3 posts, from Insights & News", "grid", [f("headline", "Headline", "Insights & News")], { automatic: true }),
+      sec("Recognition", "“Ranked Among Nigeria's Top Firms By Key Global Legal Institutions.”", "split", [
+        f("recognitionSection.eyebrow", "Small heading", "Recognition"),
+        f("recognitionSection.title", "Title", "Ranked Among Nigeria's Top Firms By Key Global Legal Institutions."),
+        f("recognitionSection.image", "Picture", "", "image"),
+      ]),
+      sec("Practice areas", "Practice areas chosen in Practice Areas", "grid", [
+        f("practiceSection.eyebrow", "Small heading", "Services"),
+        f("practiceSection.title", "Title", "Focused Practice Areas."),
+      ]),
+      sec("Our people", "People chosen in Our People", "grid", [
+        f("leadershipSection.eyebrow", "Small heading", "Our People"),
+        f("leadershipSection.title", "Title", "Behind Every Victory Is A Leadership You Can Trust"),
+      ]),
+      sec("Why choose us", "“Scale Hasn't Changed How We Treat A Matter.”", "split", [
+        f("whyChooseUs.eyebrow", "Small heading", "Why Clients Choose SPA Ajibade"),
+        f("whyChooseUs.title", "Title", "Scale Hasn't Changed How We Treat A Matter."),
+        f("whyChooseUs.text", "Text", "Across every office and every practice area, the standard stays the same.", "long"),
+        f("whyChooseUs.image", "Picture", "", "image"),
+        f("whyChooseUs.points", "Reasons", "Proven Track Record\nTrial-Tested Attorneys\nClient-Centered Focus\nConfidential Handling", "list"),
+      ]),
+      sec("Latest insights", "The newest posts, from Insights & News", "grid", [
+        f("insightsSection.eyebrow", "Small heading", "Insights and News"),
+        f("insightsSection.title", "Title", "Recent Publications"),
+      ]),
       sec("FAQs", "6 questions from the FAQs block", "list", [], { shared: "faqs" }),
       closing(),
       footer(),
@@ -142,7 +154,7 @@ function aboutPage(): SitePage {
     path: "/about-us/",
     status: "live",
     publishedAt: daysAgo(2),
-    publishedBy: "Ada",
+    publishedBy: "BDM",
     description: "Six decades of legal practice in Nigeria: who we are, our story, our values and recognition.",
     versions: [],
     sections: [
@@ -163,7 +175,7 @@ function aboutPage(): SitePage {
 }
 
 function simplePage(id: string, title: string, path: string, sections: Section[], description: string, kind: PageKind = "page"): SitePage {
-  return { id, kind, title, path, status: "live", publishedAt: daysAgo(9), publishedBy: "Ada", description, versions: [], sections: [header(), ...sections, footer()] };
+  return { id, kind, title, path, status: "live", publishedAt: daysAgo(9), publishedBy: "BDM", description, versions: [], sections: [header(), ...sections, footer()] };
 }
 
 const PRACTICE_AREAS: [string, string, string, number][] = [
@@ -177,6 +189,7 @@ const PRACTICE_AREAS: [string, string, string, number][] = [
   ["tax", "Tax", "Dr. John Onyido", 25],
   ["telecoms", "Telecommunications Regulatory", "Dr. John Onyido", 12],
 ];
+const SAMPLE_AREA_IDS = new Set(PRACTICE_AREAS.map(([id]) => id));
 function practicePage(id: string, title: string, contacts: string, posts: number): SitePage {
   return simplePage(
     id,
@@ -275,7 +288,7 @@ let PAGES: SitePage[] = [
 for (const p of PAGES) {
   p.versions = [
     { id: demoId(), at: p.publishedAt, by: p.publishedBy, note: "Current", sections: structuredClone(p.sections) },
-    { id: demoId(), at: daysAgo(20), by: "Ada", note: "Earlier version", sections: structuredClone(p.sections).map((s) => ({ ...s, fields: s.fields.map((x) => ({ ...x, value: x.type === "long" ? `${x.value.split(".")[0]}.` : x.value })) })) },
+    { id: demoId(), at: daysAgo(20), by: "BDM", note: "Earlier version", sections: structuredClone(p.sections).map((s) => ({ ...s, fields: s.fields.map((x) => ({ ...x, value: x.type === "long" ? `${x.value.split(".")[0]}.` : x.value })) })) },
   ];
 }
 
@@ -311,11 +324,40 @@ async function loadPeople() {
   PAGES = [...otherPages, ...fromSite, ...addedHere];
 }
 
+// Demo mode: swap the sample practice areas for the live site's, once, with their contacts and post counts.
+let areasLoad: Promise<void> | null = null;
+function loadAreasFromPublicSite() {
+  if (!DEMO) return Promise.resolve();
+  areasLoad ??= loadAreas();
+  return areasLoad;
+}
+async function loadAreas() {
+  const [areas, posts] = await Promise.all([fetchPublicAreas(), livePosts()]);
+  if (areas.length === 0) return;
+  const counts = new Map<string, number>();
+  for (const post of posts ?? []) {
+    for (const area of post.practiceAreas ?? []) counts.set(area.id, (counts.get(area.id) ?? 0) + 1);
+  }
+  const fromSite = await Promise.all(
+    areas.map(async (area) => {
+      const detail = await fetchPublicArea(area.slug);
+      const people = [detail?.lead, ...(detail?.keyContacts ?? [])].filter((p): p is { displayName: string } => !!p);
+      const contacts = people.map((p) => p.displayName).join(", ");
+      const page = find(area.slug) ?? practicePage(area.slug, area.title, contacts || "—", counts.get(area.id) ?? 0);
+      page.meta = { ...page.meta, contacts, posts: posts ? String(counts.get(area.id) ?? 0) : "" };
+      return page;
+    }),
+  );
+  const siteSlugs = new Set(areas.map((area) => area.slug));
+  const addedHere = PAGES.filter((page) => page.kind === "practice-area" && !siteSlugs.has(page.id) && !SAMPLE_AREA_IDS.has(page.id));
+  PAGES = [...PAGES.filter((page) => page.kind !== "practice-area"), ...fromSite, ...addedHere];
+}
+
 export async function getPage(id: string): Promise<SitePage | null> {
   if (!DEMO) {
     return getLivePage(id);
   }
-  await loadPeopleFromPublicSite();
+  await Promise.all([loadPeopleFromPublicSite(), loadAreasFromPublicSite()]);
   // Fill the stored page itself (not a copy), so every later visit gets the same real content.
   const stored = find(id);
   if (stored) {
@@ -332,6 +374,12 @@ export async function listPages(kind: PageKind) {
   }
   if (kind === "person") {
     await loadPeopleFromPublicSite();
+  }
+  if (kind === "practice-area") {
+    await loadAreasFromPublicSite();
+  }
+  if (kind === "legal") {
+    await Promise.all(PAGES.filter((p) => p.kind === "legal").map((p) => fillFromPublicSite(p)));
   }
   return demo("Pages", () => PAGES.filter((p) => p.kind === kind));
 }
@@ -385,8 +433,17 @@ export function createPage(kind: PageKind, input: { title: string; slug: string;
             : simplePage(input.slug, input.title, `/${input.slug}/`, [sec("Hero", input.title, "hero", [f("headline", "Headline", input.title)])], "");
     const p: SitePage = { ...base, status: "draft", publishedBy: "you", publishedAt: new Date().toISOString(), meta: { ...base.meta, ...input.meta }, versions: [] };
     PAGES = [...PAGES, p];
+    if (kind === "page") ADDED.add(p.id);
     return p;
   });
+}
+/** Pages made with New page (demo mode), so Other pages can list them. */
+const ADDED = new Set<string>();
+
+/** Pages the firm added itself (events, campaigns), as opposed to the site's built-in pages. */
+export async function listAddedPages() {
+  if (!DEMO) return listLiveCustomPages();
+  return demo("Pages", () => PAGES.filter((p) => ADDED.has(p.id)));
 }
 export function archivePage(id: string) {
   return demo("Archiving", () => {

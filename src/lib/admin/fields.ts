@@ -136,6 +136,18 @@ export function splitLink(text: string) {
   return { label, href };
 }
 
+/** What a button with a special `action:` link does on the site, in plain words. Null for ordinary links. */
+export function actionMeaning(href: string): string | null {
+  if (!href.startsWith("action:")) return null;
+  const meanings: Record<string, string> = {
+    "action:mandate": "Opens the Discuss a Mandate booking form",
+    "action:message": "Opens the Message the firm form",
+    "action:call": "Calls the firm's main phone number",
+    "action:chat": "Opens the Message the firm form (chat isn't set up yet)",
+  };
+  return meanings[href] ?? "Runs a built-in action on the site";
+}
+
 function linkKind(href: string) {
   if (href.startsWith("action:")) return "action";
   return /^(https?:|mailto:|tel:)/.test(href) ? "external" : "internal";

@@ -16,24 +16,26 @@ async function readPublic<T>(path: string) {
   return (await res.json()) as PublicPage<T>;
 }
 
+/** The live lists as they were when this was written: used only in demo mode when the API can't be reached. */
 const DEMO_PEOPLE: PersonOption[] = [
-  {
-    id: "p-ajibade",
-    name: "Dr. Babatunde Ajibade, SAN",
-    role: "Managing Partner",
-  },
-  { id: "p-onyido", name: "Dr. John Onyido", role: "Partner" },
-  { id: "p-mayomi", name: "Kolawole Mayomi", role: "Partner" },
-  { id: "p-olalere", name: "Peter Olalere", role: "Partner" },
-  { id: "p-sandra", name: "Sandra Eke", role: "Senior Associate" },
-  { id: "p-faruq", name: "Faruq Anifowose", role: "Associate" },
+  { id: "6abbcc2411fbbe763d07aea7", name: "Dr. Babatunde Ajibade, SAN, FCIArb", role: "Managing Partner" },
+  { id: "6abbcc2411fbbe763d07aea9", name: "Dr. John Onyido", role: "Partner" },
+  { id: "6abbcc2411fbbe763d07aeab", name: "Dr. Kolawole Mayomi, FCIArb", role: "Partner" },
+  { id: "6abbcc2411fbbe763d07aead", name: "Peter Olalere, MCIArb", role: "Associate Partner" },
+  { id: "6abbcc2511fbbe763d07aeb7", name: "David Essien", role: "Senior Associate" },
+  { id: "6ac69e99b2127f8383cf1077", name: "Faruq Anifowose", role: "Trainee Associate" },
 ];
 
 const DEMO_AREAS: AreaOption[] = [
-  { id: "a-tax", title: "Tax" },
-  { id: "a-corporate", title: "Corporate and Commercial" },
-  { id: "a-disputes", title: "Dispute Resolution" },
-  { id: "a-ip", title: "Intellectual Property" },
+  { id: "6abbcc2211fbbe763d07ae95", title: "Company Secretarial" },
+  { id: "6abbcc2211fbbe763d07ae97", title: "Corporate Finance & Capital Markets" },
+  { id: "6abbcc2211fbbe763d07ae99", title: "Data Protection & Privacy" },
+  { id: "6abbcc2311fbbe763d07ae9b", title: "Dispute Resolution & Arbitration" },
+  { id: "6abbcc2311fbbe763d07ae9d", title: "Energy & Natural Resources" },
+  { id: "6abbcc2311fbbe763d07ae9f", title: "Intellectual Property" },
+  { id: "6abbcc2311fbbe763d07aea1", title: "Real Estate & Succession" },
+  { id: "6abbcc2311fbbe763d07aea3", title: "Tax" },
+  { id: "6abbcc2411fbbe763d07aea5", title: "Telecommunications Regulatory" },
 ];
 
 let people: Promise<PersonOption[]> | null = null;
@@ -52,17 +54,21 @@ async function loadPeople() {
 
 /** Everyone on Our People. Read once per visit. */
 export function listPeople() {
-  if (DEMO) return Promise.resolve(DEMO_PEOPLE);
+  // Demo mode reads the same public list, so pickers show the firm's real people.
+  if (DEMO) return (people ??= loadPeople().catch(() => DEMO_PEOPLE));
   people ??= loadPeople();
   people.catch(() => (people = null));
   return people;
 }
 
-export function listAreas() {
-  if (DEMO) return Promise.resolve(DEMO_AREAS);
-  areas ??= readPublic<AreaOption>("/practice-areas").then((list) =>
+const loadAreas = () =>
+  readPublic<AreaOption>("/practice-areas?pageSize=50").then((list) =>
     list.data.map(({ id, title }) => ({ id, title })),
   );
+
+export function listAreas() {
+  if (DEMO) return (areas ??= loadAreas().catch(() => DEMO_AREAS));
+  areas ??= loadAreas();
   areas.catch(() => (areas = null));
   return areas;
 }

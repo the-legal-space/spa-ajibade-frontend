@@ -40,6 +40,12 @@ export function SubscribersView() {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<SubscriberFilter>("subscribed");
+  // "See who unsubscribed" (Other pages) opens this list on the ones who left.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("show") === "unsubscribed") {
+      setFilter("unsubscribed");
+    }
+  }, []);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Subscriber | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -76,7 +82,7 @@ export function SubscribersView() {
           </Button>
         }
       />
-      <div className="mt-6">
+      <div className="mt-4">
         <Segmented
           value={filter}
           onChange={(next) => {
@@ -101,7 +107,7 @@ export function SubscribersView() {
               <tr
                 key={s.id}
                 onClick={() => setOpen(s)}
-                className="group cursor-pointer border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
+                className="group cursor-pointer border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]"
               >
                 <td className="max-w-[280px] truncate py-4 pl-5 pr-4 font-medium">
                   <button type="button" className="truncate text-left hover:underline" onClick={() => setOpen(s)}>
@@ -241,7 +247,7 @@ function ExportDialog({
     >
       <div className="space-y-2">
         {choices.map((c) => (
-          <label key={c.value} className="flex cursor-pointer items-center gap-3 rounded-lg border border-black/15 px-3 py-2.5 text-[15px] hover:border-ink/40 has-[:checked]:border-ink">
+          <label key={c.value} className="flex cursor-pointer items-center gap-3 rounded-lg border border-[#d0d5dd] px-3 py-2.5 text-[15px] hover:border-ink/40 has-[:checked]:border-ink">
             <input type="radio" name="who" checked={who === c.value} onChange={() => setWho(c.value)} />
             {c.label}
             <span className="ml-auto text-sm text-stone">{c.count.toLocaleString("en-GB")}</span>

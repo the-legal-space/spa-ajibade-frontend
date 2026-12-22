@@ -67,7 +67,7 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
     label: "Bookings and messages",
     hint: "Clients, messages and subscribers",
   },
-  { key: "careers", label: "Careers", hint: "Jobs, applications and CVs" },
+  { key: "careers", label: "Careers", hint: "Roles on the Careers page" },
   { key: "media_library", label: "Media", hint: "Upload and change files" },
   {
     key: "users_roles_settings",
@@ -76,13 +76,90 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   },
 ];
 
+// --- Roles -----------------------------------------------------------------------------------------------
+//
+// Only a few people sign in: the IT manager (everything), the BDM (insights and the inbox), the COO (careers,
+// messages and bookings) and HR (careers). The IT manager can change what any of them opens, and add a role for
+// anyone else. On the server the IT manager is the built-in "super_admin" role and HR starts as the built-in
+// "hr" role; every other role is a custom one, which the IT manager names and picks pages for.
+
+/** The admin pages a role can open, as the IT manager picks them. Each is one or more server permissions. */
+export const PAGE_ACCESS: {
+  key: string;
+  label: string;
+  hint: string;
+  permissions: Permission[];
+}[] = [
+  {
+    key: "insights",
+    label: "Insights & News",
+    hint: "Write, edit and publish posts",
+    permissions: ["write_insights", "approve_insights"],
+  },
+  {
+    key: "inbox",
+    label: "Messages, Subscribers and bookings",
+    hint: "Also AI chats and Discuss a Mandate: the server keeps these together",
+    permissions: ["bookings_messages"],
+  },
+  {
+    key: "media",
+    label: "Media",
+    hint: "Pictures and PDFs for posts",
+    permissions: ["media_library"],
+  },
+  { key: "careers", label: "Careers", hint: "Open roles", permissions: ["careers"] },
+  {
+    key: "people",
+    label: "Our People",
+    hint: "Everyone's profile",
+    permissions: ["edit_any_profile"],
+  },
+  {
+    key: "website",
+    label: "Website pages",
+    hint: "Home, About Us, Practice Areas, Shared blocks and the rest",
+    permissions: ["edit_pages", "publish_pages"],
+  },
+];
+
+/** What only the IT manager can open. */
+export const IT_ONLY = "Users & roles and Site settings";
+
+/** The server's other built-in roles, from the first design. Nobody needs them, so they're hidden. */
+const OLD_ROLES = ["comms_editor", "reviewer", "author", "intake"];
+
+export const isItRole = (role: Pick<Role, "key">) => role.key === "super_admin";
+export const isOldRole = (role: Pick<Role, "key">) => OLD_ROLES.includes(role.key);
+
+/** What the screen calls a role: the server's "Super admin" is the IT manager. */
+export const roleLabel = (role: Pick<Role, "key" | "name">) =>
+  isItRole(role) ? "IT manager" : role.name;
+
+/** The roles the firm starts with, offered to set up until they exist on the server. */
+export const SUGGESTED_ROLES: { name: string; pages: string[] }[] = [
+  { name: "BDM", pages: ["insights", "inbox", "media"] },
+  { name: "COO", pages: ["careers", "inbox"] },
+  { name: "HR", pages: ["careers"] },
+];
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The pages a role opens, from its permissions. */
+export const pagesOf = (permissions: Permission[]) =>
+  PAGE_ACCESS.filter((a) => a.permissions.some((p) => permissions.includes(p)));
+
+/** Turns ticked pages back into server permissions. */
+export const permissionsOf = (pageKeys: string[]) =>
+  PAGE_ACCESS.filter((a) => pageKeys.includes(a.key)).flatMap((a) => a.permissions);
+
 // --- Sample data -------------------------------------------------------------------------------------------
 
-const role = (key: string, name: string, permissions: Permission[]): Role => ({
+const role = (key: string, name: string, permissions: Permission[], builtIn = true): Role => ({
   key,
   name,
   permissions,
-  builtIn: true,
+  builtIn,
   users: 0,
 });
 
@@ -92,24 +169,8 @@ let demoRoles: Role[] = [
     "Super admin",
     PERMISSIONS.map((p) => p.key),
   ),
-  role("comms_editor", "Communications editor", [
-    "edit_pages",
-    "publish_pages",
-    "write_insights",
-    "edit_any_profile",
-    "media_library",
-  ]),
-  role("reviewer", "Reviewer", [
-    "publish_pages",
-    "approve_insights",
-    "edit_own_profile",
-  ]),
-  role("author", "Author", [
-    "write_insights",
-    "edit_own_profile",
-    "media_library",
-  ]),
-  role("intake", "Intake", ["bookings_messages"]),
+  role("bdm", "BDM", permissionsOf(["insights", "inbox", "media"]), false),
+  role("coo", "COO", permissionsOf(["careers", "inbox"]), false),
   role("hr", "HR", ["careers"]),
 ];
 
@@ -133,20 +194,10 @@ const demoUser = (
 });
 
 let demoUsers: TeamUser[] = [
-  demoUser("u1", "Ada Nwosu", "ada", "comms_editor", 0, true),
-  demoUser(
-    "u2",
-    "Dr. Babatunde Ajibade, SAN",
-    "b.ajibade",
-    "reviewer",
-    1,
-    true,
-  ),
-  demoUser("u3", "Dr. John Onyido", "j.onyido", "reviewer", 0),
-  demoUser("u4", "Associate", "associate", "author", 3),
-  demoUser("u5", "Intake officer", "intake", "intake", 0),
-  demoUser("u6", "HR officer", "hr", "hr", 7, true),
-  demoUser("u7", "IT lead", "it", "super_admin", 14, true),
+  demoUser("u1", "IT manager", "admin", "super_admin", 0, true),
+  demoUser("u2", "Business development manager", "business_dev", "bdm", 1, true),
+  demoUser("u4", "Chief Operating Officer", "coo", "coo", 2, true),
+  demoUser("u3", "HR manager", "hr", "hr", 4, true),
 ];
 
 function changeDemoUser(id: string, patch: Partial<TeamUser>) {
@@ -201,29 +252,58 @@ export async function listUsers(): Promise<TeamUser[]> {
   }
 }
 
-/** Creates the account and emails them a link to choose a password. It works for 7 days. */
-export async function inviteUser(input: {
+/**
+ * The username a new person gets for their role: the one the sign-in screen's role card sends, so they can just
+ * pick their role. Other roles get the role's name.
+ */
+export function suggestedUsername(role: Pick<Role, "key" | "name"> | undefined) {
+  if (!role) return "";
+  if (isItRole(role)) return "admin";
+  const byName: Record<string, string> = { bdm: "business_dev", coo: "coo", hr: "hr" };
+  const name = role.name.trim().toLowerCase();
+  return byName[name] ?? name.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+
+/**
+ * Creates the account with a one-time password the IT manager hands over. Signing in with it asks them to choose
+ * their own straight away. Email is optional: it's only used for reset links.
+ */
+export async function addUser(input: {
   name: string;
-  email: string;
+  username: string;
+  email: string | null;
   role: string;
-  person: string | null;
+  temporaryPassword: string;
 }): Promise<TeamUser> {
-  if (!DEMO) return sendUser("", "POST", input);
-  if (
-    demoUsers.some((u) => u.email?.toLowerCase() === input.email.toLowerCase())
-  ) {
+  if (!DEMO) return sendUser("", "POST", { ...input, person: null, mustChangePassword: true });
+  if (demoUsers.some((u) => u.username.toLowerCase() === input.username.toLowerCase())) {
+    throw new Error(`Someone already signs in as “${input.username}”. Pick another username.`);
+  }
+  if (input.email && demoUsers.some((u) => u.email?.toLowerCase() === input.email!.toLowerCase())) {
     throw new Error("Someone with that email is already a user.");
   }
-  const invited: TeamUser = {
-    ...input,
+  const added: TeamUser = {
     id: demoId(),
-    username: input.email.split("@")[0]!,
+    name: input.name,
+    username: input.username,
+    email: input.email,
+    role: input.role,
+    person: null,
     lastActiveAt: null,
     status: "invited",
     twoStep: false,
   };
-  demoUsers = [...demoUsers, invited];
-  return invited;
+  demoUsers = [...demoUsers, added];
+  return added;
+}
+
+/** Replaces their password with a new one-time password; their next sign-in asks them to choose their own. */
+export async function setTemporaryPassword(id: string, temporaryPassword: string) {
+  if (!DEMO)
+    await adminJson(`/admin/users/${id}/temporary-password`, {
+      method: "POST",
+      body: json({ temporaryPassword }),
+    });
 }
 
 export async function saveUserDetails(
@@ -326,7 +406,7 @@ function describe(
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export async function listActivity(id: string): Promise<Activity[]> {
+export async function listActivity(id: string, pageSize = 20): Promise<Activity[]> {
   if (DEMO) {
     return [
       { id: "x1", text: "Published page: home", at: daysAgo(0, 9, 40) },
@@ -346,7 +426,7 @@ export async function listActivity(id: string): Promise<Activity[]> {
       meta: Record<string, unknown>;
       at: string;
     }[];
-  }>(`/admin/users/${id}/activity`, { query: { pageSize: 20 }, fresh: true });
+  }>(`/admin/users/${id}/activity`, { query: { pageSize }, fresh: true });
   return data.map((a) => ({
     id: a.id,
     text: describe(a.action, a.entity, a.meta),
@@ -375,7 +455,7 @@ export async function listRoles(): Promise<Role[]> {
   return data.map(toRole);
 }
 
-/** Adds a custom role, or changes one. The built-in six can't be changed. */
+/** Adds a custom role, or changes one. */
 export async function saveRole(
   key: string | null,
   input: { name: string; permissions: Permission[] },
@@ -398,10 +478,72 @@ export async function saveRole(
   });
 }
 
+/**
+ * Changes what a role opens. The server's built-in roles (HR, at first) can't be changed, so for one of those
+ * this makes a custom role with the same name and the new pages, and moves its people onto it.
+ */
+export async function changeRole(
+  role: Role,
+  input: { name: string; permissions: Permission[] },
+  people: TeamUser[],
+) {
+  if (DEMO || !role.builtIn) return saveRole(role.key, input);
+  await saveRole(null, input);
+  const made = (await listRoles()).find((r) => !r.builtIn && sameName(r.name, input.name));
+  if (!made) throw new Error("The new role wasn't found. Reload and try again.");
+  for (const u of people.filter((p) => p.role === role.key))
+    await changeUserRole(u.id, made.key, "Role made changeable");
+}
+
 export async function deleteRole(key: string) {
   if (DEMO) {
     demoRoles = demoRoles.filter((r) => r.key !== key);
     return;
   }
   await adminJson(`/admin/roles/${key}`, { method: "DELETE" });
+}
+
+// --- Activity log ------------------------------------------------------------------------------------------
+
+/** One thing someone did, for the activity log. */
+export type LogEntry = Activity & { userId: string; who: string; role: string };
+
+const DEMO_LOG: [string, string, number, number, number][] = [
+  // [user id, what they did, days ago, hour, minute]
+  ["u2", "Published insight: Exemption from NDPC Registration Does Not Mean Exemption from Data Protection Compliance", 0, 10, 12],
+  ["u2", "Uploaded media: GAID-Framework-Exemption.pdf", 0, 10, 4],
+  ["u4", "Changed booking settings: Closed days", 0, 9, 41],
+  ["u1", "Changed role: BDM", 0, 9, 15],
+  ["u2", "Signed in", 0, 9, 2],
+  ["u3", "Published career: Trainee Associate", 1, 16, 30],
+  ["u4", "Exported subscribers", 1, 14, 5],
+  ["u2", "Changed insight: Content Distribution in the Digital Age", 1, 11, 48],
+  ["u1", "Changed shared block: Top bar", 2, 15, 20],
+  ["u3", "Deleted career: Trainee Associate (closed role)", 3, 12, 0],
+  ["u1", "Invited user: Chief Operating Officer", 4, 10, 30],
+  ["u2", "Deleted media: luncheon-2024-hall.jpg", 5, 13, 10],
+];
+
+/**
+ * Everything everyone did, newest first. The server records each action against the person who did it;
+ * this gathers every account's record into one list. Nothing here can change or delete an entry.
+ */
+export async function listAllActivity(users: TeamUser[], roles: Role[]): Promise<LogEntry[]> {
+  const roleOf = (u: TeamUser) => {
+    const r = roles.find((x) => x.key === u.role);
+    return r ? roleLabel(r) : "";
+  };
+  if (DEMO) {
+    await demoDelay();
+    return DEMO_LOG.flatMap(([userId, text, days, h, m], i) => {
+      const u = users.find((x) => x.id === userId);
+      return u ? [{ id: `log${i}`, userId, who: u.name, role: roleOf(u), text, at: daysAgo(days, h, m) }] : [];
+    });
+  }
+  const lists = await Promise.all(
+    users.map(async (u) =>
+      (await listActivity(u.id, 100)).map((a) => ({ ...a, userId: u.id, who: u.name, role: roleOf(u) })),
+    ),
+  );
+  return lists.flat().sort((a, b) => b.at.localeCompare(a.at));
 }

@@ -76,7 +76,7 @@ export function LandingTabs<T extends string>({
 }) {
   return (
     <>
-      <div className="mt-6">
+      <div className="mt-4">
         <Segmented
           options={[
             { value: "landing" as T | "landing", label: "Landing page" },
@@ -86,8 +86,8 @@ export function LandingTabs<T extends string>({
           onChange={onChange}
         />
       </div>
-      <div className="mt-5">
-        {value === "landing" ? <PageEditor id={landingId} /> : children}
+      <div className="mt-4">
+        {value === "landing" ? <PageEditor id={landingId} variant="outline" heading="Landing page" /> : children}
       </div>
     </>
   );
@@ -583,7 +583,7 @@ export function PageListView({
           <Table
             head={["Page", "Sections", "Last updated", "Address", "Status"]}
             footer={
-              <p className="border-t border-black/10 px-5 py-3 text-xs text-stone">
+              <p className="border-t border-[#e4e7ec] px-5 py-3 text-xs text-stone">
                 {intro}
               </p>
             }
@@ -622,7 +622,7 @@ const TEMPLATES = [
   ["legal", "Plain text", "One long text, like a policy"],
 ] as const;
 
-function NewCustomPage({ onClose }: { onClose: () => void }) {
+export function NewCustomPage({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [template, setTemplate] =
     useState<(typeof TEMPLATES)[number][0]>("landing");
@@ -656,18 +656,18 @@ function NewCustomPage({ onClose }: { onClose: () => void }) {
       </Field>
       <fieldset className="mt-4">
         <legend className="text-sm font-medium">Start from</legend>
-        <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+        <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           {TEMPLATES.map(([value, label, about]) => (
             <label
               key={value}
-              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-black/[0.02]"
+              className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-[#f5f7fa]"
             >
               <input
                 type="radio"
                 name="template"
                 checked={template === value}
                 onChange={() => setTemplate(value)}
-                className="size-4 accent-[#526d80]"
+                className="size-4 accent-cobalt"
               />
               <span className="text-[15px]">
                 {label}

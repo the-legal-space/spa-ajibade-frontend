@@ -4,8 +4,8 @@ import {
   Building2,
   Calendar,
   FileText,
-  Globe,
   Heart,
+  History,
   Home,
   Image as ImageIcon,
   Inbox,
@@ -105,16 +105,17 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: "More pages",
     items: [
       {
+        label: "Discuss a Mandate",
+        href: "/admin/discuss/",
+        icon: Calendar,
+        ready: true,
+        // Bookings sit with messages on the server ("Bookings and messages"), so the COO can open it too.
+        needs: ["edit_pages", "bookings_messages"],
+      },
+      {
         label: "Responsible Business",
         href: "/admin/responsible-business/",
         icon: Heart,
-        ready: true,
-        needs: ["edit_pages"],
-      },
-      {
-        label: "Our Offices",
-        href: "/admin/offices/",
-        icon: Globe,
         ready: true,
         needs: ["edit_pages"],
       },
@@ -137,14 +138,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     label: "Inbox",
     items: [
-      {
-        label: "Bookings",
-        href: "/admin/bookings/",
-        icon: Calendar,
-        ready: true,
-        needs: ["bookings_messages"],
-        badge: "bookings",
-      },
       {
         label: "Messages",
         href: "/admin/messages/",
@@ -194,11 +187,19 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         needs: ["users_roles_settings"],
       },
       {
+        label: "Activity log",
+        href: "/admin/activity/",
+        icon: History,
+        ready: true,
+        needs: ["users_roles_settings"],
+      },
+      {
         label: "Site settings",
         href: "/admin/settings/",
         icon: Settings2,
         ready: true,
-        needs: ["edit_pages", "users_roles_settings"],
+        // Only the IT manager: the other roles pick their pages, and settings are never one of them.
+        needs: ["users_roles_settings"],
       },
     ],
   },

@@ -120,7 +120,7 @@ export function LinkPickDialog({
                       key={t.path}
                       type="button"
                       onClick={() => onPick(t.path, t.title)}
-                      className="flex w-full items-center justify-between gap-4 rounded-lg px-2 py-2 text-left text-[15px] hover:bg-black/[0.05]"
+                      className="flex w-full items-center justify-between gap-4 rounded-lg px-2 py-2 text-left text-[15px] hover:bg-[#eaecf0]"
                     >
                       <span className="truncate">{t.title}</span>
                       <span

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Edit page" };
 export default function Page() {
   return (
     <Suspense>
-      <PageEditorFromQuery />
+      <PageEditorFromQuery variant="outline" />
     </Suspense>
   );
 }

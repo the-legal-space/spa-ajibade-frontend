@@ -2,6 +2,7 @@
 
 import { adminJson, type Page } from "@/lib/admin/api";
 import { DEMO } from "@/lib/admin/demo";
+import { liveFaqs, liveOffices, livePage, livePosts, liveRecognitions, liveStories } from "@/lib/admin/demo-live";
 import { listAreas, listPeople } from "@/lib/admin/directory";
 import type { PickSource } from "@/lib/admin/fields";
 
@@ -117,6 +118,39 @@ async function readOptions(from: PickSource): Promise<PickOption[]> {
   return docs.map(toOption(nameKey));
 }
 
+/** Demo mode: the live site's own lists, so pickers offer real awards, posts, FAQs and offices. */
+async function liveOptions(from: PickSource, q: string): Promise<PickOption[] | null> {
+  switch (from) {
+    case "directories":
+      return (await liveRecognitions())?.directories.map((d) => ({ id: d.id, name: d.name })) ?? null;
+    case "awards":
+      return (await liveRecognitions())?.achievements.map((a) => ({ id: a.id, name: a.title, hint: String(a.year) })) ?? null;
+    case "posts":
+      return (
+        (await livePosts())
+          ?.filter((p) => p.title.toLowerCase().includes(q.trim().toLowerCase()))
+          .slice(0, 50)
+          .map((p) => ({ id: p.id, name: p.title })) ?? null
+      );
+    case "faqs":
+      return (await liveFaqs())?.map((f) => ({ id: f.id, name: f.question })) ?? null;
+    case "offices":
+      return (await liveOffices())?.map((o) => ({ id: o.id, name: o.name })) ?? null;
+    case "stories":
+      return (await liveStories())?.map((s) => ({ id: s.slug, name: s.title })) ?? null;
+    case "causes":
+    case "partners": {
+      const page = await livePage<{ causes?: { id?: string; name?: string }[]; partners?: { id?: string; name?: string }[] }>(
+        "responsible-business",
+      );
+      const list = from === "causes" ? page?.causes : page?.partners;
+      return list ? list.map((item, i) => ({ id: item.id ?? `${from}-${i}`, name: item.name ?? "" })) : null;
+    }
+    default:
+      return null;
+  }
+}
+
 /** What can be picked. `q` only matters for posts; the other lists come whole. */
 export async function listPickOptions(
   from: PickSource,
@@ -131,6 +165,9 @@ export async function listPickOptions(
     return areas.map((a) => ({ id: a.id, name: a.title }));
   }
   if (DEMO) {
+    // The live list, even when it's empty; the samples only when the API can't be reached.
+    const live = await liveOptions(from, q);
+    if (live) return live;
     return (DEMO_OPTIONS[from] ?? []).map((name) => ({ id: name, name }));
   }
   return from === "posts" ? findPosts(q) : readOptions(from);

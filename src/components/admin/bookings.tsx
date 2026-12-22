@@ -99,13 +99,13 @@ export function BookingsView() {
             <Button onClick={exportCsv} disabled={!data}>
               <FileDown className="size-4" aria-hidden /> Export
             </Button>
-            <Link href="/admin/blocks/booking/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-black/15 bg-white px-4 text-[15px] font-medium hover:border-black/30">
+            <Link href="/admin/blocks/booking/" className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d0d5dd] bg-white px-4 text-[15px] font-medium hover:border-black/30">
               <SlidersHorizontal className="size-4" aria-hidden /> Booking settings
             </Link>
           </>
         }
       />
-      <div className="mt-6">
+      <div className="mt-4">
         <Segmented
           value={view}
           onChange={setView}
@@ -169,10 +169,10 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
         <Button className="h-9 rounded-full px-3.5 text-sm" onClick={() => setOffset(0)}>
           Today
         </Button>
-        <button type="button" aria-label="Previous week" onClick={() => setOffset((o) => o - 1)} className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-white hover:bg-black/[0.03]">
+        <button type="button" aria-label="Previous week" onClick={() => setOffset((o) => o - 1)} className="flex size-9 items-center justify-center rounded-full border border-[#d0d5dd] bg-white hover:bg-[#f5f7fa]">
           <ChevronLeft className="size-4" />
         </button>
-        <button type="button" aria-label="Next week" onClick={() => setOffset((o) => o + 1)} className="flex size-9 items-center justify-center rounded-full border border-black/15 bg-white hover:bg-black/[0.03]">
+        <button type="button" aria-label="Next week" onClick={() => setOffset((o) => o + 1)} className="flex size-9 items-center justify-center rounded-full border border-[#d0d5dd] bg-white hover:bg-[#f5f7fa]">
           <ChevronRight className="size-4" />
         </button>
         <span className="ml-1 text-[17px] font-semibold">{range}</span>
@@ -188,11 +188,11 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-black/10 bg-white">
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-[#eceef2] bg-white">
         <div className="grid min-w-[720px] grid-cols-[56px_repeat(5,1fr)]">
-          <div className="border-b border-black/10" />
+          <div className="border-b border-[#e4e7ec]" />
           {days.map((d) => (
-            <div key={d.toISOString()} className="border-b border-l border-black/10 px-3 py-2.5">
+            <div key={d.toISOString()} className="border-b border-l border-[#e4e7ec] px-3 py-2.5">
               <p className={cn("text-sm font-semibold", keyOf(d) === todayKey && "text-card-blue")}>
                 {d.toLocaleDateString("en-GB", { weekday: "short" })}
               </p>
@@ -207,9 +207,9 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
             ))}
           </div>
           {days.map((d) => (
-            <div key={d.toISOString()} className="relative border-l border-black/10" style={{ height: HOURS.length * ROW }}>
+            <div key={d.toISOString()} className="relative border-l border-[#e4e7ec]" style={{ height: HOURS.length * ROW }}>
               {HOURS.map((h) => (
-                <div key={h} className="h-12 border-b border-black/[0.06]" />
+                <div key={h} className="h-12 border-b border-[#f0f2f5]" />
               ))}
               {shownBlocks
                 .map((k) => ({ k, p: place(k.start, k.minutes) }))
@@ -232,7 +232,7 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
                     href={bookingHref(b)}
                     className={cn(
                       "absolute inset-x-1 overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-xs hover:brightness-95",
-                      b.status === "new" ? "border-[#1d4f91] bg-[#e3eefc]" : "border-stone bg-black/[0.05]",
+                      b.status === "new" ? "border-cobalt bg-cobalt-50" : "border-stone bg-[#f2f4f7]",
                       b.status === "engaged" && "border-success bg-[#e4f4ea]",
                       b.status === "declined" && "border-danger bg-danger/10",
                     )}
@@ -254,9 +254,9 @@ function WeekCalendar({ bookings, blocks }: { bookings: Booking[]; blocks: Block
 
 function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
-    <label className="relative inline-flex h-9 items-center rounded-full border border-black/15 bg-white pl-3.5 pr-2 text-sm">
+    <label className="relative inline-flex h-9 items-center rounded-full border border-[#d0d5dd] bg-white pl-3 pr-3 text-sm">
       <span className="text-ink">{label}:</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="appearance-none bg-transparent pl-1 pr-4 outline-none" aria-label={label}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className="bg-transparent outline-none" aria-label={label}>
         <option value="all">All</option>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
@@ -264,9 +264,6 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
           </option>
         ))}
       </select>
-      <span className="pointer-events-none absolute right-2.5 text-[10px]" aria-hidden>
-        ▾
-      </span>
     </label>
   );
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -23,10 +22,11 @@ import {
 } from "@/lib/admin/content";
 import { demoId } from "@/lib/admin/demo";
 import { DESIGN_ONLY } from "@/lib/admin/features";
-import { BlockHeader } from "@/components/admin/blocks";
 import {
   Button,
   Card,
+  CountChip,
+  PageHeader,
   CheckRow,
   ConfirmPublish,
   Dialog,
@@ -47,12 +47,27 @@ import {
 
 type Tab = "form" | "lawyers" | "availability" | "rules" | "emails" | "reminders";
 
+const WEEKDAY_SET = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const hoursSummary = (l: Bookable) => {
   const on = l.hours.filter((h) => !h.off);
   const first = on[0];
-  if (!first) return "No hours set";
-  return `${on.map((h) => h.day.slice(0, 3)).join(", ")} · ${first.from}–${first.to}`;
+  if (!first) return "No days set";
+  const sameTimes = on.every((h) => h.from === first.from && h.to === first.to);
+  const days =
+    on.length === 5 && on.every((h) => WEEKDAY_SET.includes(h.day))
+      ? "Mon to Fri"
+      : on.map((h) => h.day.slice(0, 3)).join(", ");
+  return sameTimes ? `${days}, ${first.from} to ${first.to}` : `${days}, times vary`;
 };
+const initials = (name: string) =>
+  name
+    .replace(/\b(Dr|SAN|Prof)\b\.?,?/g, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .filter((_, i, all) => i === 0 || i === all.length - 1)
+    .join("");
 const onLeave = (l: Bookable) => {
   const now = Date.now();
   return l.timeOff.find((t) => +new Date(t.to) + 86_400_000 > now);
@@ -86,13 +101,18 @@ export function BookingSettings() {
 
   return (
     <div>
-      <BlockHeader
-        slug="booking"
-        meta="spaajibade.com/discuss · 3 steps: Your Info, Select Staff, Book Time"
+      <PageHeader
+        title="Discuss a Mandate"
+        chip={
+          <a href="https://www.spaajibade.com/discuss/" target="_blank" rel="noreferrer" className="hover:underline">
+            <CountChip>spaajibade.com/discuss</CountChip>
+          </a>
+        }
+        meta="The booking form behind the Discuss a Mandate button. Each booking is emailed to the person picked."
         actions={
           tab === "lawyers" ? (
             <Button variant="primary" onClick={() => setEditing("new")}>
-              <Plus className="size-4" aria-hidden /> Add lawyer
+              <Plus className="size-4" aria-hidden /> Add a person
             </Button>
           ) : undefined
         }
@@ -102,12 +122,12 @@ export function BookingSettings() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: "form", label: "Form" },
-            { value: "lawyers", label: "Bookable lawyers" },
-            { value: "availability", label: "Availability" },
-            { value: "rules", label: "Meeting rules" },
-            { value: "emails", label: "Confirmation and emails" },
-            { value: "reminders", label: "Reminders and links" },
+            { value: "form", label: "The form" },
+            { value: "lawyers", label: "Who can be booked" },
+            { value: "availability", label: "Hours and time off" },
+            { value: "rules", label: "Call rules" },
+            { value: "emails", label: "Emails" },
+            { value: "reminders", label: "Reminders" },
           ]}
         />
       </div>
@@ -115,7 +135,7 @@ export function BookingSettings() {
 
       {data && tab === "form" && (
         <div className="mt-6 max-w-2xl space-y-6">
-          <Card title="Steps">
+          <Card title="The three steps people go through" note="The step names are changed in Shared blocks › System page texts.">
             {data.form.steps.map((s, i) => (
               <div key={s} className="flex justify-between px-4 py-3 text-[15px]">
                 <span>
@@ -124,7 +144,7 @@ export function BookingSettings() {
               </div>
             ))}
           </Card>
-          <Card title="Step 1 fields" note="These are fixed. Each booking shows them in Inbox › Bookings.">
+          <Card title="What step 1 asks for" note="These can't be changed here. The answers come in the booking email.">
             {data.form.fields.map((f) => (
               <div key={f.label} className="flex justify-between px-4 py-3 text-[15px]">
                 <span>{f.label}</span>
@@ -137,30 +157,39 @@ export function BookingSettings() {
 
       {data && (tab === "lawyers" || tab === "availability") && (
         <div className="mt-6">
-          <Table head={["Lawyer", "Role and office", "Weekly hours", "Status"]}>
+          {!data.lawyers.length && (
+            <p className="mb-4 rounded-xl bg-cobalt-50 px-4 py-3 text-sm leading-6 text-cobalt-600">
+              Nobody has been added here yet, so the website is showing its own built-in list of 8 people. Once you
+              add someone, the website shows only the people on this list.
+            </p>
+          )}
+          <Table head={["Name", tab === "lawyers" ? "Title and practice areas" : "Title", "Hours", "On the form"]}>
             {data.lawyers.map((l) => {
               const leave = onLeave(l);
               return (
-                <tr key={l.id} className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
+                <tr key={l.id} className="border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]">
                   <td className="py-3.5 pl-5 pr-4">
                     <button type="button" onClick={() => setEditing(l)} className="flex items-center gap-3 text-left font-medium hover:underline">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card-blue text-xs text-white">
-                        {l.name.replace(/^Dr\. /, "").split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-cobalt text-xs text-white">
+                        {initials(l.name)}
                       </span>
                       {l.name}
                     </button>
                   </td>
                   <td className="px-4 py-3.5 text-stone">
-                    {l.role} · {l.office}
+                    <span className="block">{l.role}</span>
+                    {tab === "lawyers" && !!l.areas?.length && (
+                      <span className="mt-0.5 block text-[13px] text-[#98a2b3]">{l.areas.join(" · ")}</span>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 text-stone">{leave ? `On ${leave.type.toLowerCase()} ${new Date(leave.from).getDate()}–${new Date(leave.to).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : hoursSummary(l)}</td>
                   <td className="px-4 py-3.5">
-                    {leave ? <StatusPill tone="amber">{leave.type}</StatusPill> : l.bookable ? <StatusPill tone="dot">Bookable</StatusPill> : <StatusPill tone="outline">Hidden</StatusPill>}
+                    {leave ? <StatusPill tone="amber">Away · {leave.type}</StatusPill> : l.bookable ? <StatusPill tone="dot">Shown</StatusPill> : <StatusPill tone="outline">Hidden</StatusPill>}
                   </td>
                   <td className="whitespace-nowrap pr-4 text-right">
                     {tab === "availability" && (
-                      <button type="button" onClick={() => setTimeOff(l)} className="text-sm text-stone hover:text-ink">
-                        Time off
+                      <button type="button" onClick={() => setTimeOff(l)} className="text-sm font-medium text-cobalt hover:underline">
+                        Add time off
                       </button>
                     )}
                   </td>
@@ -168,7 +197,11 @@ export function BookingSettings() {
               );
             })}
           </Table>
-          <p className="mt-4 text-center text-sm text-stone">Public holidays are blocked for everyone. Set each lawyer&apos;s hours and time off here.</p>
+          <p className="mt-4 text-center text-sm text-stone">
+            {tab === "lawyers"
+              ? "These are the people shown in step 2 of the form. Click a name to change their hours or hide them."
+              : "All times are Lagos time. The website also keeps 13:00 to 14:00 free for lunch. Click a name to change their days and hours, and use Add time off for leave or court days."}
+          </p>
         </div>
       )}
 
@@ -177,16 +210,16 @@ export function BookingSettings() {
           rules={data.rules}
           onSaved={(rules) => {
             setData({ ...data, rules });
-            showToast(`Meetings are now ${rules.minutes} minutes. New bookings get the new slots.`);
+            showToast("Call rules published. New bookings follow them.");
           }}
         />
       )}
 
       {data && tab === "emails" && (
         <div className="mt-6 max-w-2xl">
-          <Card title="Emails" note="Words in {brackets} are filled in for each booking.">
+          <Card title="Messages sent for each booking" note="Click one to change its words. Words in {brackets} are filled in for each booking, for example {firstName} becomes the client's first name.">
             {data.emails.map((e) => (
-              <button key={e.id} type="button" onClick={() => setEmail(e)} className="flex w-full justify-between gap-4 px-4 py-3 text-left text-[15px] hover:bg-black/[0.02]">
+              <button key={e.id} type="button" onClick={() => setEmail(e)} className="flex w-full justify-between gap-4 px-4 py-3 text-left text-[15px] hover:bg-[#f5f7fa]">
                 <span>{e.name}</span>
                 <span className="truncate text-stone">{e.when}</span>
               </button>
@@ -198,7 +231,7 @@ export function BookingSettings() {
       {data && tab === "reminders" && (
         <RemindersTab
           reminders={data.reminders}
-          reminderEmail={data.emails.find((e) => e.name === "Client: reminder")}
+          reminderEmail={data.emails.find((e) => /reminder/i.test(e.name))}
           onSaved={(reminders) => {
             setData({ ...data, reminders });
             showToast("Reminders saved.");
@@ -210,7 +243,7 @@ export function BookingSettings() {
         <LawyerDialog
           lawyer={editing === "new" ? undefined : editing}
           onClose={() => setEditing(null)}
-          onSave={(l) => saveLawyer(l, editing === "new" ? `${l.name} added to Select Staff.` : `${l.name}'s hours saved.`)}
+          onSave={(l) => saveLawyer(l, editing === "new" ? `${l.name} is now on the form.` : `${l.name} saved.`)}
         />
       )}
       {timeOff && <TimeOffDialog lawyer={timeOff} onClose={() => setTimeOff(null)} onSaved={showLawyer} />}
@@ -232,12 +265,12 @@ export function BookingSettings() {
 
 function HoursEditor({ hours, onChange }: { hours: Bookable["hours"]; onChange: (h: Bookable["hours"]) => void }) {
   return (
-    <Card title="Weekly hours">
+    <Card title="Days and hours they can be booked">
       {hours.map((h, i) => (
         <div key={h.day} className="flex items-center gap-3 px-4 py-2.5 text-[15px]">
           <span className="w-24 font-medium">{h.day}</span>
           {h.off ? (
-            <span className="flex-1 text-stone">Off</span>
+            <span className="flex-1 text-stone">Not available</span>
           ) : (
             <span className="flex flex-1 items-center gap-2">
               <input type="time" value={h.from} onChange={(e) => onChange(hours.map((x, j) => (j === i ? { ...x, from: e.target.value } : x)))} className="bg-transparent outline-none" aria-label={`${h.day} from`} />
@@ -245,8 +278,8 @@ function HoursEditor({ hours, onChange }: { hours: Bookable["hours"]; onChange: 
               <input type="time" value={h.to} onChange={(e) => onChange(hours.map((x, j) => (j === i ? { ...x, to: e.target.value } : x)))} className="bg-transparent outline-none" aria-label={`${h.day} to`} />
             </span>
           )}
-          <button type="button" onClick={() => onChange(hours.map((x, j) => (j === i ? { ...x, off: !x.off } : x)))} className="text-sm text-stone hover:text-ink">
-            {h.off ? "Set hours" : "Day off"}
+          <button type="button" onClick={() => onChange(hours.map((x, j) => (j === i ? { ...x, off: !x.off } : x)))} className={cn("text-sm hover:underline", h.off ? "font-medium text-cobalt" : "text-stone hover:text-danger")}>
+            {h.off ? "Add day" : "Remove day"}
           </button>
         </div>
       ))}
@@ -273,24 +306,24 @@ function LawyerDialog({ lawyer, onClose, onSave }: { lawyer?: Bookable; onClose:
   const people = useAsync(listPeopleToAdd, []);
   return (
     <Dialog
-      title={lawyer ? lawyer.name : "Add a bookable lawyer"}
+      title={lawyer ? lawyer.name : "Add a person to the form"}
       onClose={onClose}
       wide
       footer={
         <>
-          <span className={cn("mr-auto self-center text-xs", badDay ? "text-danger" : "text-stone")}>{badDay ? `${badDay.day} ends before it starts.` : `${days} days a week`}</span>
+          <span className={cn("mr-auto self-center text-xs", badDay ? "text-danger" : "text-stone")}>{badDay ? `${badDay.day}: the end time is before the start time.` : `${days} ${days === 1 ? "day" : "days"} a week`}</span>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="primary" disabled={(!lawyer && !l.personId) || !days || !!badDay || (!l.teams && !l.inPerson)} onClick={() => onSave(l)}>
-            {lawyer ? "Done" : "Add to Select Staff"}
+            {lawyer ? "Save" : "Add to the form"}
           </Button>
         </>
       }
     >
       {!lawyer && (
         <>
-          <Field label="Lawyer" hint="From Our People. Their photo, name and practice areas come from the profile.">
+          <Field label="Who" hint="From Our People. Their name, title and practice areas come from their profile.">
             <select
               value={l.personId ?? ""}
               onChange={(e) => {
@@ -314,18 +347,22 @@ function LawyerDialog({ lawyer, onClose, onSave }: { lawyer?: Bookable; onClose:
       <div className="mt-4">
         <HoursEditor hours={l.hours} onChange={(hours) => setL({ ...l, hours })} />
       </div>
-      <Card title="Where" className="mt-4">
+      <Card title="How they meet" className="mt-4">
+        <CheckRow label="On Microsoft Teams" checked={l.teams} onChange={(teams) => setL({ ...l, teams })} />
+        <CheckRow label="In person at the office" checked={l.inPerson} onChange={(inPerson) => setL({ ...l, inPerson })} />
+        {l.inPerson && (
         <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-          Office
+          Which office
           <select value={l.office} onChange={(e) => setL({ ...l, office: e.target.value as Office })} className="bg-transparent text-right text-stone outline-none">
             {OFFICES.map((o) => (
               <option key={o}>{o}</option>
             ))}
           </select>
         </label>
-        <CheckRow label="Teams meetings" checked={l.teams} onChange={(teams) => setL({ ...l, teams })} />
-        <CheckRow label={`In person at the ${l.office} office`} checked={l.inPerson} onChange={(inPerson) => setL({ ...l, inPerson })} />
-        <ToggleRow label="Bookable" hint="Off hides them from Select Staff." checked={l.bookable} onChange={(bookable) => setL({ ...l, bookable })} />
+        )}
+      </Card>
+      <Card className="mt-4">
+        <ToggleRow label="Show on the form" hint="Turn off to take them off step 2 for now, without deleting their hours." checked={l.bookable} onChange={(bookable) => setL({ ...l, bookable })} />
       </Card>
     </Dialog>
   );
@@ -351,7 +388,7 @@ function TimeOffDialog({ lawyer, onClose, onSaved }: { lawyer: Bookable; onClose
 
   return (
     <Dialog
-      title="Add time off"
+      title={`Time off for ${lawyer.name}`}
       onClose={onClose}
       footer={
         <>
@@ -381,7 +418,7 @@ function TimeOffDialog({ lawyer, onClose, onSaved }: { lawyer: Bookable; onClose
         </>
       }
     >
-      <p className="-mt-2 mb-3 text-xs text-stone">{lawyer.name}</p>
+      <p className="-mt-2 mb-3 text-sm text-stone">People can&apos;t book them on these days.</p>
       <Card title="Dates">
         <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
           From
@@ -392,8 +429,8 @@ function TimeOffDialog({ lawyer, onClose, onSaved }: { lawyer: Bookable; onClose
           <input type="date" value={t.to} min={t.from} onChange={(e) => check({ ...t, to: e.target.value })} className="bg-transparent text-right text-stone outline-none" />
         </label>
         <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-          Type
-          <span className="flex rounded-lg bg-black/[0.05] p-0.5 text-sm">
+          Reason
+          <span className="flex rounded-lg bg-[#f2f4f7] p-0.5 text-sm">
             {(["Leave", "Court", "Other"] as const).map((x) => (
               <button key={x} type="button" aria-pressed={t.type === x} onClick={() => setT({ ...t, type: x })} className={cn("rounded-md px-3 py-1 hover:text-ink", t.type === x && "bg-white shadow-sm")}>
                 {x}
@@ -407,10 +444,7 @@ function TimeOffDialog({ lawyer, onClose, onSaved }: { lawyer: Bookable; onClose
           <span className="font-semibold">
             {clash.length} {clash.length === 1 ? "booking" : "bookings"} then.
           </span>{" "}
-          {clash.map((b) => `${b.clientName} (${fmtDayTime(b.start)})`).join(", ")} will be listed so you can reschedule or reassign them.{" "}
-          <Link href="/admin/bookings/" className="underline hover:opacity-70">
-            Bookings
-          </Link>
+          {clash.map((b) => `${b.clientName} (${fmtDayTime(b.start)})`).join(", ")} already booked then. Let them know so the call can be moved.
         </p>
       )}
       {lawyer.timeOff.length > 0 && (
@@ -425,7 +459,7 @@ function TimeOffDialog({ lawyer, onClose, onSaved }: { lawyer: Bookable; onClose
           ))}
         </Card>
       )}
-      <p className="mt-3 text-xs text-stone">Public holidays are already blocked.</p>
+      <p className="mt-3 text-xs text-stone">Days the whole firm is closed go under Call rules › Closed days.</p>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Dialog>
   );
@@ -436,16 +470,16 @@ function RulesTab({ rules, onSaved }: { rules: MeetingRules; onSaved: (r: Meetin
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const slots = Array.from({ length: 6 }, (_, i) => {
-    const m = 10 * 60 + i * (r.minutes + r.gap);
+    const m = 9 * 60 + i * (r.minutes + r.gap);
     return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   });
   const dirty = JSON.stringify(r) !== JSON.stringify(rules);
   return (
     <div className="mt-6 max-w-2xl space-y-6">
-      <Card title="Meetings" note="Slots shown to clients follow these rules and each lawyer's hours.">
+      <Card title="Calls" note="The times people can pick in step 3 follow these rules and each person's hours.">
         <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-          Meeting length
-          <span className="flex rounded-lg bg-black/[0.05] p-0.5 text-sm">
+          How long a call is
+          <span className="flex rounded-lg bg-[#f2f4f7] p-0.5 text-sm">
             {([30, 45, 60] as const).map((m) => (
               <button key={m} type="button" aria-pressed={r.minutes === m} onClick={() => setR({ ...r, minutes: m })} className={cn("rounded-md px-3 py-1 hover:text-ink", r.minutes === m && "bg-white shadow-sm")}>
                 {m} min
@@ -454,40 +488,48 @@ function RulesTab({ rules, onSaved }: { rules: MeetingRules; onSaved: (r: Meetin
           </span>
         </div>
         <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-          Gap between meetings
+          Break between calls
           <select value={r.gap} onChange={(e) => setR({ ...r, gap: +e.target.value })} className="bg-transparent text-right text-stone outline-none">
             {[...new Set([0, 10, 15, 30, r.gap])].sort((a, b) => a - b).map((g) => (
               <option key={g} value={g}>
-                {g} minutes
+                {g ? `${g} minutes` : "No break"}
               </option>
             ))}
           </select>
         </label>
         <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-          Clients can book
+          How far ahead people can book
           <select value={r.weeksAhead} onChange={(e) => setR({ ...r, weeksAhead: +e.target.value })} className="bg-transparent text-right text-stone outline-none">
             {[...new Set([2, 4, 6, 8, 12, r.weeksAhead])].sort((a, b) => a - b).map((w) => (
               <option key={w} value={w}>
-                Up to {w} weeks ahead
+                {w ? `Up to ${w} weeks` : "No limit"}
               </option>
             ))}
           </select>
         </label>
         <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-          Earliest booking
+          Soonest someone can book
           <select value={r.earliest} onChange={(e) => setR({ ...r, earliest: e.target.value })} className="bg-transparent text-right text-stone outline-none">
-            {["Same day", "Next day", "Next working day"].map((x) => (
-              <option key={x}>{x}</option>
+            {(
+              [
+                ["Same day", "Later the same day"],
+                ["Next day", "From tomorrow"],
+                ["Next working day", "From the next working day"],
+              ] as const
+            ).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
             ))}
           </select>
         </label>
       </Card>
       <Holidays days={r.holidays} onChange={(holidays) => setR({ ...r, holidays })} />
       <section>
-        <h2 className="mb-2 text-sm font-semibold">What clients see in Book Time</h2>
+        <h2 className="mb-2 text-sm font-semibold">Example: the first times someone sees in step 3</h2>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
           {slots.map((s) => (
-            <span key={s} className="rounded-lg border border-black/10 bg-white py-2 text-center text-sm">
+            <span key={s} className="rounded-lg border border-[#e4e7ec] bg-white py-2 text-center text-sm">
               {s}
             </span>
           ))}
@@ -499,12 +541,12 @@ function RulesTab({ rules, onSaved }: { rules: MeetingRules; onSaved: (r: Meetin
       {error && <p className="text-sm text-danger">{error}</p>}
       {confirm && (
         <ConfirmPublish
-          title={r.minutes !== rules.minutes ? `Make meetings ${r.minutes} minutes?` : "Publish the meeting rules?"}
-          text="New bookings get the new slots straight away."
+          title={r.minutes !== rules.minutes ? `Make calls ${r.minutes} minutes?` : "Publish the call rules?"}
+          text="New bookings follow the new rules straight away."
           changes={[
-            ...(r.minutes !== rules.minutes ? ([["Meeting length", `${rules.minutes} → ${r.minutes} minutes`]] as [string, string][]) : []),
-            ...(r.holidays.join() !== rules.holidays.join() ? ([["Public holidays", `${r.holidays.length} days blocked for everyone`]] as [string, string][]) : []),
-            ["Existing bookings", "Stay as they are"],
+            ...(r.minutes !== rules.minutes ? ([["Call length", `${rules.minutes} → ${r.minutes} minutes`]] as [string, string][]) : []),
+            ...(r.holidays.join() !== rules.holidays.join() ? ([["Closed days", `${r.holidays.length} ${r.holidays.length === 1 ? "day" : "days"} nobody can be booked`]] as [string, string][]) : []),
+            ["Bookings already made", "Stay as they are"],
           ]}
           onClose={() => setConfirm(false)}
           onConfirm={async () => {
@@ -526,7 +568,8 @@ function RulesTab({ rules, onSaved }: { rules: MeetingRules; onSaved: (r: Meetin
 function Holidays({ days, onChange }: { days: string[]; onChange: (days: string[]) => void }) {
   const [day, setDay] = useState("");
   return (
-    <Card title="Public holidays" note="Nobody can be booked on these days.">
+    <Card title="Closed days" note="Nobody can be booked on these days, for example public holidays or a firm retreat.">
+      {!days.length && <p className="px-4 py-3 text-[15px] text-stone">No closed days yet.</p>}
       {days.map((d) => (
         <div key={d} className="flex items-center justify-between gap-4 px-4 py-2.5 text-[15px]">
           {fmtDate(d)}
@@ -536,7 +579,7 @@ function Holidays({ days, onChange }: { days: string[]; onChange: (days: string[
         </div>
       ))}
       <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-[15px]">
-        <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="bg-transparent text-stone outline-none" aria-label="Public holiday" />
+        <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="bg-transparent text-stone outline-none" aria-label="Closed day" />
         <button
           type="button"
           disabled={!day || days.includes(day)}
@@ -606,7 +649,7 @@ function EmailDialog({ email, onClose, onSaved }: { email: EmailTemplate; onClos
         </Card>
       )}
       <p className="mt-4 text-sm font-semibold">Live preview</p>
-      <div className="mt-2 rounded-xl border border-black/10 bg-[#f9f8f5] p-4 text-sm leading-6">
+      <div className="mt-2 rounded-xl border border-[#e4e7ec] bg-[#f9fafb] p-4 text-sm leading-6">
         <p className="text-xs text-stone">From bookings@spaajibade.com</p>
         {e.subject && <p className="mt-1 font-semibold">{fill(e.subject)}</p>}
         <p className="mt-2 whitespace-pre-line">{fill(e.body)}</p>
@@ -636,13 +679,13 @@ function RemindersTab({ reminders, reminderEmail, onSaved }: { reminders: Remind
           <ToggleRow label="Use Zoom instead" checked={r.zoom} onChange={(zoom) => setR({ ...r, zoom, teams: zoom ? false : r.teams })} />
         </Card>
       )}
-      <Card title="Replies" note="Where a client's reply to a booking email goes.">
+      <Card title="Replies" note="When a client replies to a booking email, the reply goes to this address.">
         <div className="px-4 py-3">
           <input type="email" value={r.replyTo} onChange={(e) => setR({ ...r, replyTo: e.target.value })} placeholder="lagosoffice@spaajibade.com" className="w-full bg-transparent text-[15px] outline-none" aria-label="Reply address" />
         </div>
       </Card>
       <Card title="Reminders">
-        <ToggleRow label="Email the client the day before" checked={r.email} onChange={(email) => setR({ ...r, email })} />
+        <ToggleRow label="Email the client a reminder the day before" checked={r.email} onChange={(email) => setR({ ...r, email })} />
         {DESIGN_ONLY && (
           <>
             <ToggleRow label="SMS reminder" checked={r.sms} onChange={(sms) => setR({ ...r, sms })} />
@@ -650,7 +693,7 @@ function RemindersTab({ reminders, reminderEmail, onSaved }: { reminders: Remind
           </>
         )}
         <button type="button" onClick={() => setPreview(true)} className="flex w-full items-center gap-2 px-4 py-3 text-left text-[15px] text-stone hover:text-ink">
-          <Plus className="size-4" aria-hidden /> Preview the reminder
+          See what the reminder says
         </button>
       </Card>
       <Button variant="primary" disabled={!dirty} onClick={save}>
@@ -659,7 +702,7 @@ function RemindersTab({ reminders, reminderEmail, onSaved }: { reminders: Remind
       {error && <p className="text-sm text-danger">{error}</p>}
       {preview && (
         <Dialog
-          title="Reminder email · the day before"
+          title="The reminder email, sent the day before"
           onClose={() => setPreview(false)}
           wide
           footer={
@@ -668,7 +711,7 @@ function RemindersTab({ reminders, reminderEmail, onSaved }: { reminders: Remind
             </>
           }
         >
-          <div className="rounded-xl border border-black/10 bg-[#f9f8f5] p-4 text-sm leading-6">
+          <div className="rounded-xl border border-[#e4e7ec] bg-[#f9fafb] p-4 text-sm leading-6">
             <p className="text-xs text-stone">To Chiamaka Obi</p>
             <p className="mt-1 font-semibold">{fill(reminderEmail?.subject ?? "")}</p>
             <p className="mt-2 whitespace-pre-line">{fill(reminderEmail?.body ?? "")}</p>

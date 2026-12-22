@@ -57,7 +57,7 @@ export function VersionsDialog({
         </p>
       )}
       {!!data?.length && (
-        <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
+        <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           {data.map((version, i) => (
             <li
               key={version.number}

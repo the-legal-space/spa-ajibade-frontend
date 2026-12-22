@@ -12,6 +12,7 @@ import {
   type Editable,
   type Page,
 } from "@/lib/admin/api";
+import { livePosts, publicData } from "@/lib/admin/demo-live";
 import { DEMO, daysAgo, demoDelay, demoId } from "@/lib/admin/demo";
 import { listAreas, listPeople } from "@/lib/admin/directory";
 import type { FieldDef, FieldRef } from "@/lib/admin/fields";
@@ -289,7 +290,10 @@ export async function countPosts() {
 
 /** Posts for the calendar: everything scheduled, the drafts, and the latest published ones. */
 export async function listCalendarPosts(): Promise<Post[]> {
-  if (DEMO) return demoPosts;
+  if (DEMO) {
+    await loadLivePosts();
+    return demoPosts.slice(0, 80);
+  }
   const read = async (query: Record<string, string | number>) => {
     const { data } = await adminJson<Page<Post>>(INSIGHTS, {
       query: { pageSize: 50, page: 1, ...query },
@@ -308,7 +312,12 @@ export async function listCalendarPosts(): Promise<Post[]> {
 // --- One post ----------------------------------------------------------------------------------------------
 
 export async function getPost(id: string): Promise<Post | null> {
-  if (DEMO) return demoChange(id, () => {});
+  if (DEMO) {
+    await loadLivePosts();
+    const found = demoPosts.find((p) => p.id === id);
+    if (found) await loadLiveBody(found);
+    return demoChange(id, () => {});
+  }
   const { data } = await adminJson<{ data: Post }>(`${INSIGHTS}/${id}`, {
     fresh: true,
   });
@@ -636,6 +645,7 @@ let demoCategories = [
 
 export async function listCategories(): Promise<Category[]> {
   if (DEMO) {
+    await loadLivePosts();
     return demoCategories.map((category) => ({
       ...category,
       postCount: demoPosts.filter((p) => p.categories.includes(category.key))
@@ -793,7 +803,7 @@ function samplePost(values: Partial<Post>): Post {
     type: "article",
     categories: ["articles"],
     practiceAreas: [],
-    author: "p-onyido",
+    author: "6abbcc2411fbbe763d07aea9",
     authorName: null,
     authorPhoto: null,
     coAuthors: [],
@@ -807,25 +817,17 @@ function samplePost(values: Partial<Post>): Post {
   return withTypeParts(post);
 }
 
-const live = (title: string, days: number, values: Partial<Post> = {}) =>
-  samplePost({
-    title,
-    publishedAt: daysAgo(days),
-    excerpt: `A short summary of “${title}”.`,
-    ...values,
-  });
-
 let demoPosts: Post[] = [
   samplePost({
     title: "[New tax article title]",
     status: "draft",
     publishedAt: null,
-    practiceAreas: ["a-tax"],
-    author: "p-faruq",
+    practiceAreas: ["6abbcc2311fbbe763d07aea3"],
+    author: "6ac69e99b2127f8383cf1077",
     review: {
       state: "in_review",
-      reviewer: { id: "p-mayomi", name: "Kolawole Mayomi" },
-      submittedBy: { id: "p-faruq", name: "Faruq Anifowose" },
+      reviewer: { id: "6abbcc2411fbbe763d07aeab", name: "Kolawole Mayomi" },
+      submittedBy: { id: "6ac69e99b2127f8383cf1077", name: "Faruq Anifowose" },
       submittedAt: daysAgo(0, 8),
       note: "Ready for a first look. I would like this out next week if possible.",
       message: null,
@@ -848,8 +850,8 @@ let demoPosts: Post[] = [
     publishedAt: null,
     type: "regulatory_update",
     categories: ["regulatory_updates"],
-    practiceAreas: ["a-tax"],
-    author: "p-faruq",
+    practiceAreas: ["6abbcc2311fbbe763d07aea3"],
+    author: "6ac69e99b2127f8383cf1077",
   }),
   samplePost({
     title: "[Scheduled: Arbitration week recap]",
@@ -857,7 +859,7 @@ let demoPosts: Post[] = [
     publishedAt: null,
     type: "announcement",
     categories: ["firm_news"],
-    practiceAreas: ["a-disputes"],
+    practiceAreas: ["6abbcc2311fbbe763d07ae9b"],
     draftState: {
       hasDraft: true,
       savedAt: daysAgo(0),
@@ -865,33 +867,64 @@ let demoPosts: Post[] = [
       scheduledFor: daysAgo(-3, 9),
     },
   }),
-  live("Double Allocation of Land: Conflicting Titles", 28),
-  live("18th Annual Business Luncheon", 36, {
-    type: "event",
-    categories: ["events"],
-    author: null,
-    event: {
-      startsAt: daysAgo(-14, 12),
-      endsAt: daysAgo(-14, 16),
-      venue: "Eko Hotel, Victoria Island, Lagos",
-      registrationUrl: "https://example.com/register",
-      closeRegistration: true,
-    },
-  }),
-  live("Rules for Mobile Virtual Network Operations", 43, {
-    practiceAreas: ["a-corporate"],
-  }),
-  live("Content Distribution in the Digital Age", 57, {
-    practiceAreas: ["a-ip"],
-  }),
-  live("Ranked in Chambers Global 2026", 60, {
-    type: "announcement",
-    categories: ["firm_news"],
-    author: null,
-  }),
 ];
 
+/** Live post types the admin knows; anything else reads as an article. */
+const liveType = (type: string): PostType => (type in POST_TYPES ? (type as PostType) : "article");
+
+/**
+ * Demo mode: every post on the live site (published, newest first) after the sample drafts that show the
+ * review and scheduling steps. Read once; the text of a post is read when it's opened.
+ */
+let livePostsLoaded: Promise<void> | null = null;
+function loadLivePosts() {
+  livePostsLoaded ??= livePosts().then((live) => {
+    if (!live?.length) return;
+    const samples: Post[] = [];
+    const published = live.map((item) => {
+      const person = item.author?.type === "person" ? item.author.person : null;
+      const post = samplePost({
+        id: item.id,
+        slug: item.slug,
+        title: item.title,
+        excerpt: item.excerpt,
+        body: null,
+        type: liveType(item.type),
+        categories: item.categories ?? [],
+        practiceAreas: (item.practiceAreas ?? []).map((area) => area.id),
+        author: person?.id ?? null,
+        authorName: person ? null : (item.author?.name ?? null),
+        publishedAt: item.publishedAt,
+        updatedAt: item.publishedAt,
+        showOnHome: !!item.featured,
+        coverImage: item.coverImage?.url ?? null,
+      });
+      if (item.coverImage?.url) {
+        post._expanded = {
+          // The small copy: the originals are too big to show quickly.
+          [item.coverImage.url]: {
+            kind: "media",
+            url: item.coverImage.sizes?.md ?? item.coverImage.url,
+            alt: item.coverImage.alt ?? item.title,
+          },
+        };
+      }
+      return post;
+    });
+    demoPosts = [...samples, ...published];
+  });
+  return livePostsLoaded;
+}
+
+/** The text of a live post, read the first time it's opened. */
+async function loadLiveBody(post: Post) {
+  if (post.body !== null || post.slug === "sample") return;
+  const full = await publicData<{ body?: string | null }>(`/insights/${encodeURIComponent(post.slug)}`);
+  post.body = full?.body ?? "";
+}
+
 async function demoList(query: PostQuery): Promise<PostPage> {
+  await loadLivePosts();
   await demoDelay();
   const needle = (query.q ?? "").toLowerCase();
   const posts = demoPosts.filter((post) => {
@@ -904,7 +937,12 @@ async function demoList(query: PostQuery): Promise<PostPage> {
     if (query.filter === "draft") return post.status === "draft";
     return stageOf(post) === query.filter;
   });
-  return { posts: structuredClone(posts), total: posts.length, pages: 1 };
+  const page = Math.max(1, query.page || 1);
+  return {
+    posts: structuredClone(posts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)),
+    total: posts.length,
+    pages: Math.max(1, Math.ceil(posts.length / PAGE_SIZE)),
+  };
 }
 
 async function demoChange(id: string, change: (post: Post) => void) {
