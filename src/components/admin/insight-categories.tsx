@@ -64,7 +64,7 @@ export function CategoriesView() {
         label="categories"
       />
       {data && (
-        <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">
+        <ul className="divide-y divide-black/[0.06] rounded-2xl border border-[#eceef2] bg-white">
           {categories.map((category, i) => (
             <li key={category.id} className="flex items-center gap-4 px-5 py-3">
               <button
@@ -85,7 +85,7 @@ export function CategoriesView() {
                 disabled={i === 0}
                 onClick={() => move(i, -1)}
                 aria-label={`Move ${category.name} up`}
-                className="rounded-md p-1 text-stone hover:bg-black/[0.05] disabled:opacity-30"
+                className="rounded-md p-1 text-stone hover:bg-[#eaecf0] disabled:opacity-30"
               >
                 <ArrowUp className="size-4" />
               </button>
@@ -94,7 +94,7 @@ export function CategoriesView() {
                 disabled={i === categories.length - 1}
                 onClick={() => move(i, 1)}
                 aria-label={`Move ${category.name} down`}
-                className="rounded-md p-1 text-stone hover:bg-black/[0.05] disabled:opacity-30"
+                className="rounded-md p-1 text-stone hover:bg-[#eaecf0] disabled:opacity-30"
               >
                 <ArrowDown className="size-4" />
               </button>
@@ -208,7 +208,7 @@ function CategoryDialog({
           className={textareaClass}
         />
       </Field>
-      <div className="mt-4 rounded-xl border border-black/10">
+      <div className="mt-4 rounded-xl border border-[#e4e7ec]">
         <ToggleRow
           label="Show in the Insights menu"
           checked={showInMenu}

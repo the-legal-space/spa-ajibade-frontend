@@ -7,6 +7,7 @@ import {
   type Editable,
   type Page,
 } from "@/lib/admin/api";
+import { liveJobs, livePage } from "@/lib/admin/demo-live";
 import { DEMO, daysAgo, demoDelay, demoId } from "@/lib/admin/demo";
 import { listAreas } from "@/lib/admin/directory";
 import { listPickOptions, type PickOption } from "@/lib/admin/pick-options";
@@ -95,6 +96,7 @@ export async function listOpenings(): Promise<Openings> {
   ]);
   const areaOptions = areas.map((a) => ({ id: a.id, name: a.title }));
   if (DEMO) {
+    await loadLiveCareers();
     await demoDelay();
     return {
       jobs: structuredClone(demoJobs),
@@ -284,6 +286,20 @@ export async function getCvLink(id: string) {
   return data.url;
 }
 
+/** Demo mode: the roles the live site lists (none open today) and its "no openings" message. Read once. */
+let liveCareersLoaded: Promise<void> | null = null;
+function loadLiveCareers() {
+  liveCareersLoaded ??= Promise.all([
+    liveJobs(),
+    livePage<{ jobsSection?: { emptyState?: NoOpenings | null } }>("careers"),
+  ]).then(([jobs, page]) => {
+    if (jobs) demoJobs = jobs.map((job) => sampleJob({ id: job.id, title: job.title, office: job.office ?? "Lagos" }));
+    const empty = page?.jobsSection?.emptyState;
+    if (empty) demoNoOpenings = { ...BLANK, ...empty };
+  });
+  return liveCareersLoaded;
+}
+
 // --- Demo records ------------------------------------------------------------------------------------------
 
 const sampleJob = (values: Partial<Job>): Job => ({
@@ -299,7 +315,7 @@ const sampleJob = (values: Partial<Job>): Job => ({
   ...values,
 });
 let demoJobs: Job[] = [
-  sampleJob({ title: "Associate, Tax", practiceArea: "a-tax" }),
+  sampleJob({ title: "Associate, Tax", practiceArea: "6abbcc2311fbbe763d07aea3" }),
   sampleJob({
     title: "Trainee (NYSC)",
     office: "Abuja",

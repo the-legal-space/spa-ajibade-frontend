@@ -1,5 +1,6 @@
 "use client";
 
+import { useTrailTitle } from "@/components/admin/trail";
 import { useEffect, useState } from "react";
 import { Check, Download, ExternalLink, Plus, Search, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -33,8 +34,8 @@ import {
 import { listUsers, type TeamUser } from "@/lib/admin/team";
 import { LinkInput } from "@/components/admin/link-picker";
 import { MediaRow } from "@/components/admin/media-picker";
+import { SETTINGS_AREAS } from "@/components/admin/settings";
 import {
-  BackLink,
   Button,
   Card,
   CheckRow,
@@ -52,19 +53,15 @@ import {
   fmtDate,
   inputClass,
   lagosDay,
+  textareaClass,
   useAsync,
   useToast,
 } from "@/components/admin/ui";
 
 function SettingsHeader({ title, meta, actions }: { title: string; meta?: string; actions?: React.ReactNode }) {
-  return (
-    <>
-      <BackLink href="/admin/settings/">Site settings</BackLink>
-      <div className="mt-4">
-        <PageHeader title={title} chip={<CountChip>Settings</CountChip>} meta={meta} actions={actions} />
-      </div>
-    </>
-  );
+  useTrailTitle(title);
+  const icon = SETTINGS_AREAS.find((a) => a.title === title)?.icon;
+  return <PageHeader title={title} icon={icon} chip={<CountChip>Site settings</CountChip>} meta={meta} actions={actions} />;
 }
 
 /** General, plus the search defaults for pages without their own title and description. */
@@ -91,19 +88,19 @@ export function GeneralSettings() {
 
   const field = (k: "siteName" | "tagline" | "title" | "description", label: string, max: number, hint?: string) =>
     g && (
-      <label className="block px-4 py-3">
-        <span className="flex justify-between text-sm text-stone">
+      <label className="mt-4 block first:mt-0">
+        <span className="flex justify-between text-sm font-medium">
           {label}
           {g[k].length > max * 0.8 && (
-            <span>
+            <span className="font-normal text-stone">
               {g[k].length} of {max}
             </span>
           )}
         </span>
         {k === "description" ? (
-          <textarea value={g[k]} rows={2} maxLength={max} onChange={(e) => setG({ ...g, [k]: e.target.value })} className="mt-1 w-full resize-y bg-transparent text-[15px] leading-6 outline-none" />
+          <textarea value={g[k]} rows={3} maxLength={max} onChange={(e) => setG({ ...g, [k]: e.target.value })} className={cn(textareaClass, "mt-1.5 resize-y")} />
         ) : (
-          <input value={g[k]} maxLength={max} onChange={(e) => setG({ ...g, [k]: e.target.value })} className="mt-1 w-full bg-transparent text-[15px] outline-none" />
+          <input value={g[k]} maxLength={max} onChange={(e) => setG({ ...g, [k]: e.target.value })} className={cn(inputClass, "mt-1.5")} />
         )}
         {hint && <span className="mt-1 block text-xs text-stone">{hint}</span>}
       </label>
@@ -122,28 +119,30 @@ export function GeneralSettings() {
       />
       <LoadState loading={loading} error={error} onRetry={reload} label="settings" />
       {g && (
-        <div className="mt-7 max-w-2xl space-y-6">
-          <Card title="Site">
-            {field("siteName", "Site name", 160, "Shown in link previews and the footer.")}
-            {field("tagline", "Tagline", 300)}
-          </Card>
+        <div className="mt-4 space-y-4">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+              <h2 className="mb-4 text-sm font-semibold">The firm</h2>
+              {field("siteName", "Site name", 160, "Shown in link previews and the footer.")}
+              {field("tagline", "Tagline", 300)}
+            </section>
+            <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+              <h2 className="mb-1 text-sm font-semibold">What Google shows</h2>
+              <p className="mb-4 text-xs text-stone">For pages without their own title and description. Fill in both, or leave both empty.</p>
+              {field("title", "Page title", 120)}
+              {field("description", "Description", 300, "About 150 characters.")}
+              <div className="mt-4 rounded-xl bg-[#f9fafb] p-4">
+                <p className="text-xs text-stone">spaajibade.com</p>
+                <p className="text-[17px] text-[#1a0dab]">{g.title || g.siteName}</p>
+                <p className="text-sm text-ink-700">{g.description || g.tagline}</p>
+              </div>
+            </section>
+          </div>
           <Card title="Pictures">
             <MediaRow label="Logo" hint="The firm's logo is built in" value={g.logo} onChange={(logo) => setG({ ...g, logo })} />
             <MediaRow label="Favicon" hint="The small square picture in the browser tab" value={g.favicon} onChange={(favicon) => setG({ ...g, favicon })} />
             <MediaRow label="Share picture" hint="Shows when a page without its own is shared" value={g.shareImage} onChange={(shareImage) => setG({ ...g, shareImage })} />
           </Card>
-          <Card title="Search defaults" note="Used when a page has no title or description of its own. Fill in both, or leave both empty.">
-            {field("title", "Page title", 120)}
-            {field("description", "Description", 300, "About 150 characters. Shown under the link in Google.")}
-          </Card>
-          <section>
-            <h2 className="mb-2 text-sm font-semibold">Google preview</h2>
-            <div className="rounded-xl border border-black/10 bg-white p-4">
-              <p className="text-xs text-stone">spaajibade.com</p>
-              <p className="text-[17px] text-[#1a0dab]">{g.title || g.siteName}</p>
-              <p className="text-sm text-ink-700">{g.description || g.tagline}</p>
-            </div>
-          </section>
         </div>
       )}
       {toast}
@@ -185,7 +184,7 @@ export function NotificationSettings() {
     <div>
       <SettingsHeader
         title="Notifications"
-        meta="Who hears about bookings, messages and posts to review"
+        meta="Who is told about new bookings and messages"
         actions={
           <Button variant="primary" disabled={!dirty || busy} onClick={save}>
             {busy ? "Saving…" : "Save"}
@@ -194,8 +193,9 @@ export function NotificationSettings() {
       />
       <LoadState loading={loading} error={error} onRetry={reload} label="notifications" />
       {list && data && (
-        <div className="mt-7 grid items-start gap-6 lg:grid-cols-2">
-          {list.map((n) => (
+        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+          {/* "Posts sent for review" is kept as the server has it but not shown: posts aren't reviewed in the admin. */}
+          {list.filter((n) => n.id !== "reviews").map((n) => (
             <RouteCard key={n.id} item={n} users={data.users} onChange={(route) => change(n.id, route)} onAdd={() => setAdding(n)} />
           ))}
         </div>
@@ -259,9 +259,9 @@ function AddPersonDialog({ title, users, onClose, onAdd }: { title: string; user
   return (
     <Dialog title={title} onClose={onClose}>
       {users.length > 0 && (
-        <div className="max-h-[38vh] divide-y divide-black/[0.06] overflow-y-auto rounded-xl border border-black/10">
+        <div className="max-h-[38vh] divide-y divide-black/[0.06] overflow-y-auto rounded-xl border border-[#e4e7ec]">
           {users.map((u) => (
-            <button key={u.id} type="button" onClick={() => onAdd({ user: u.id })} className="flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left text-[15px] hover:bg-black/[0.03]">
+            <button key={u.id} type="button" onClick={() => onAdd({ user: u.id })} className="flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left text-[15px] hover:bg-[#f5f7fa]">
               {u.name}
               <span className="truncate text-xs text-stone">{u.email}</span>
             </button>
@@ -307,10 +307,10 @@ export function RedirectSettings() {
       />
       <LoadState loading={loading} error={error} onRetry={reload} label="redirects" />
       {data && (
-        <div className="mt-7">
+        <div className="mt-4">
           <Table head={["Old link", "Goes to", "Used", "Added", ""]}>
             {list.map((r) => (
-              <tr key={r.id} className="border-b border-black/[0.06] last:border-0">
+              <tr key={r.id} className="border-b border-[#f0f2f5] last:border-0">
                 <td className="max-w-[260px] truncate py-3.5 pl-5 pr-4 font-medium" title={r.from}>
                   {r.from}
                 </td>
@@ -410,13 +410,13 @@ export function LegalSettings() {
   return (
     <div>
       <SettingsHeader title="Legal pages" meta="Terms of Service and Privacy Policy" />
-      <div className="mt-7 max-w-2xl space-y-6">
+      <div className="mt-4 space-y-4">
         <Card title="Pages" note={<>Edit them in <Link href="/admin/legal/" className="underline hover:opacity-70">Terms &amp; Privacy</Link>.</>}>
           {[
             ["Terms of Service", "/terms/"],
             ["Privacy Policy", "/privacy/"],
           ].map(([label, href]) => (
-            <a key={href} href={href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
+            <a key={href} href={href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-[#f5f7fa]">
               {label}
               <span className="flex items-center gap-1.5 text-sm text-stone">
                 spaajibade.com{href} <ExternalLink className="size-3.5" aria-hidden />
@@ -445,7 +445,7 @@ export function IntegrationSettings() {
       <SettingsHeader title="Integrations" meta={data ? `${list.filter((i) => i.connected).length} of ${list.length} connected` : undefined} />
       <LoadState loading={loading} error={error} onRetry={reload} label="integrations" />
       {data && (
-        <Card className="mt-7 max-w-2xl" note="These are connected by the website team, not from here.">
+        <Card className="mt-4" note="These are connected by the website team, not from here.">
           {list.map((i) => (
             <div key={i.id} className="flex items-center justify-between gap-4 px-4 py-4">
               <span className="min-w-0">
@@ -482,11 +482,11 @@ export function ExportSettings() {
   return (
     <div>
       <SettingsHeader title="Export and backup" meta="Download all content" />
-      <div className="mt-7 max-w-2xl space-y-6">
-        <Card title="What's in the file" note="One JSON file. No client, subscriber or staff details are in it: export those from Bookings and Subscribers.">
+      <div className="mt-4 space-y-4">
+        <Card title="What's in the file" note="One JSON file. No client, subscriber or staff details are in it: export those from Subscribers.">
           {parts.map((p) => (
             <p key={p} className="flex items-center gap-2 px-4 py-3 text-[15px]">
-              <Check className="size-4 text-stone" aria-hidden /> {p}
+              <Check className="size-4 text-success" aria-hidden /> {p}
             </p>
           ))}
         </Card>
@@ -549,7 +549,7 @@ export function PrivacySettings() {
   return (
     <div>
       <SettingsHeader title="Privacy and data" meta="One person's data, how long things are kept, and the log (NDPA 2023)" />
-      <div className="mt-7 max-w-2xl space-y-6">
+      <div className="mt-4 space-y-4">
         <section>
           <h2 className="mb-2 text-sm font-semibold">Find one person&apos;s data</h2>
           <form
@@ -759,10 +759,10 @@ export function TrashSettings() {
       <SettingsHeader title="Trash" meta="Deleted items are kept for 30 days, then removed for good" />
       <LoadState loading={loading} error={error} onRetry={reload} label="Trash" />
       {data && (
-        <div className="mt-7">
+        <div className="mt-4">
           <Table head={["Item", "Deleted", "Kept for", ""]}>
             {list.map((t) => (
-              <tr key={t.id} className="border-b border-black/[0.06] last:border-0">
+              <tr key={t.id} className="border-b border-[#f0f2f5] last:border-0">
                 <td className="py-3.5 pl-5 pr-4 font-medium">{t.label}</td>
                 <td className="whitespace-nowrap px-4 py-3.5 text-stone">
                   By {t.deletedBy} · {fmtAgo(t.deletedAt)}

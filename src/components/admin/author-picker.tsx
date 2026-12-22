@@ -75,7 +75,7 @@ export function AuthorRows({
                 )
               }
               aria-label={`Remove ${bylineText(person, refs)}`}
-              className="rounded-md p-0.5 text-stone hover:bg-black/[0.05]"
+              className="rounded-md p-0.5 text-stone hover:bg-[#eaecf0]"
             >
               <X className="size-3.5" />
             </button>
@@ -86,7 +86,7 @@ export function AuthorRows({
         <button
           type="button"
           onClick={() => setPicking("co")}
-          className="block w-full px-4 py-2.5 text-left text-sm text-stone hover:bg-black/[0.02] hover:text-ink"
+          className="block w-full px-4 py-2.5 text-left text-sm text-stone hover:bg-[#f5f7fa] hover:text-ink"
         >
           + Add a co-author
         </button>
@@ -141,7 +141,7 @@ function AuthorDialog({
   }
 
   const row =
-    "flex w-full items-center justify-between gap-4 rounded-lg px-2 py-2 text-left text-[15px] hover:bg-black/[0.05]";
+    "flex w-full items-center justify-between gap-4 rounded-lg px-2 py-2 text-left text-[15px] hover:bg-[#eaecf0]";
   return (
     <Dialog title="Who wrote it?" onClose={onClose} wide>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -284,7 +284,7 @@ export function NewGuestDialog({
           className={inputClass}
         />
       </Field>
-      <div className="mt-4 rounded-xl border border-black/10">
+      <div className="mt-4 rounded-xl border border-[#e4e7ec]">
         <MediaRow label="Photo (optional)" value={photo} onChange={setPhoto} />
       </div>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}

@@ -166,7 +166,7 @@ export function PublishDialog({
         old version from Version history.
       </p>
       {changes.length > 0 && (
-        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           {changes.map(([k, v], i) => (
             <div key={i} className="px-4 py-2.5 text-sm">
               <span className="block font-medium">{k}</span>
@@ -179,7 +179,7 @@ export function PublishDialog({
       <div
         className={cn(
           "mt-4 rounded-xl px-4 py-3 text-sm",
-          issues.length ? "bg-amber-50 text-amber-900" : "bg-black/[0.03]",
+          issues.length ? "bg-amber-50 text-amber-900" : "bg-[#f9fafb]",
         )}
       >
         <p className="flex items-center gap-2 font-medium">
@@ -419,7 +419,7 @@ export function HistoryDialog({
     >
       {!pick ? (
         page.versions.length ? (
-          <ul className="divide-y divide-black/[0.06] rounded-xl border border-black/10">
+          <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
             {page.versions.map((v, i) => (
               <li
                 key={v.id}
@@ -456,7 +456,7 @@ export function HistoryDialog({
           {diff.map((d, i) => (
             <li
               key={i}
-              className="rounded-xl border border-black/10 p-3 text-sm"
+              className="rounded-xl border border-[#e4e7ec] p-3 text-sm"
             >
               <p className="font-medium">
                 {d.section} · {d.field}

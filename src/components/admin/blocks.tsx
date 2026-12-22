@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTrailTitle } from "@/components/admin/trail";
 import { useEffect, useState } from "react";
 import {
   ArrowDown,
@@ -25,6 +26,7 @@ import {
   deleteFaq,
   getAnnouncement,
   getContactDirectory,
+  getFooterOffices,
   getSimpleBlock,
   getSystemPages,
   listBlocks,
@@ -48,8 +50,8 @@ import {
 import { FaqDialog } from "@/components/admin/faq-dialog";
 import { FieldList } from "@/components/admin/field-input";
 import { LinkInput } from "@/components/admin/link-picker";
+import { SocialIcon } from "@/components/ui/social-icons";
 import {
-  BackLink,
   Button,
   Card,
   ConfirmPublish,
@@ -84,7 +86,7 @@ const ICONS: Record<string, typeof Layers> = {
   booking: Calendar,
 };
 
-/** Library › Shared blocks: the ten pieces that show on many pages. One edit updates every page. */
+/** Library › Shared blocks: the pieces that show on many pages. One edit updates every page. */
 export function BlocksView() {
   const { data, error, loading, reload } = useAsync(listBlocks, [], "blocks");
   return (
@@ -101,39 +103,38 @@ export function BlocksView() {
         label="shared blocks"
       />
       {data && (
-        <ul className="mt-7 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-4 grid gap-4 lg:grid-cols-2">
           {data.map((b) => {
             const Icon = ICONS[b.slug] ?? Layers;
             return (
               <li key={b.slug}>
                 <Link
                   href={`/admin/blocks/${b.slug}/`}
-                  className="flex h-full items-start gap-4 rounded-xl border border-black/10 bg-white p-5 hover:border-black/25"
+                  className="group flex h-full items-center gap-4 rounded-2xl border border-[#eceef2] bg-white p-4 transition-colors hover:border-cobalt/40"
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-black/[0.05]">
-                    <Icon className="size-4" aria-hidden />
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+                    <Icon className="size-5" strokeWidth={1.7} aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2 font-semibold">
-                      {b.title}
-                      <span
-                        className={cn(
-                          "text-[11px] font-medium",
-                          b.state === "live" ? "text-ink" : "text-stone",
-                        )}
-                      >
-                        {b.state}
+                    <span className="flex items-center gap-2">
+                      <span className="text-[16px] font-semibold">
+                        {b.title}
                       </span>
+                      {b.state === "live" ? (
+                        <StatusPill tone="dot">Live</StatusPill>
+                      ) : (
+                        <StatusPill tone="outline">Off</StatusPill>
+                      )}
                     </span>
-                    <span className="mt-1 block text-[15px] leading-6 text-ink-700">
+                    <span className="mt-1 block text-[14px] leading-6 text-[#475467]">
                       {b.text}
                     </span>
-                    <span className="mt-1 block text-xs text-stone">
+                    <span className="mt-0.5 block text-xs text-stone">
                       {b.meta}
                     </span>
                   </span>
                   <ChevronRight
-                    className="size-4 shrink-0 text-stone"
+                    className="size-4 shrink-0 text-stone transition-transform group-hover:translate-x-0.5"
                     aria-hidden
                   />
                 </Link>
@@ -146,7 +147,7 @@ export function BlocksView() {
   );
 }
 
-/** Header shared by every block editor: back link, title, "Shared" chip and the actions. */
+/** Header shared by every block editor: title, "Shared" chip, where it shows and the actions. */
 export function BlockHeader({
   slug,
   actions,
@@ -157,25 +158,42 @@ export function BlockHeader({
   meta?: string;
 }) {
   const b = BLOCKS.find((x) => x.slug === slug);
+  useTrailTitle(b?.title);
   return (
-    <>
-      <BackLink href="/admin/blocks/">Shared blocks</BackLink>
-      <div className="mt-4">
-        <PageHeader
-          title={b?.title ?? "Block"}
-          chip={<CountChip>Shared</CountChip>}
-          meta={meta ?? b?.meta}
-          actions={actions}
-        />
-      </div>
-    </>
+    <PageHeader
+      title={b?.title ?? "Block"}
+      icon={ICONS[slug]}
+      chip={<CountChip>Shared</CountChip>}
+      meta={meta ?? b?.meta}
+      actions={actions}
+    />
   );
 }
 
-/** Top bar, Site search, Newsletter signup and Closing banner: a few text fields each. */
+/** The networks in the order the site shows their icons. */
+const SOCIAL_KEYS = [
+  "instagram",
+  "facebook",
+  "x",
+  "linkedin",
+  "youtube",
+] as const;
+type SocialKey = (typeof SOCIAL_KEYS)[number];
+const isSocial = (key: string): key is SocialKey =>
+  (SOCIAL_KEYS as readonly string[]).includes(key);
+
+/** Top bar, Newsletter signup and Closing banner: a few text fields each. */
 export function SimpleBlockEditor({ slug }: { slug: string }) {
   const { data, setData, error, loading, reload } = useAsync(
     () => getSimpleBlock(slug),
+    [slug],
+  );
+  // The top bar shows the Lagos office email from Footer and offices when there is one.
+  const offices = useAsync(
+    () =>
+      slug === "top-bar"
+        ? getFooterOffices().catch(() => null)
+        : Promise.resolve(null),
     [slug],
   );
   const [draft, setDraft] = useState<SimpleBlock | null>(null);
@@ -197,6 +215,36 @@ export function SimpleBlockEditor({ slug }: { slug: string }) {
       showToast(errorText(err));
     }
   }
+
+  const set = (key: string, value: string) =>
+    draft &&
+    setDraft({
+      ...draft,
+      fields: draft.fields.map((x) => (x.key === key ? { ...x, value } : x)),
+    });
+  const value = (key: string) =>
+    draft?.fields.find((f) => f.key === key)?.value ?? "";
+  const lagosEmail =
+    offices.data?.find((o) => /lagos/i.test(o.name))?.email || "";
+
+  const input = (f: SimpleBlock["fields"][number], extraHint?: string) => (
+    <Field key={f.key} label={f.label} hint={extraHint ?? f.hint}>
+      {f.long ? (
+        <textarea
+          value={f.value}
+          rows={2}
+          onChange={(e) => set(f.key, e.target.value)}
+          className={cn(textareaClass, "resize-y px-3")}
+        />
+      ) : (
+        <input
+          value={f.value}
+          onChange={(e) => set(f.key, e.target.value)}
+          className={inputClass}
+        />
+      )}
+    </Field>
+  );
 
   return (
     <div>
@@ -225,45 +273,56 @@ export function SimpleBlockEditor({ slug }: { slug: string }) {
         onRetry={reload}
         label="the block"
       />
-      {draft && (
-        <Card className="mt-7 max-w-2xl">
-          {draft.fields.map((f, i) => (
-            <label key={f.key} className="block px-4 py-3">
-              <span className="block text-sm text-stone">{f.label}</span>
-              {f.long ? (
-                <textarea
-                  value={f.value}
-                  rows={2}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      fields: draft.fields.map((x, j) =>
-                        j === i ? { ...x, value: e.target.value } : x,
-                      ),
-                    })
-                  }
-                  className="mt-1 w-full resize-y bg-transparent text-[15px] leading-6 outline-none"
-                />
-              ) : (
-                <input
-                  value={f.value}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      fields: draft.fields.map((x, j) =>
-                        j === i ? { ...x, value: e.target.value } : x,
-                      ),
-                    })
-                  }
-                  className="mt-1 w-full bg-transparent text-[15px] outline-none"
-                />
-              )}
-              {f.hint && (
-                <span className="mt-1 block text-xs text-stone">{f.hint}</span>
-              )}
-            </label>
-          ))}
-        </Card>
+      {draft && slug === "top-bar" && (
+        <div className="mt-4 space-y-4">
+          <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+            <p className="text-sm font-semibold">How it looks on the site</p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3.5 text-[13px] font-medium text-white">
+              <p className="min-w-0 truncate">
+                {value("phone")}
+                {value("phone") && (lagosEmail || value("email")) && (
+                  <span className="px-1.5 text-white/60">|</span>
+                )}
+                {lagosEmail || value("email")}
+              </p>
+              <ul className="flex items-center gap-5 text-[#e4e7ec]">
+                {SOCIAL_KEYS.map((k) => (
+                  <li key={k} className={cn(!value(k) && "opacity-30")}>
+                    <SocialIcon name={k} className="size-[18px]" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+              <h2 className="mb-4 text-sm font-semibold">Phone and email</h2>
+              {draft.fields
+                .filter((f) => !isSocial(f.key))
+                .map((f) =>
+                  input(
+                    f,
+                    f.key === "email" && lagosEmail
+                      ? `The top bar shows the Lagos office email (${lagosEmail}) from Footer and offices. This one is used when that is empty.`
+                      : undefined,
+                  ),
+                )}
+            </section>
+            <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+              <h2 className="mb-4 text-sm font-semibold">Social icons</h2>
+              {draft.fields.filter((f) => isSocial(f.key)).map((f) => input(f))}
+              <p className="mt-3 text-xs text-stone">
+                The same icons show in the footer. Leave one empty and its icon
+                still shows, but does not link anywhere.
+              </p>
+            </section>
+          </div>
+        </div>
+      )}
+      {draft && slug !== "top-bar" && (
+        <section className="mt-4 rounded-2xl border border-[#eceef2] bg-white p-4">
+          {draft.fields.map((f) => input(f))}
+        </section>
       )}
       {confirm && (
         <ConfirmPublish
@@ -436,7 +495,7 @@ export function ContactDirectoryEditor() {
         <Card
           title="Named inboxes"
           note="Pages and forms pick from this list."
-          className="mt-7 max-w-2xl"
+          className="mt-4"
         >
           {list.map((entry, index) => (
             <div key={entry.key} className="flex items-center gap-3 px-4 py-3">
@@ -708,7 +767,7 @@ export function SystemPagesEditor() {
         <Card
           title="System page copy"
           note="The public fallback remains in place until a value is set."
-          className="mt-7 max-w-3xl"
+          className="mt-4"
         >
           <div className="p-4">
             <FieldList fields={fields} onChange={changeFields} />
@@ -771,12 +830,12 @@ export function FaqsEditor() {
         label="FAQs"
       />
       {data && (
-        <div className="mt-7">
+        <div className="mt-4">
           <Table head={["Question", "Shows on", "Status", ""]}>
             {faqs.map((f) => (
               <tr
                 key={f.id}
-                className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
+                className="border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]"
               >
                 <td className="py-4 pl-5 pr-4 font-medium">
                   <button
@@ -927,121 +986,129 @@ export function AnnouncementEditor() {
         label="the announcement bar"
       />
       {a && (
-        <div className="mt-7 grid gap-8 lg:grid-cols-2">
-          <div>
-            <p className="mb-2 text-sm font-semibold">Live preview</p>
-            <div className="overflow-hidden rounded-xl border border-black/10 bg-white">
+        <div className="mt-4 space-y-4">
+          <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+            <p className="text-sm font-semibold">How it looks on the site</p>
+            <div className="mt-3 overflow-hidden rounded-xl border border-[#eceef2]">
               {a.enabled ? (
                 <div
                   className={cn(
-                    "flex items-center justify-between gap-3 px-4 py-2.5 text-[13px] text-white",
+                    "flex items-center justify-center gap-3 px-4 py-2.5 text-[13px] text-white",
                     a.colour === "black" ? "bg-ink" : "bg-card-blue",
                   )}
                 >
-                  <span>{a.text}</span>
+                  <span className="min-w-0">{a.text}</span>
                   <span className="shrink-0 underline">{a.linkLabel}</span>
-                  {a.dismissible && <span aria-hidden>×</span>}
+                  {a.dismissible && (
+                    <span aria-hidden className="ml-auto">
+                      ×
+                    </span>
+                  )}
                 </div>
               ) : (
-                <p className="bg-black/[0.03] px-4 py-2.5 text-[13px] text-stone">
-                  The bar is off.
+                <p className="border-b border-dashed border-[#d0d5dd] bg-[#f9fafb] px-4 py-2.5 text-center text-[13px] text-stone">
+                  The bar is off, so visitors don&rsquo;t see it. Turn on
+                  &ldquo;Show the bar&rdquo; below.
                 </p>
               )}
-              <div className="px-4 py-6">
-                <p className="text-xs text-stone">SITE HEADER</p>
-                <p className="mt-2 font-semibold">[Page content]</p>
+              <div className="bg-ink/95 px-4 py-2 text-[12px] text-white/70">
+                Top bar · phone, email and social icons
+              </div>
+              <div className="px-4 py-3 text-[13px] text-stone">
+                Header and menu, then the page
               </div>
             </div>
-          </div>
-          <div className="space-y-6">
-            <Card title="Message">
-              <label className="block px-4 py-3">
-                <span className="text-sm text-stone">Text</span>
+          </section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-2xl border border-[#eceef2] bg-white p-4">
+              <h2 className="mb-4 text-sm font-semibold">Message</h2>
+              <Field label="Text">
                 <textarea
                   value={a.text}
                   rows={2}
                   onChange={(e) => setA({ ...a, text: e.target.value })}
-                  className="mt-1 w-full resize-y bg-transparent text-[15px] leading-6 outline-none"
+                  className={cn(textareaClass, "resize-y")}
                 />
-              </label>
-              <label className="block px-4 py-3">
-                <span className="text-sm text-stone">Link label</span>
+              </Field>
+              <Field label="Link label">
                 <input
                   value={a.linkLabel}
                   onChange={(e) => setA({ ...a, linkLabel: e.target.value })}
-                  className="mt-1 w-full bg-transparent text-[15px] outline-none"
+                  className={inputClass}
                 />
-              </label>
-              <div className="px-4 py-3">
+              </Field>
+              <div className="mt-4">
                 <LinkInput
                   label="Link goes to"
                   value={a.linkTo}
                   onChange={(linkTo) => setA({ ...a, linkTo })}
                 />
               </div>
-            </Card>
-            <Card
-              title="When"
-              note={
-                invalid ? (
-                  <span className="text-danger">
-                    The end must be after the start.
+            </section>
+            <div className="space-y-4">
+              <Card
+                title="When"
+                note={
+                  invalid ? (
+                    <span className="text-danger">
+                      The end must be after the start.
+                    </span>
+                  ) : (
+                    "It hides itself at the end date."
+                  )
+                }
+              >
+                <ToggleRow
+                  label="Show the bar"
+                  checked={a.enabled}
+                  onChange={(v) => setA({ ...a, enabled: v })}
+                />
+                <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
+                  Starts
+                  <input
+                    type="datetime-local"
+                    value={a.starts}
+                    onChange={(e) => setA({ ...a, starts: e.target.value })}
+                    className="bg-transparent text-right text-stone outline-none"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
+                  Ends
+                  <input
+                    type="datetime-local"
+                    value={a.ends}
+                    onChange={(e) => setA({ ...a, ends: e.target.value })}
+                    className="bg-transparent text-right text-stone outline-none"
+                  />
+                </label>
+              </Card>
+              <Card title="Style">
+                <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
+                  Colour
+                  <span className="flex rounded-lg bg-[#f2f4f7] p-0.5 text-sm">
+                    {(["black", "slate"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-pressed={a.colour === c}
+                        onClick={() => setA({ ...a, colour: c })}
+                        className={cn(
+                          "rounded-md px-3 py-1 capitalize hover:text-ink",
+                          a.colour === c && "bg-white shadow-sm",
+                        )}
+                      >
+                        {c}
+                      </button>
+                    ))}
                   </span>
-                ) : (
-                  "It hides itself at the end date."
-                )
-              }
-            >
-              <ToggleRow
-                label="Show the bar"
-                checked={a.enabled}
-                onChange={(v) => setA({ ...a, enabled: v })}
-              />
-              <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-                Starts
-                <input
-                  type="datetime-local"
-                  value={a.starts}
-                  onChange={(e) => setA({ ...a, starts: e.target.value })}
-                  className="bg-transparent text-right text-stone outline-none"
+                </div>
+                <ToggleRow
+                  label="Let visitors close it"
+                  checked={a.dismissible}
+                  onChange={(v) => setA({ ...a, dismissible: v })}
                 />
-              </label>
-              <label className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-                Ends
-                <input
-                  type="datetime-local"
-                  value={a.ends}
-                  onChange={(e) => setA({ ...a, ends: e.target.value })}
-                  className="bg-transparent text-right text-stone outline-none"
-                />
-              </label>
-            </Card>
-            <Card title="Style">
-              <div className="flex items-center justify-between gap-4 px-4 py-3 text-[15px]">
-                Colour
-                <span className="flex rounded-lg bg-black/[0.05] p-0.5 text-sm">
-                  {(["black", "slate"] as const).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-pressed={a.colour === c}
-                      onClick={() => setA({ ...a, colour: c })}
-                      className={cn(
-                        "rounded-md px-3 py-1 capitalize hover:text-ink",
-                        a.colour === c && "bg-white shadow-sm",
-                      )}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </span>
-              </div>
-              <ToggleRow
-                label="Let visitors close it"
-                checked={a.dismissible}
-                onChange={(v) => setA({ ...a, dismissible: v })}
-              />
-            </Card>
+              </Card>
+            </div>
           </div>
         </div>
       )}

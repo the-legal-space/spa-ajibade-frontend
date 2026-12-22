@@ -90,7 +90,7 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-label={label}
         title={label}
-        className="relative flex size-9 items-center justify-center rounded-full text-ink-700 hover:bg-black/[0.05]"
+        className="relative flex size-9 items-center justify-center rounded-full text-ink-700 hover:bg-[#eaecf0]"
       >
         <Bell className="size-[18px]" aria-hidden />
         {unread > 0 && (
@@ -100,8 +100,8 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="fixed inset-x-4 top-16 z-30 rounded-xl border border-black/10 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[360px]">
-          <div className="flex items-center justify-between border-b border-black/10 px-4 py-3">
+        <div className="fixed inset-x-4 top-16 z-30 rounded-2xl border border-[#eceef2] bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[360px]">
+          <div className="flex items-center justify-between border-b border-[#e4e7ec] px-4 py-3">
             <p className="text-sm font-semibold">Notifications</p>
             {unread > 0 && (
               <button
@@ -120,13 +120,13 @@ export function NotificationBell() {
                 key={n.id}
                 type="button"
                 onClick={() => openNotice(n)}
-                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-black/[0.03]"
+                className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[#f5f7fa]"
               >
                 <span
                   aria-hidden
                   className={cn(
                     "mt-1.5 size-2 shrink-0 rounded-full",
-                    !n.read && "bg-card-blue",
+                    !n.read && "bg-cobalt",
                   )}
                 />
                 <span className="min-w-0 flex-1">

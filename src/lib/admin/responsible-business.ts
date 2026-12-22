@@ -6,6 +6,9 @@ import {
   type DraftState,
   type Editable,
 } from "@/lib/admin/api";
+import { liveStories, publicData } from "@/lib/admin/demo-live";
+import type { StoryDetail } from "@/lib/api/schemas";
+import { BUILT_IN_STORIES } from "@/lib/mock/csr-stories";
 import { DEMO, demoDelay, demoId } from "@/lib/admin/demo";
 import {
   readFields,
@@ -65,7 +68,7 @@ export const STORY_FIELDS: FieldDef[] = [
     required: true,
     hint: "The part after /responsible-business/",
   },
-  { key: "startDate", label: "Start date", type: "date" },
+  { key: "startDate", label: "Date", type: "date" },
   { key: "endDate", label: "End date", type: "date" },
   { key: "location", label: "Location", type: "text", max: 200 },
   { key: "summary", label: "Summary", type: "long", max: 500 },
@@ -74,7 +77,7 @@ export const STORY_FIELDS: FieldDef[] = [
   { key: "body", label: "Write-up", type: "rich" },
   {
     key: "gallery",
-    label: "Photo gallery",
+    label: "Photos",
     type: "rows",
     rowName: "Photo",
     columns: [
@@ -96,11 +99,18 @@ export const STORY_FIELDS: FieldDef[] = [
   },
   {
     key: "links",
-    label: "Links",
+    label: "Partner's website",
     type: "rows",
-    rowName: "Link",
+    rowName: "link",
+    hint: "The page on the partner's site about this activity. It's the Visit Website button.",
     columns: [
-      { key: "label", label: "Label", type: "text", required: true },
+      {
+        key: "label",
+        label: "Name shown",
+        type: "text",
+        required: true,
+        hint: "For example lagosfoodbank.org",
+      },
       { key: "url", label: "Address", type: "text", required: true },
     ],
   },
@@ -152,38 +162,22 @@ export const STORY_FIELDS: FieldDef[] = [
   { key: "seo.ogImage", label: "Picture when shared", type: "image" },
 ];
 
+// Only what the website shows for an activity. The record's other parts (causes, partners, impact figures…)
+// are left as they are when it's saved.
 const STORY_SECTION_KEYS: Record<string, string[]> = {
-  header: [
-    "title",
-    "startDate",
-    "endDate",
-    "location",
-    "causes",
-    "cover",
-    "summary",
-  ],
-  body: ["body"],
+  header: ["title", "startDate", "cover"],
   gallery: ["gallery"],
+  body: ["body"],
   videos: ["videos"],
   links: ["links"],
-  partners: ["partners"],
-  impact: ["impact"],
-  people: ["people"],
-  downloads: ["downloads"],
-  seo: ["seo.title", "seo.description", "seo.ogImage"],
 };
 
 const STORY_EMPTY_SUMMARIES: Record<string, string> = {
   header: "Not set yet",
-  body: "Empty",
   gallery: "No photos yet",
-  videos: "No videos yet",
-  links: "No links yet",
-  partners: "None",
-  impact: "None",
-  people: "None",
-  downloads: "None",
-  seo: "Not set yet",
+  body: "Empty",
+  videos: "No videos",
+  links: "No link yet",
 };
 
 const STORY_SECTION_META: {
@@ -191,24 +185,11 @@ const STORY_SECTION_META: {
   title: string;
   look: Section["look"];
 }[] = [
-  { id: "story-header", title: "Story header", look: "hero" },
+  { id: "story-header", title: "Title, date and picture", look: "hero" },
+  { id: "story-gallery", title: "Photos", look: "grid" },
   { id: "story-body", title: "Write-up", look: "text" },
-  { id: "story-gallery", title: "Photo gallery", look: "grid" },
   { id: "story-videos", title: "Videos", look: "grid" },
-  { id: "story-links", title: "Links", look: "list" },
-  {
-    id: "story-partners",
-    title: "Partner organisations",
-    look: "grid",
-  },
-  { id: "story-impact", title: "Impact figures", look: "list" },
-  { id: "story-people", title: "People involved", look: "grid" },
-  { id: "story-downloads", title: "Downloads", look: "list" },
-  {
-    id: "story-seo",
-    title: "Sharing and search",
-    look: "split",
-  },
+  { id: "story-links", title: "Partner's website", look: "list" },
 ];
 
 /** The story as the UI's section stack. The API still receives one flat story record. */
@@ -226,6 +207,17 @@ export function storySections(story: StoryDoc): Section[] {
     const section = makeSection(meta.id, meta.title, meta.look, fields, {
       state,
     });
+    if (key === "gallery" || key === "videos") {
+      const n = (key === "gallery" ? story.gallery : story.videos).length;
+      const word = key === "gallery" ? "photo" : "video";
+      section.summary = n ? `${n} ${word}${n === 1 ? "" : "s"}` : "";
+    } else if (key === "header" && story.startDate) {
+      section.summary = new Date(`${story.startDate.slice(0, 10)}T12:00:00`).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+    }
     if (!section.summary) {
       section.summary = STORY_EMPTY_SUMMARIES[key]!;
     }
@@ -322,8 +314,79 @@ let demoStories: StoryDoc[] = [
   ),
 ];
 
+/** Demo mode: the stories the live site has, in place of the samples. Read once. */
+let liveStoriesLoaded: Promise<void> | null = null;
+function loadLiveStories() {
+  liveStoriesLoaded ??= liveStories().then(async (live) => {
+    if (!live) return;
+    demoStories = await Promise.all(
+      live.map(async (story) => {
+        const full = await publicData<Partial<StoryDetail> & { id?: string }>(`/stories/${encodeURIComponent(story.slug)}`);
+        const doc = demoStory(full?.id ?? story.slug, story.title, story.slug, "", "");
+        return {
+          ...doc,
+          startDate: story.startDate ?? doc.startDate,
+          endDate: story.endDate,
+          location: story.location,
+          summary: story.summary,
+          cover: story.cover?.url ?? null,
+          causes: [],
+          partners: [],
+          impact: [],
+          body: full?.body ?? "",
+          publishedAt: story.startDate ? `${story.startDate}T09:00:00.000Z` : doc.publishedAt,
+          ...mediaOf(full ?? {}),
+        };
+      }),
+    );
+    // The site also shows the Lagos Food Bank activity from its own code until it's entered in the CMS.
+    for (const built of BUILT_IN_STORIES) {
+      if (demoStories.some((story) => story.slug === built.slug)) continue;
+      const doc = demoStory(`site-${built.slug}`, built.title, built.slug, "", "");
+      demoStories.push({
+        ...doc,
+        startDate: built.startDate,
+        location: built.location,
+        summary: built.summary,
+        causes: [],
+        partners: [],
+        impact: [],
+        body: built.body?.trim() ?? "",
+        publishedAt: `${built.startDate}T09:00:00.000Z`,
+        ...mediaOf(built),
+      });
+    }
+    demoStories.sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""));
+  });
+  return liveStoriesLoaded;
+}
+
+/** A public story's pictures, videos and links in the admin's shape: files by address, named in `_expanded`. */
+function mediaOf(story: Partial<StoryDetail>): Partial<StoryDoc> {
+  const expanded: Record<string, { kind: "media"; url: string; alt: string }> = {};
+  const file = (item: { url: string; alt?: string | null } | null | undefined) => {
+    if (!item?.url) return null;
+    const name = decodeURIComponent(item.url.split("/").pop() ?? "");
+    expanded[item.url] = { kind: "media", url: item.url, alt: item.alt || name };
+    return item.url;
+  };
+  return {
+    cover: file(story.cover),
+    gallery: (story.gallery ?? []).map((photo) => ({ image: file(photo.image)!, caption: photo.caption })),
+    videos: (story.videos ?? []).map((video) => ({
+      video: file(video.video),
+      url: video.url,
+      poster: file(video.poster),
+      caption: video.caption,
+    })),
+    links: story.links ?? [],
+    _expanded: expanded,
+  };
+}
+
 export async function listStories(query: StoryQuery = {}) {
   if (DEMO) {
+    await loadLiveStories();
     await demoDelay();
     const needle = query.q?.trim().toLowerCase() ?? "";
     const year = query.year ?? "";
@@ -350,6 +413,7 @@ export async function listStories(query: StoryQuery = {}) {
 
 export async function getStory(id: string) {
   if (DEMO) {
+    await loadLiveStories();
     await demoDelay();
     const story = demoStories.find((item) => item.id === id);
     if (!story) throw new Error("That story no longer exists.");

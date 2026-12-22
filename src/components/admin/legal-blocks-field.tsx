@@ -43,7 +43,7 @@ export function LegalBlocksField({
       {parts.map((part, i) => (
         <section
           key={`${parts.length}-${i}`}
-          className="rounded-xl border border-black/10 p-3"
+          className="rounded-xl border border-[#e4e7ec] p-3"
         >
           <header className="mb-2 flex items-center text-sm font-medium">
             <span className="flex-1">{NAMES[part.kind]}</span>
@@ -92,7 +92,7 @@ export function LegalBlocksField({
             key={label}
             type="button"
             onClick={() => set([...parts, make()])}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-black/[0.05]"
+            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-[#eaecf0]"
           >
             <Plus className="size-4" aria-hidden /> {label}
           </button>
@@ -118,7 +118,7 @@ function PartButton({
       title={label}
       aria-label={label}
       {...props}
-      className="rounded-md p-1 text-stone hover:bg-black/[0.05] hover:text-ink disabled:opacity-30"
+      className="rounded-md p-1 text-stone hover:bg-[#eaecf0] hover:text-ink disabled:opacity-30"
     >
       <Icon className="size-4" />
     </button>
@@ -202,7 +202,7 @@ function TableEditor({
               rows: rows.map((row) => [...row, ""]),
             })
           }
-          className="my-2 rounded-md px-2 py-1 text-sm font-medium hover:bg-black/[0.05]"
+          className="my-2 rounded-md px-2 py-1 text-sm font-medium hover:bg-[#eaecf0]"
         >
           + Column
         </button>

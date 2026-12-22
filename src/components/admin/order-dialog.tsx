@@ -43,7 +43,7 @@ export function OrderDialog({
   }
 
   const button =
-    "rounded-md p-1 text-stone hover:bg-black/[0.05] hover:text-ink disabled:opacity-30";
+    "rounded-md p-1 text-stone hover:bg-[#eaecf0] hover:text-ink disabled:opacity-30";
   return (
     <Dialog
       title={title}
@@ -63,7 +63,7 @@ export function OrderDialog({
       <p className="text-sm text-stone">
         Drag a row, or use the arrows. The site changes as soon as you save.
       </p>
-      <ol className="mt-3 max-h-[52vh] divide-y divide-black/[0.06] overflow-y-auto rounded-xl border border-black/10">
+      <ol className="mt-3 max-h-[52vh] divide-y divide-black/[0.06] overflow-y-auto rounded-xl border border-[#e4e7ec]">
         {list.map((item, i) => (
           <li
             key={item.id}
@@ -76,7 +76,7 @@ export function OrderDialog({
               setDragged(i);
             }}
             onDragEnd={() => setDragged(null)}
-            className={`flex cursor-grab items-center gap-3 px-4 py-2 text-[15px] ${dragged === i ? "bg-black/[0.05]" : "bg-white"}`}
+            className={`flex cursor-grab items-center gap-3 px-4 py-2 text-[15px] ${dragged === i ? "bg-[#f2f4f7]" : "bg-white"}`}
           >
             <span className="min-w-0 flex-1 truncate">{item.name}</span>
             <span className="text-xs text-stone">{item.hint}</span>

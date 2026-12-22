@@ -1,5 +1,6 @@
 "use client";
 
+import { liveSite } from "@/lib/admin/demo-live";
 import { useEffect, useState } from "react";
 import {
   ArrowDown,
@@ -118,7 +119,7 @@ export function MenuEditor() {
         label="the menu"
       />
       {items && (
-        <ul className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">
+        <ul className="mt-4 divide-y divide-black/[0.06] rounded-2xl border border-[#eceef2] bg-white">
           {items.map((it, i) => (
             <li key={it.id}>
               <MenuRow
@@ -143,7 +144,7 @@ export function MenuEditor() {
                 }
               />
               {it.children.length > 0 && (
-                <ul className="divide-y divide-black/[0.06] border-t border-black/[0.06]">
+                <ul className="divide-y divide-black/[0.06] border-t border-[#f0f2f5]">
                   {it.children.map((c, j) => (
                     <li key={c.id} className="pl-8">
                       <MenuRow
@@ -425,6 +426,9 @@ export function FooterEditor() {
     getFooterOffices,
     [],
   );
+  // What the live footer shows, so the counts below are the website's, not fixed text.
+  const { data: site } = useAsync(liveSite, []);
+  const footer = site?.footer;
   const [list, setList] = useState<OfficeEntry[] | null>(null);
   const [editing, setEditing] = useState<OfficeEntry | "new" | null>(null);
   const [changes, setChanges] = useState<[string, string][]>([]);
@@ -457,14 +461,14 @@ export function FooterEditor() {
         label="the footer"
       />
       {list && (
-        <div className="mt-7 space-y-6">
+        <div className="mt-4 space-y-6">
           <Card
             title="Offices, in order"
-            note="Offices show in the footer, on Our Offices and in the Privacy Policy contact section."
+            note="Offices show in the footer and in the Privacy Policy contact section."
           >
             {list.map((o, i) => (
               <div key={o.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-card-blue text-xs font-medium text-white">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-cobalt text-xs font-medium text-white">
                   {o.name.slice(0, 2).toUpperCase()}
                 </span>
                 <button
@@ -515,12 +519,30 @@ export function FooterEditor() {
           </Card>
           <Card title="Links">
             {[
-              ["Quick Links", "6 links"],
-              ["Practice areas", "8 shown"],
-              ["Legal", "Terms of Service · Privacy Policy"],
+              [
+                "Quick Links",
+                footer?.links
+                  ? `${footer.links.length} ${footer.links.length === 1 ? "link" : "links"}`
+                  : "…",
+              ],
+              [
+                "Practice areas",
+                footer?.practiceAreas
+                  ? `${footer.practiceAreas.length} shown`
+                  : "…",
+              ],
+              [
+                "Legal",
+                footer?.legalLinks
+                  ? footer.legalLinks.map((l) => l.label).join(" · ") || "None"
+                  : "…",
+              ],
               [
                 "Copyright",
-                `© ${new Date().getFullYear()} S.P.A. Ajibade & Co.`,
+                (footer?.copyright || "© {year} S.P.A. Ajibade & Co.").replace(
+                  /\{year\}/g,
+                  String(new Date().getFullYear()),
+                ),
               ],
             ].map(([k, v]) => (
               <div
@@ -719,7 +741,7 @@ export function AssistantEditor() {
         label="the assistant"
       />
       {a && (
-        <div className="mt-7 max-w-2xl space-y-6">
+        <div className="mt-4 space-y-6">
           <Card title="Assistant">
             <ToggleRow
               label="Show “Chat with us” on every page"
@@ -866,13 +888,13 @@ function TestPanel({
         </Button>
       }
     >
-      <div className="overflow-hidden rounded-xl border border-black/10">
+      <div className="overflow-hidden rounded-xl border border-[#e4e7ec]">
         <p className="flex items-center gap-2 bg-ink px-4 py-2.5 text-sm font-semibold text-white">
           SPAACO AI{" "}
           <span className="font-normal text-white/60">· test, not live</span>
         </p>
         <div className="space-y-3 p-4 text-sm">
-          <p className="w-fit max-w-[85%] rounded-2xl bg-black/[0.05] px-3 py-2">
+          <p className="w-fit max-w-[85%] rounded-2xl bg-[#f2f4f7] px-3 py-2">
             {assistant.greeting}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -883,7 +905,7 @@ function TestPanel({
                 onClick={() => setAsked((x) => [...x, s])}
                 className={cn(
                   "rounded-full border px-3 py-1 text-xs hover:border-ink/40",
-                  asked.includes(s) ? "border-ink" : "border-black/15",
+                  asked.includes(s) ? "border-ink" : "border-[#d0d5dd]",
                 )}
               >
                 {s}
@@ -895,7 +917,7 @@ function TestPanel({
               <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-ink px-3 py-2 text-white">
                 {q}
               </p>
-              <p className="w-fit max-w-[85%] rounded-2xl bg-black/[0.05] px-3 py-2">
+              <p className="w-fit max-w-[85%] rounded-2xl bg-[#f2f4f7] px-3 py-2">
                 [The FAQ answer to “{q}”]
                 <span className="mt-1 block text-xs text-stone">
                   From FAQs · test answer
@@ -904,7 +926,7 @@ function TestPanel({
             </div>
           ))}
         </div>
-        <p className="border-t border-black/10 px-4 py-2 text-[11px] text-stone">
+        <p className="border-t border-[#e4e7ec] px-4 py-2 text-[11px] text-stone">
           SPAACO AI gives general information, not legal advice.
         </p>
       </div>

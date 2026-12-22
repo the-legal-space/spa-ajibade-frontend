@@ -302,7 +302,7 @@ export function GoLiveDialog({
         </Field>
       )}
       {approving && (
-        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           <ToggleRow
             label="Show on Home"
             hint="First in Recent Publications. An event shows as Home's upcoming event."
@@ -369,18 +369,18 @@ export function UnpublishDialog({ post, onClose, onDone }: Props) {
         Nothing is deleted. You can publish it again whenever you like.
       </p>
       <p className="mt-4 text-sm font-medium">People with the old link see</p>
-      <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+      <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
         {choices.map(([value, label]) => (
           <label
             key={value}
-            className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] hover:bg-black/[0.02]"
+            className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] hover:bg-[#f5f7fa]"
           >
             <input
               type="radio"
               name="redirect"
               checked={redirect === value}
               onChange={() => setRedirect(value)}
-              className="size-4 accent-[#526d80]"
+              className="size-4 accent-[#1464f4]"
             />
             {label}
           </label>
@@ -392,7 +392,7 @@ export function UnpublishDialog({ post, onClose, onDone }: Props) {
           onChange={(change) => setTarget({ ...target, ...change })}
         />
       )}
-      <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+      <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
         <ToggleRow
           label="Take it off Home and the featured carousel"
           checked={removeFromFeatured}

@@ -1,44 +1,39 @@
 "use client";
 
-import { ArchiveRestore, Bell, ChevronRight, Download, ExternalLink, FileText, Layers, Search, Settings2, UserRound } from "lucide-react";
+import { ArchiveRestore, Bell, ChevronRight, Download, ExternalLink, History, Layers, Settings2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { CountChip, PageHeader } from "@/components/admin/ui";
 
-const AREAS = [
-  { title: "General", href: "/admin/settings/general/", text: "Site name, logo, favicon, share picture", meta: "Used on every page", icon: Settings2 },
-  { title: "Search defaults", href: "/admin/settings/general/", text: "Default page title and description", meta: "Used when a page has none", icon: Search },
-  { title: "Notifications", href: "/admin/settings/notifications/", text: "Who hears about bookings, messages and reviews", meta: "Per office", icon: Bell },
-  { title: "Redirects", href: "/admin/settings/redirects/", text: "Old link to new link, including old /wp-content/ PDFs", meta: "Moved pages and files", icon: ExternalLink },
-  { title: "Legal pages", href: "/admin/settings/legal/", text: "Terms of Service and Privacy Policy", meta: "Opens Terms & Privacy", icon: FileText },
-  { title: "Integrations", href: "/admin/settings/integrations/", text: "Cloudinary, email platform, calendar, analytics", meta: "What's connected", icon: Layers },
-  { title: "Export and backup", href: "/admin/settings/export/", text: "Download all content", meta: "One file", icon: Download },
-  { title: "Privacy and data", href: "/admin/settings/privacy/", text: "Consent log, retention, find, export or erase one person's data", meta: "NDPA 2023", icon: UserRound },
-  { title: "Trash", href: "/admin/settings/trash/", text: "Deleted items, kept for 30 days", meta: "Restore what was deleted", icon: ArchiveRestore },
+/** The settings areas, each with its own screen. The header of each screen uses the same icon. */
+export const SETTINGS_AREAS = [
+  { title: "General", href: "/admin/settings/general/", text: "Site name, tagline, favicon, share picture and what Google shows", meta: "Every page", icon: Settings2 },
+  { title: "Activity log", href: "/admin/activity/", text: "Who changed what in the admin, and when", meta: "For accountability", icon: History },
+  { title: "Notifications", href: "/admin/settings/notifications/", text: "Who is told about new bookings and messages", meta: "Per office", icon: Bell },
+  { title: "Redirects", href: "/admin/settings/redirects/", text: "Send an old link to its new page, including old WordPress PDFs", meta: "Moved pages and files", icon: ExternalLink },
+  { title: "Privacy and data", href: "/admin/settings/privacy/", text: "Find, export or erase one person's data, and how long things are kept", meta: "NDPA 2023", icon: UserRound },
+  { title: "Trash", href: "/admin/settings/trash/", text: "Deleted items, kept for 30 days so they can be restored", meta: "Undo a delete", icon: ArchiveRestore },
+  { title: "Export and backup", href: "/admin/settings/export/", text: "Download all the website's content as one file", meta: "Backup", icon: Download },
+  { title: "Integrations", href: "/admin/settings/integrations/", text: "File storage, email, calendar and analytics", meta: "What's connected", icon: Layers },
 ];
 
-/** Admin › Site settings: the nine settings areas, each with its own screen. */
+/** Admin › Site settings: the settings areas, each with its own screen. */
 export function SettingsView() {
   return (
     <div>
-      <PageHeader title="Site settings" chip={<CountChip>{AREAS.length} areas</CountChip>} meta="Settings for the whole site" />
-      <ul className="mt-7 grid gap-3 sm:grid-cols-2">
-        {AREAS.map(({ title, href, text, meta, icon: Icon }) => (
+      <PageHeader title="Site settings" chip={<CountChip>{SETTINGS_AREAS.length} areas</CountChip>} meta="Settings for the whole site. Only the IT manager can open them." />
+      <ul className="mt-4 grid gap-4 lg:grid-cols-2">
+        {SETTINGS_AREAS.map(({ title, href, text, meta, icon: Icon }) => (
           <li key={title}>
-            <Link
-              href={href}
-              className="flex h-full w-full items-start gap-4 rounded-xl border border-black/10 bg-white p-5 text-left hover:border-black/25"
-            >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-black/[0.05]">
-                <Icon className="size-4" aria-hidden />
+            <Link href={href} className="group flex h-full items-center gap-4 rounded-2xl border border-[#eceef2] bg-white p-4 transition-colors hover:border-cobalt/40">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+                <Icon className="size-5" strokeWidth={1.7} aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 font-semibold">
-                  {title}
-                </span>
-                <span className="mt-1 block text-[15px] leading-6 text-ink-700">{text}</span>
-                <span className="mt-1 block text-xs text-stone">{meta}</span>
+                <span className="block text-[16px] font-semibold">{title}</span>
+                <span className="mt-1 block text-[14px] leading-6 text-[#475467]">{text}</span>
+                <span className="mt-0.5 block text-xs text-stone">{meta}</span>
               </span>
-              <ChevronRight className="size-4 shrink-0 text-stone" aria-hidden />
+              <ChevronRight className="size-4 shrink-0 text-stone transition-transform group-hover:translate-x-0.5" aria-hidden />
             </Link>
           </li>
         ))}

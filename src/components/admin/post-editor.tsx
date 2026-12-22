@@ -1,11 +1,10 @@
 "use client";
 
+import { useTrailTitle } from "@/components/admin/trail";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Check,
-  ChevronLeft,
   ExternalLink,
   History,
   MessageSquare,
@@ -106,6 +105,39 @@ function problemIn(post: Post) {
   return null;
 }
 
+// --- The article's PDF ------------------------------------------------------------------------------------
+// The site has no PDF field for articles: the post's text ends with a line linking to the PDF. The editor
+// shows that PDF in its own box and writes the line back when it changes, so the site shows it as before.
+
+/** Types of post whose full text is usually a PDF. The others have their own PDF field, or none. */
+const PDF_TYPES: string[] = ["article", "regulatory_update", "announcement", "essay"];
+
+/** The last paragraph, when it only links to a PDF. */
+const PDF_LINE =
+  /<p[^>]*>(?:(?!<\/?p[\s>])[\s\S])*?<a\s[^>]*href="([^"]+?\.pdf(?:[?#][^"]*)?)"[^>]*>(?:(?!<\/?p[\s>])[\s\S])*?<\/p>\s*$/i;
+
+/** The post's text split into what's typed in the editor and the PDF linked at the end. */
+export function splitPdf(body: string | null): { intro: string; pdf: string | null } {
+  const text = (body ?? "").trimEnd();
+  const match = text.match(PDF_LINE);
+  if (!match || match.index === undefined) return { intro: body ?? "", pdf: null };
+  return { intro: text.slice(0, match.index).trimEnd(), pdf: match[1]! };
+}
+
+/** The post's text with the line linking to the PDF at the end, in the words the site has always used. */
+export function joinPdf(intro: string, pdf: string | null) {
+  if (!pdf) return intro;
+  const href = pdf.replace(/"/g, "%22");
+  return `${intro.trimEnd()}\n<p>For the full article, please click the <a href="${href}">link</a>.</p>`;
+}
+
+const pdfName = (url: string) =>
+  decodeURIComponent(url.split(/[?#]/)[0]!.split("/").pop() ?? "Article.pdf")
+    // Cloudinary adds a short code to the name.
+    .replace(/_[a-z0-9]{6}(\.pdf)$/i, "$1")
+    // Read as words: "THE-ROLE-OF.pdf" becomes "THE ROLE OF.pdf".
+    .replace(/[-_]+/g, " ");
+
 /** One post: the text on the left, its settings on the right, and the review steps at the top. */
 export function PostEditor() {
   const id = useSearchParams().get("id") ?? "";
@@ -129,6 +161,7 @@ export function PostEditor() {
 
   const dirty = !!post && JSON.stringify(post) !== JSON.stringify(saved);
   useLeaveGuard(dirty);
+  useTrailTitle(post?.title);
 
   function show(next: Post) {
     setSaved(next);
@@ -251,17 +284,15 @@ export function PostEditor() {
     setRefs((old) => Object.assign({}, old, ...next.map((f) => f.refs ?? {})));
   }
 
+  const withPdf = PDF_TYPES.includes(post.type);
+  const { intro, pdf } = withPdf
+    ? splitPdf(post.body)
+    : { intro: post.body ?? "", pdf: null };
   const hasChanges = dirty || !!saved.draftState?.hasDraft;
   const canPublish = approver && stage !== "review";
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Link
-          href="/admin/insights/"
-          className="flex items-center gap-1 text-sm text-stone hover:text-ink"
-        >
-          <ChevronLeft className="size-4" aria-hidden /> All posts
-        </Link>
         <StagePill post={saved} />
         <span className="text-sm text-stone">
           {dirty ? "Unsaved changes" : "Saved"}
@@ -299,9 +330,9 @@ export function PostEditor() {
               </Button>
             </>
           )}
-          {stage !== "review" && (stage !== "live" || hasChanges) && (
+          {!approver && stage !== "review" && (stage !== "live" || hasChanges) && (
             <Button
-              variant={canPublish ? "secondary" : "primary"}
+              variant="primary"
               disabled={busy}
               onClick={() => open("submit")}
             >
@@ -337,7 +368,7 @@ export function PostEditor() {
           locked && "pointer-events-none opacity-70",
         )}
       >
-        <article className="min-w-0 rounded-xl border border-black/10 bg-white p-6">
+        <article className="min-w-0 rounded-2xl border border-[#eceef2] bg-white p-6">
           <Cover url={allRefs[post.coverImage ?? ""]?.url} />
           <p className="mt-5 text-xs font-medium text-stone">
             {POST_TYPES[post.type]?.[0]}
@@ -359,7 +390,7 @@ export function PostEditor() {
             min read
           </p>
           {typeCount > 0 && (
-            <div className="mb-6 rounded-xl bg-black/[0.02] p-4">
+            <div className="mb-6 rounded-xl bg-[#f9fafb] p-4">
               <FieldList
                 fields={fields.slice(0, typeCount)}
                 onChange={(next) =>
@@ -368,15 +399,30 @@ export function PostEditor() {
               />
             </div>
           )}
+          {withPdf && (
+            <div className="mb-6 overflow-hidden rounded-xl border border-[#e4e7ec]">
+              <MediaRow
+                label="Full article (PDF)"
+                hint="None. Type the whole article below instead."
+                kind="pdf"
+                value={pdf ? { id: pdf, name: pdfName(pdf), url: pdf } : null}
+                openUrl={pdf}
+                onChange={(file) =>
+                  set({ body: joinPdf(intro, file?.url ?? null) || null })
+                }
+              />
+            </div>
+          )}
           <RichText
             tall
-            label="Text"
-            value={post.body ?? ""}
-            onChange={(body) => set({ body: body || null })}
+            label={pdf ? "Intro" : "Text"}
+            value={intro}
+            onChange={(text) => set({ body: joinPdf(text, pdf) || null })}
           />
           <p className="mt-2 text-xs text-stone">
-            You can paste straight from Word. Headings, lists and links are
-            kept.
+            {pdf
+              ? "The first paragraph or two of the PDF. The line linking to the PDF is added at the end for you."
+              : "Paste straight from Word; headings, lists and links are kept."}
           </p>
         </article>
 
@@ -436,6 +482,16 @@ export function PostEditor() {
                 set({ coAuthors });
               }}
             />
+            <ToggleRow
+              label="Show on Home"
+              hint={
+                post.type === "event"
+                  ? "Shows as Home's upcoming event."
+                  : "Comes first in Recent Publications."
+              }
+              checked={post.showOnHome}
+              onChange={(showOnHome) => set({ showOnHome })}
+            />
           </Card>
           <PickField
             field={{
@@ -494,23 +550,11 @@ export function PostEditor() {
               </span>
             </div>
           </Card>
-          <Card>
-            <ToggleRow
-              label="Show on Home"
-              hint={
-                post.type === "event"
-                  ? "Shows as Home's upcoming event."
-                  : "Comes first in Recent Publications."
-              }
-              checked={post.showOnHome}
-              onChange={(showOnHome) => set({ showOnHome })}
-            />
-          </Card>
-          <details className="rounded-xl border border-black/10 bg-white">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-semibold hover:bg-black/[0.02]">
+          <details className="rounded-2xl border border-[#eceef2] bg-white">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-semibold hover:bg-[#f5f7fa]">
               Search and sharing
             </summary>
-            <div className="border-t border-black/[0.06] p-4">
+            <div className="border-t border-[#f0f2f5] p-4">
               <FieldList
                 fields={fields.slice(typeCount)}
                 onChange={(next) =>
@@ -621,13 +665,13 @@ function Cover({ url }: { url?: string }) {
   if (url) {
     return (
       <div
-        className="h-44 rounded-lg bg-black/[0.05] bg-cover bg-center"
+        className="h-44 rounded-lg bg-[#f2f4f7] bg-cover bg-center"
         style={{ backgroundImage: `url("${url}")` }}
       />
     );
   }
   return (
-    <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-black/20 text-xs text-stone">
+    <div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-[#c9d0da] text-xs text-stone">
       No cover yet. Choose one on the right.
     </div>
   );
@@ -780,7 +824,7 @@ function MoreActions({
 }) {
   const live = post.status === "published";
   const row =
-    "flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-black/[0.02] disabled:opacity-50";
+    "flex w-full items-center gap-2 px-4 py-3 text-left text-sm hover:bg-[#f5f7fa] disabled:opacity-50";
   return (
     <Card>
       {live && (

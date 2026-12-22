@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
+import { findNav } from "@/components/admin/nav";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Plug, Search, X } from "lucide-react";
+import { ChevronRight, Loader2, Plug, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NotConnectedError } from "@/lib/admin/data";
 import { AdminApiError } from "@/lib/admin/api";
@@ -60,7 +63,7 @@ export function errorText(err: unknown) {
 export function LoadState({ loading, error, onRetry, label }: { loading: boolean; error: unknown; onRetry: () => void; label: string }) {
   if (error instanceof NotConnectedError) {
     return (
-      <div className="mt-6 flex items-start gap-3 rounded-xl border border-black/10 bg-white p-5 text-sm">
+      <div className="mt-6 flex items-start gap-3 rounded-2xl border border-[#eceef2] bg-white p-5 text-sm">
         <Plug className="mt-0.5 size-4 shrink-0 text-stone" aria-hidden />
         <div>
           <p className="font-medium">{error.message}</p>
@@ -71,7 +74,7 @@ export function LoadState({ loading, error, onRetry, label }: { loading: boolean
   }
   if (error) {
     return (
-      <div className="mt-6 rounded-xl border border-black/10 bg-white p-5 text-sm" role="alert">
+      <div className="mt-6 rounded-2xl border border-[#eceef2] bg-white p-5 text-sm" role="alert">
         <p className="text-danger">{errorText(error)}</p>
         <button type="button" onClick={onRetry} className="mt-2 underline hover:opacity-70">
           Try again
@@ -89,36 +92,50 @@ export function LoadState({ loading, error, onRetry, label }: { loading: boolean
   return null;
 }
 
+/**
+ * The white title card at the top of every admin screen: the screen's sidebar icon, its name, a count or note,
+ * and its main buttons. Matches the page editor's header so every screen reads the same.
+ */
 export function PageHeader({
   title,
   chip,
   meta,
   actions,
+  icon,
 }: {
   title: string;
   chip?: React.ReactNode;
   meta?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Defaults to the sidebar icon of the screen this header is on. */
+  icon?: LucideIcon;
 }) {
+  const pathname = usePathname() ?? "";
+  const Icon = icon ?? findNav(pathname)?.item.icon;
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+    <header className="flex flex-wrap items-center gap-x-5 gap-y-4 rounded-2xl border border-[#eceef2] bg-white p-5">
+      {Icon && (
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+          <Icon className="size-[22px]" strokeWidth={1.7} aria-hidden />
+        </span>
+      )}
+      <div className="min-w-0 flex-1 basis-[240px]">
+        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.015em]">{title}</h1>
         {(chip || meta) && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13.5px] text-[#667085]">
             {chip}
             {meta && <span>{meta}</span>}
           </div>
         )}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-    </div>
+      {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
   );
 }
 
 export function CountChip({ children, tone = "grey" }: { children: React.ReactNode; tone?: "grey" | "blue" }) {
   return (
-    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", tone === "blue" ? "bg-[#e3eefc] text-[#1d4f91]" : "bg-black/[0.06] text-ink")}>
+    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", tone === "blue" ? "bg-[#eef4ff] text-cobalt" : "bg-[#f2f4f7] text-[#344054]")}>
       {children}
     </span>
   );
@@ -134,9 +151,9 @@ export function Button({
       type="button"
       {...props}
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-medium disabled:opacity-50",
-        variant === "primary" && "bg-ink text-white",
-        variant === "secondary" && "border border-black/15 bg-white text-ink hover:border-black/30",
+        "inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-medium transition-colors disabled:opacity-50",
+        variant === "primary" && "bg-cobalt text-white hover:bg-cobalt-600",
+        variant === "secondary" && "border border-[#e4e7ec] bg-white text-ink hover:border-[#c9d0da] hover:bg-[#f9fafb]",
         variant === "ghost" && "text-stone hover:text-ink",
         variant === "danger" && "bg-danger text-white",
         className,
@@ -148,7 +165,7 @@ export function Button({
 /** The grey pill switch ("Calendar | List", "Library | Broken and unused"). */
 export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="inline-flex rounded-xl bg-black/[0.05] p-1" role="tablist">
+    <div className="inline-flex rounded-xl border border-[#eceef2] bg-[#f2f4f7] p-1" role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -156,7 +173,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn("h-8 rounded-lg px-3 text-sm hover:text-ink", value === o.value ? "bg-white font-medium shadow-sm" : "text-stone")}
+          className={cn("h-8 rounded-lg px-3.5 text-sm transition-colors", value === o.value ? "bg-white font-medium text-cobalt shadow-[0_1px_2px_rgba(16,24,40,0.08)]" : "text-[#667085] hover:text-ink")}
         >
           {o.label}
         </button>
@@ -176,8 +193,8 @@ export function Chips<T extends string>({ options, value, onChange }: { options:
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-8 rounded-full border px-3.5 text-sm",
-            value === o.value ? "border-ink bg-ink text-white" : "border-black/15 bg-white text-ink hover:border-black/30",
+            "h-8 rounded-full border px-3.5 text-sm transition-colors",
+            value === o.value ? "border-[#d6e4ff] bg-[#eef4ff] font-medium text-cobalt" : "border-[#e4e7ec] bg-white text-[#475467] hover:border-[#c9d0da] hover:text-ink",
           )}
         >
           {o.label}
@@ -191,13 +208,13 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   return (
     <label className="relative block">
       <span className="sr-only">{placeholder}</span>
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-stone" aria-hidden />
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#98a2b3]" aria-hidden />
       <input
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-12 w-full rounded-xl border border-black/10 bg-white pl-10 pr-4 text-[15px] outline-none focus:border-ink/40"
+        className="h-11 w-full rounded-xl border border-[#e4e7ec] bg-white pl-10 pr-3 text-[15px] outline-none transition-shadow placeholder:text-[#98a2b3] focus:border-cobalt/50 focus:ring-4 focus:ring-cobalt/10"
       />
     </label>
   );
@@ -210,15 +227,15 @@ export function StatusPill({ tone, children }: { tone: Tone; children: React.Rea
     <span
       className={cn(
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs",
-        tone === "new" && "bg-[#e3eefc] text-[#1d4f91]",
-        tone === "dot" && "bg-black/[0.06] text-ink",
+        tone === "new" && "bg-[#eef4ff] text-cobalt",
+        tone === "dot" && "bg-[#ecfdf3] font-medium text-[#067647]",
         tone === "green" && "bg-[#e4f4ea] text-success",
         tone === "red" && "bg-danger/10 text-danger",
         tone === "amber" && "bg-[#fdf1dc] text-[#8a5a00]",
-        tone === "outline" && "border border-black/20 text-stone",
+        tone === "outline" && "border border-[#c9d0da] text-stone",
       )}
     >
-      {tone === "dot" && <span className="size-1.5 rounded-full bg-stone" aria-hidden />}
+      {tone === "dot" && <span className="size-1.5 rounded-full bg-[#12b76a]" aria-hidden />}
       {children}
     </span>
   );
@@ -227,9 +244,9 @@ export function StatusPill({ tone, children }: { tone: Tone; children: React.Rea
 /** A white table card with the design's light rules; rows link to a detail page. */
 export function Table({ head, children, footer }: { head: string[]; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-black/10 bg-white">
+    <div className="overflow-x-auto rounded-2xl border border-[#eceef2] bg-white">
       <table className="w-full min-w-[560px] text-left text-[15px]">
-        <thead className="border-b border-black/10 text-[13px] text-stone">
+        <thead className="border-b border-[#eceef2] bg-[#f9fafb] text-[12px] uppercase tracking-[0.06em] text-[#667085]">
           <tr>
             {head.map((h, i) => (
               <th key={i} className="px-4 py-3 font-medium first:pl-5">
@@ -248,15 +265,15 @@ export function Table({ head, children, footer }: { head: string[]; children: Re
 
 /** The round arrow at the end of a list row. It darkens when the row or the arrow is hovered. */
 export const ROW_ARROW =
-  "flex size-8 items-center justify-center rounded-full text-stone transition-colors group-hover:bg-black/[0.05] group-hover:text-ink hover:bg-black/[0.08]";
+  "flex size-8 items-center justify-center rounded-full text-[#98a2b3] transition-colors group-hover:bg-[#eef4ff] group-hover:text-cobalt hover:bg-[#e0ebff]";
 
 export function RowLink({ href, cells }: { href: string; cells: React.ReactNode[] }) {
   return (
-    <tr className="group border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]">
+    <tr className="group border-b border-[#f0f2f5] transition-colors last:border-0 hover:bg-[#f5f8ff]">
       {cells.map((c, i) => (
         <td key={i} className="px-4 py-4 align-middle first:pl-5">
           {i === 0 ? (
-            <Link href={href} className="block font-medium hover:underline">
+            <Link href={href} className="block font-medium group-hover:text-cobalt">
               {c}
             </Link>
           ) : (
@@ -283,20 +300,13 @@ export function EmptyRow({ colSpan, children }: { colSpan: number; children: Rea
   );
 }
 
-export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-1.5 text-[15px] font-medium hover:opacity-70">
-      <ChevronLeft className="size-4" aria-hidden /> {children}
-    </Link>
-  );
-}
 
 /** A labelled white card of key/value rows (the design's detail panels). */
 export function InfoCard({ title, rows, children }: { title: string; rows?: [string, React.ReactNode][]; children?: React.ReactNode }) {
   return (
     <section>
       <h2 className="mb-2 text-sm font-semibold">{title}</h2>
-      <div className="divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">
+      <div className="divide-y divide-black/[0.06] rounded-2xl border border-[#eceef2] bg-white">
         {rows?.map(([k, v]) => (
           <div key={k} className="flex items-start justify-between gap-4 px-4 py-3 text-[15px]">
             <span className="shrink-0 text-ink-700">{k}</span>
@@ -338,7 +348,7 @@ export function Dialog({
       >
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone rounded-md hover:bg-black/[0.05] hover:text-ink">
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 p-1 text-stone rounded-md hover:bg-[#eaecf0] hover:text-ink">
             <X className="size-5" />
           </button>
         </div>
@@ -359,7 +369,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export const inputClass = "h-11 w-full rounded-lg border border-black/15 bg-white px-3 text-[15px] outline-none focus:border-ink";
+export const inputClass = "h-11 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-[15px] outline-none focus:border-cobalt/50";
 
 /** A short message at the bottom of the screen ("Booking confirmed. The client was emailed."). */
 export function useToast() {
@@ -420,6 +430,7 @@ export function fmtAgo(iso: string | null) {
 }
 
 export function fmtBytes(n: number) {
+  if (n <= 0) return "size not known";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(n / 1000))} KB`;
 }
@@ -427,13 +438,13 @@ export function fmtBytes(n: number) {
 /** An on/off switch with its label, as a row inside a card. */
 export function ToggleRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
+    <label className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-[#f5f7fa]">
       <span>
         {label}
         {hint && <span className="block text-xs text-stone">{hint}</span>}
       </span>
       <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full bg-black/15 transition-colors peer-checked:bg-card-blue peer-focus-visible:ring-2 peer-focus-visible:ring-ink after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4" />
+      <span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full bg-black/15 transition-colors peer-checked:bg-cobalt peer-focus-visible:ring-2 peer-focus-visible:ring-ink after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4" />
     </label>
   );
 }
@@ -441,8 +452,8 @@ export function ToggleRow({ label, hint, checked, onChange }: { label: string; h
 /** A checkbox with its label, as a row inside a card. */
 export function CheckRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px] hover:bg-black/[0.02]">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#526d80]" />
+    <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-[15px] hover:bg-[#f5f7fa]">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#1464f4]" />
       {label}
     </label>
   );
@@ -453,7 +464,7 @@ export function Card({ title, note, children, className }: { title?: string; not
   return (
     <section className={className}>
       {title && <h2 className="mb-2 text-sm font-semibold">{title}</h2>}
-      <div className="divide-y divide-black/[0.06] rounded-xl border border-black/10 bg-white">{children}</div>
+      <div className="divide-y divide-[#f0f2f5] rounded-2xl border border-[#eceef2] bg-white">{children}</div>
       {note && <p className="mt-2 text-xs text-stone">{note}</p>}
     </section>
   );
@@ -494,7 +505,7 @@ export function ConfirmPublish({
     >
       <p className="text-sm text-stone">{text}</p>
       {changes.length > 0 && (
-        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-black/10">
+        <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           {changes.map(([k, v], i) => (
             <div key={i} className="px-4 py-2.5 text-sm">
               <span className="block font-medium">{k}</span>
@@ -507,4 +518,4 @@ export function ConfirmPublish({
   );
 }
 
-export const textareaClass = "w-full rounded-lg border border-black/15 bg-white p-3 text-[15px] leading-6 outline-none focus:border-ink";
+export const textareaClass = "w-full rounded-lg border border-[#d0d5dd] bg-white p-3 text-[15px] leading-6 outline-none focus:border-cobalt/50";

@@ -131,7 +131,7 @@ export function CollectionView({ kind }: { kind: CollectionKind }) {
             {rows.map((doc) => (
               <tr
                 key={doc.id}
-                className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
+                className="border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]"
               >
                 <td className="py-4 pl-5 pr-4">
                   <button

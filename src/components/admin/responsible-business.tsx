@@ -1,20 +1,25 @@
 "use client";
 
+import { useTrailTitle } from "@/components/admin/trail";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronLeft,
+  ExternalLink,
   Eye,
+  Film,
   History,
+  Image as ImageIcon,
+  Plus,
   Settings2,
   Trash2,
 } from "lucide-react";
 import { AdminApiError, can } from "@/lib/admin/api";
 import { cn } from "@/lib/utils";
 import { mergeChanges } from "@/lib/admin/merge";
+import { refsFrom } from "@/lib/admin/fields";
 import {
   applyStorySection,
   createStory,
@@ -29,30 +34,22 @@ import {
   type StoryDoc,
 } from "@/lib/admin/responsible-business";
 import type { Section, SitePage } from "@/lib/admin/pages";
-import { listPickOptions, type PickOption } from "@/lib/admin/pick-options";
 import { useAdminAuth } from "@/components/admin/auth";
 import { PublishDialog } from "@/components/admin/page-dialogs";
 import { useLeaveGuard } from "@/components/admin/page-dialogs";
 import { PreviewDialog, SectionSummary } from "@/components/admin/page-preview";
 import { SectionEditor } from "@/components/admin/section-editor";
 import { VersionsDialog } from "@/components/admin/versions-dialog";
-import {
-  MoveCandidatesDialog,
-  TagStoriesDialog,
-} from "@/components/admin/responsible-business-story-actions";
 import { ResponsibleBusinessTabs } from "@/components/admin/responsible-business-nav";
 import {
   Button,
   CountChip,
   Dialog,
-  EmptyRow,
   Field,
   LoadState,
   PageHeader,
-  RowLink,
   SearchBox,
   StatusPill,
-  Table,
   errorText,
   fmtDate,
   inputClass,
@@ -64,203 +61,73 @@ const editHref = (id: string) =>
   `/admin/responsible-business/stories/edit/?id=${encodeURIComponent(id)}`;
 
 const CAUGHT_UP =
-  "Someone else saved this story while you were editing. Their newer copy is loaded and your changes are kept on top.";
+  "Someone else saved this activity while you were editing. Their newer copy is loaded and your changes are kept on top.";
 
 export function StoriesView() {
-  const params = useSearchParams();
   const { user } = useAdminAuth();
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [cause, setCause] = useState("");
-  const [partner, setPartner] = useState("");
-  const [year, setYear] = useState("");
   const [adding, setAdding] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [action, setAction] = useState<"tag" | "move" | null>(null);
   const [toast, showToast] = useToast();
   const canEdit = can(user, "edit_pages");
-  const move = params.get("move") === "1";
-
-  useEffect(() => setSelected([]), [q, cause, partner, year]);
-  useEffect(() => {
-    if (move) setAction("move");
-  }, [move]);
 
   const { data, error, loading, reload } = useAsync(
-    async () => {
-      const [stories, all, causes, partners] = await Promise.all([
-        listStories({ q, cause, partner, year }),
-        listStories(),
-        listPickOptions("causes"),
-        listPickOptions("partners"),
-      ]);
-      const years = Array.from(
-        new Set(
-          all
-            .map((story) => story.startDate?.slice(0, 4))
-            .filter((value): value is string => !!value),
-        ),
-      ).sort((a, b) => b.localeCompare(a));
-      return { stories, all, causes, partners, years };
-    },
-    [q, cause, partner, year],
-    `stories:${q}:${cause}:${partner}:${year}`,
+    () => listStories(),
+    [],
+    "stories",
   );
-
-  const names = (ids: string[], options: PickOption[]) =>
-    ids
-      .map((id) => options.find((option) => option.id === id)?.name ?? id)
-      .join(", ");
+  const needle = q.trim().toLowerCase();
+  const shown = (data ?? []).filter((story) =>
+    story.title.toLowerCase().includes(needle),
+  );
+  const count = data?.length;
 
   return (
     <div>
       <PageHeader
         title="Responsible Business"
-        chip={<CountChip>{data?.all.length ?? "…"} stories</CountChip>}
-        meta="Stories, outreach and community work"
+        chip={
+          <CountChip>
+            {count === undefined
+              ? "… activities"
+              : `${count} ${count === 1 ? "activity" : "activities"}`}
+          </CountChip>
+        }
+        meta="Outreach and community work, with photos and the partner's website"
         actions={
           canEdit && (
             <Button variant="primary" onClick={() => setAdding(true)}>
-              Add story
+              <Plus className="size-4" aria-hidden /> Add activity
             </Button>
           )
         }
       />
 
-      <ResponsibleBusinessTabs
-        active={move ? "move" : "stories"}
-        counts={{ stories: data?.all.length }}
-      />
+      <ResponsibleBusinessTabs active="stories" />
 
-      {!!selected.length && (
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-white">
-          <span>{selected.length} selected</span>
-          <button
-            type="button"
-            className="ml-auto underline hover:opacity-70"
-            onClick={() => setAction("tag")}
-          >
-            Tag selected
-          </button>
-          <button
-            type="button"
-            className="underline hover:opacity-70"
-            onClick={() => setSelected([])}
-          >
-            Clear
-          </button>
+      {(count ?? 0) > 6 && (
+        <div className="mt-4">
+          <SearchBox value={q} onChange={setQ} placeholder="Search activities" />
         </div>
       )}
-
-      <div className="mt-6 grid gap-3 md:grid-cols-[1fr_220px]">
-        <SearchBox value={q} onChange={setQ} placeholder="Search stories" />
-        <select
-          value={partner}
-          onChange={(event) => setPartner(event.target.value)}
-          className={inputClass}
-          aria-label="Filter by partner"
-        >
-          <option value="">All partners</option>
-          {data?.partners.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs font-medium uppercase tracking-wide text-stone">
-          Causes
-        </span>
-        <button
-          type="button"
-          aria-pressed={!cause}
-          onClick={() => setCause("")}
-          className={filterClass(!cause)}
-        >
-          All
-        </button>
-        {data?.causes.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={cause === option.id}
-            onClick={() => setCause(option.id)}
-            className={filterClass(cause === option.id)}
-          >
-            {option.name}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-xs font-medium uppercase tracking-wide text-stone">
-          Year
-        </span>
-        <button
-          type="button"
-          aria-pressed={!year}
-          onClick={() => setYear("")}
-          className={filterClass(!year)}
-        >
-          All
-        </button>
-        {data?.years.map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={year === value}
-            onClick={() => setYear(value)}
-            className={filterClass(year === value)}
-          >
-            {value}
-          </button>
-        ))}
-      </div>
 
       <LoadState
         loading={loading && !data}
         error={error}
         onRetry={reload}
-        label="stories"
+        label="activities"
       />
 
       {data && (
-        <div className="mt-5">
-          <Table head={["", "Story", "Date", "Cause", "Partner", "Status"]}>
-            {data.stories.map((story) => (
-              <RowLink
-                key={story.id}
-                href={editHref(story.id)}
-                cells={[
-                  <input
-                    key="tick"
-                    type="checkbox"
-                    aria-label={`Select ${story.title}`}
-                    checked={selected.includes(story.id)}
-                    onClick={(event) => event.stopPropagation()}
-                    onChange={(event) =>
-                      setSelected(
-                        event.target.checked
-                          ? [...selected, story.id]
-                          : selected.filter((id) => id !== story.id),
-                      )
-                    }
-                    className="size-4 accent-[#526d80]"
-                  />,
-                  story.title,
-                  story.startDate ? fmtDate(story.startDate) : "—",
-                  names(story.causes, data.causes) || "—",
-                  names(story.partners, data.partners) || "—",
-                  <StoryStatus key="status" story={story} />,
-                ]}
-              />
-            ))}
-            {!data.stories.length && (
-              <EmptyRow colSpan={6}>No story matches these filters.</EmptyRow>
-            )}
-          </Table>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((story) => (
+            <ActivityCard key={story.id} story={story} />
+          ))}
+          {!shown.length && (
+            <p className="rounded-2xl border border-dashed border-[#d0d5dd] bg-white p-6 text-sm text-stone sm:col-span-2 xl:col-span-3">
+              {q ? `No activity matches “${q}”.` : "No activities yet."}
+            </p>
+          )}
         </div>
       )}
 
@@ -269,34 +136,8 @@ export function StoriesView() {
           onClose={() => setAdding(false)}
           onCreated={(story) => {
             setAdding(false);
-            showToast("Story created. Add the details now.");
+            showToast("Activity added. Fill in the details now.");
             router.push(editHref(story.id));
-          }}
-        />
-      )}
-      {action === "tag" && (
-        <TagStoriesDialog
-          ids={selected}
-          onClose={() => setAction(null)}
-          onDone={() => {
-            setAction(null);
-            setSelected([]);
-            showToast("Stories tagged.");
-            reload();
-          }}
-        />
-      )}
-      {action === "move" && (
-        <MoveCandidatesDialog
-          onClose={() => {
-            setAction(null);
-            router.replace("/admin/responsible-business/stories/");
-          }}
-          onDone={() => {
-            setAction(null);
-            router.replace("/admin/responsible-business/stories/");
-            showToast("Post moved to stories.");
-            reload();
           }}
         />
       )}
@@ -305,12 +146,51 @@ export function StoriesView() {
   );
 }
 
-const filterClass = (active: boolean) =>
-  `rounded-full border px-3 py-1.5 text-sm ${
-    active
-      ? "border-ink bg-ink text-white"
-      : "border-black/10 bg-white text-stone hover:border-black/25 hover:text-ink"
-  }`;
+/** One activity as the website shows it: its picture, date, title and the partner's website. */
+function ActivityCard({ story }: { story: StoryDoc }) {
+  const cover = story.cover
+    ? refsFrom(story._expanded)[story.cover]?.url ?? story.cover
+    : null;
+  const site = story.links[0];
+  return (
+    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#eceef2] bg-white transition-shadow hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)]">
+      {cover ? (
+        <img
+          src={cover}
+          alt=""
+          className="aspect-[4/3] w-full bg-[#f2f4f7] object-cover"
+        />
+      ) : (
+        <span className="flex aspect-[4/3] w-full items-center justify-center bg-[#f5f7fa] text-[#98a2b3]">
+          <ImageIcon className="size-8" aria-hidden />
+        </span>
+      )}
+      <div className="flex flex-1 flex-col p-4">
+        <span className="flex items-center justify-between gap-3 text-[13px] text-[#667085]">
+          {story.startDate ? fmtDate(story.startDate) : "No date"}
+          <StoryStatus story={story} />
+        </span>
+        <Link
+          href={editHref(story.id)}
+          className="mt-1.5 line-clamp-3 text-[15px] font-semibold leading-snug text-ink after:absolute after:inset-0 group-hover:text-cobalt"
+        >
+          {story.title}
+        </Link>
+        {site && (
+          <a
+            href={site.url}
+            target="_blank"
+            rel="noreferrer"
+            className="relative z-10 mt-auto inline-flex items-center gap-1.5 self-start pt-3 text-[13px] text-[#667085] hover:text-cobalt"
+          >
+            <ExternalLink className="size-3.5" aria-hidden />
+            {site.label}
+          </a>
+        )}
+      </div>
+    </article>
+  );
+}
 
 function StoryStatus({ story }: { story: StoryDoc }) {
   if (story.draftState.scheduledFor) {
@@ -350,7 +230,7 @@ function NewStoryDialog({
 
   return (
     <Dialog
-      title="New Responsible Business story"
+      title="New activity"
       onClose={onClose}
       footer={
         <>
@@ -367,7 +247,7 @@ function NewStoryDialog({
         </>
       }
     >
-      <Field label="Story title">
+      <Field label="Title">
         <input
           autoFocus
           value={title}
@@ -400,7 +280,7 @@ function StorySectionCard({
   return (
     <li
       className={cn(
-        "rounded-xl border border-black/10 bg-white",
+        "rounded-2xl border border-[#eceef2] bg-white",
         section.state === "hidden" && "opacity-60",
       )}
     >
@@ -429,7 +309,7 @@ function StorySectionCard({
         {shared ? (
           <Link
             href={`/admin/blocks/${section.shared}/`}
-            className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium hover:bg-black/10"
+            className="rounded-full bg-[#eaecf0] px-2.5 py-0.5 text-xs font-medium hover:bg-black/10"
           >
             Shared · edit block
           </Link>
@@ -447,13 +327,65 @@ function StorySectionCard({
         <button
           type="button"
           onClick={onOpen}
-          className="block w-full p-4 text-left hover:bg-black/[0.02]"
+          className="block w-full p-4 text-left hover:bg-[#f5f7fa]"
         >
-          <SectionSummary section={section} />
+          <ActivityPreview section={section} />
         </button>
       )}
     </li>
   );
+}
+
+/** What a section holds, as the website shows it: the photos themselves, and dates written out. */
+function ActivityPreview({ section }: { section: Section }) {
+  const field = section.fields[0];
+  if (field && (section.id === "story-gallery" || section.id === "story-videos")) {
+    const rows = JSON.parse(field.value || "[]") as Record<string, string | null>[];
+    if (!rows.length) return <SectionSummary section={section} />;
+    const isPhotos = section.id === "story-gallery";
+    const urls = rows.map((row) => {
+      const id = (isPhotos ? row.image : row.poster) ?? "";
+      return field.refs?.[id]?.url ?? null;
+    });
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        {urls.slice(0, 8).map((url, i) =>
+          url ? (
+            <img
+              key={i}
+              src={url}
+              alt=""
+              className="size-16 rounded-lg bg-[#f2f4f7] object-cover"
+            />
+          ) : (
+            <span
+              key={i}
+              className="flex size-16 items-center justify-center rounded-lg bg-[#f2f4f7] text-[#98a2b3]"
+            >
+              {isPhotos ? (
+                <ImageIcon className="size-5" aria-hidden />
+              ) : (
+                <Film className="size-5" aria-hidden />
+              )}
+            </span>
+          ),
+        )}
+        <span className="ml-1 text-sm text-stone">
+          {rows.length} {isPhotos ? (rows.length === 1 ? "photo" : "photos") : rows.length === 1 ? "video" : "videos"}
+        </span>
+      </span>
+    );
+  }
+  if (section.id === "story-header") {
+    const dated = {
+      ...section,
+      fields: section.fields.map((f) =>
+        f.type === "date" && f.value ? { ...f, value: fmtDate(f.value) } : f,
+      ),
+    };
+    return <SectionSummary section={dated} />;
+  }
+  return <SectionSummary section={section} />;
 }
 
 function StorySettingsDialog({
@@ -524,14 +456,14 @@ function PublishStatusDialog({
   onClose: () => void;
 }) {
   const success = status === "success";
-  const scheduled = message === "Story scheduled.";
+  const scheduled = message === "Activity scheduled.";
   return (
     <Dialog
       title={
         success
           ? scheduled
-            ? "Story scheduled"
-            : "Story published"
+            ? "Activity scheduled"
+            : "Activity published"
           : "Publishing failed"
       }
       onClose={onClose}
@@ -600,6 +532,10 @@ export function StoryEditor() {
     !!base && !!draft && JSON.stringify(base) !== JSON.stringify(draft);
   const validation = draft ? storyProblem(draft) : null;
   useLeaveGuard(dirty);
+  useTrailTitle(
+    draft?.title || (draft ? "New activity" : null),
+    "/admin/responsible-business/stories/",
+  );
 
   async function catchUp() {
     if (!id || !base || !draft) return;
@@ -655,11 +591,11 @@ export function StoryEditor() {
     if (!draft) return;
     const saved = await run<StoryDoc>(
       () => publishStory(applyStorySection(draft, section), at),
-      at ? "Story scheduled." : "Story published.",
+      at ? "Activity scheduled." : "Activity published.",
       true,
     );
     if (saved) {
-      setPublishSuccessMessage(at ? "Story scheduled." : "Story published.");
+      setPublishSuccessMessage(at ? "Activity scheduled." : "Activity published.");
       applySaved(saved);
       setOpen(null);
     }
@@ -669,11 +605,11 @@ export function StoryEditor() {
     if (!draft || validation) return;
     const saved = await run<StoryDoc>(
       () => publishStory(draft, at),
-      at ? "Story scheduled." : "Story published.",
+      at ? "Activity scheduled." : "Activity published.",
       true,
     );
     if (saved) {
-      setPublishSuccessMessage(at ? "Story scheduled." : "Story published.");
+      setPublishSuccessMessage(at ? "Activity scheduled." : "Activity published.");
       applySaved(saved);
     }
   }
@@ -702,7 +638,7 @@ export function StoryEditor() {
   async function remove() {
     if (
       !draft ||
-      !window.confirm("Delete this story? It stays in Trash for 30 days.")
+      !window.confirm("Delete this activity? It stays in Trash for 30 days.")
     )
       return;
     setBusy(true);
@@ -717,7 +653,7 @@ export function StoryEditor() {
   }
 
   if (!id) {
-    return <p className="text-sm text-danger">No story was selected.</p>;
+    return <p className="text-sm text-danger">No activity was selected.</p>;
   }
   if (!draft) {
     return (
@@ -725,7 +661,7 @@ export function StoryEditor() {
         loading={loading}
         error={error}
         onRetry={reload}
-        label="the story"
+        label="the activity"
       />
     );
   }
@@ -758,7 +694,7 @@ export function StoryEditor() {
   const page: SitePage = {
     id: draft.id,
     kind: "page",
-    title: draft.title || "New story",
+    title: draft.title || "New activity",
     path: `/responsible-business/${draft.slug}`,
     status: draft.status === "published" ? "live" : "draft",
     publishedAt: draft.publishedAt ?? new Date(0).toISOString(),
@@ -771,15 +707,8 @@ export function StoryEditor() {
 
   return (
     <div>
-      <Link
-        href="/admin/responsible-business/stories/"
-        className="flex items-center gap-1 text-sm text-stone hover:text-ink"
-      >
-        <ChevronLeft className="size-4" aria-hidden /> All stories
-      </Link>
-
       <PageHeader
-        title={draft.title || "New story"}
+        title={draft.title || "New activity"}
         chip={<StatusPill tone={statusTone}>{status}</StatusPill>}
         meta={
           draft.status === "published" ? "Live on the site" : "Draft · not live"
@@ -905,7 +834,7 @@ export function StoryEditor() {
       )}
       {dialog === "preview" && (
         <PreviewDialog
-          title={draft.title || "New story"}
+          title={draft.title || "New activity"}
           sections={sections}
           onClose={() => setDialog(null)}
         />

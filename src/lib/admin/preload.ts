@@ -4,7 +4,7 @@
 import { getPage, listOtherPages, listPages } from "@/lib/admin/pages";
 import { listOpenings } from "@/lib/admin/jobs";
 import { listPosts } from "@/lib/admin/posts";
-import { listBookings, listMedia, listMessages } from "@/lib/admin/data";
+import { listMedia, listMessages } from "@/lib/admin/data";
 import { listUsers } from "@/lib/admin/team";
 import { getGeneral, listBlocks, listChats } from "@/lib/admin/content";
 import { hasScreenData, setScreenData } from "@/lib/admin/screen-data";
@@ -37,7 +37,6 @@ const SCREENS: Record<string, Load[]> = {
   "/admin/offices/": [["page:offices", () => getPage("offices")]],
   "/admin/legal/": [["pages:legal", () => listPages("legal")]],
   "/admin/pages/": [["pages:other", () => listOtherPages()]],
-  "/admin/bookings/": [["bookings", () => listBookings()]],
   "/admin/messages/": [["messages", () => listMessages()]],
   "/admin/chats/": [["chats", () => listChats()]],
   "/admin/media/": [["media", () => listMedia()]],

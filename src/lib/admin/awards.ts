@@ -7,6 +7,7 @@ import {
   type Editable,
 } from "@/lib/admin/api";
 import { DEMO, demoDelay, demoId } from "@/lib/admin/demo";
+import { liveRecognitions } from "@/lib/admin/demo-live";
 import type { FieldDef } from "@/lib/admin/fields";
 import { listAll } from "@/lib/admin/pick-options";
 
@@ -90,12 +91,39 @@ let demoAwards: AwardDoc[] = [
     "Legal 500 2026",
     2026,
     "Legal 500",
-    "p-ajibade",
+    "6abbcc2411fbbe763d07aea7",
   ),
 ];
 
+/** Demo mode: the awards the live site lists, with their badges, in place of the samples. Read once. */
+let liveAwardsLoaded: Promise<void> | null = null;
+function loadLiveAwards() {
+  liveAwardsLoaded ??= liveRecognitions().then((live) => {
+    if (!live?.achievements.length) return;
+    const directoryId = new Map(live.directories.map((d) => [d.slug, d.id]));
+    demoAwards = live.achievements.map((award) => {
+      const doc = demoAward(
+        award.id,
+        award.title,
+        award.year,
+        directoryId.get(award.directory.slug) ?? award.directory.slug,
+        award.awardedTo?.id ?? null,
+      );
+      if (award.badge?.url) {
+        doc.badge = award.badge.url;
+        doc._expanded = {
+          [award.badge.url]: { kind: "media", url: award.badge.url, alt: award.badge.alt ?? award.title },
+        };
+      }
+      return doc;
+    });
+  });
+  return liveAwardsLoaded;
+}
+
 export async function listAwards() {
   if (DEMO) {
+    await loadLiveAwards();
     await demoDelay();
     return structuredClone(demoAwards);
   }

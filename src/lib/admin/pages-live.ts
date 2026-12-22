@@ -160,7 +160,7 @@ const slidesOf = (doc: LiveDoc) =>
   (doc.hero as { slides?: Slide[] } | null)?.slides;
 
 /** The fields of one section, with the odd parts that belong to it but are stored elsewhere on the page. */
-function fieldsFor(key: string, section: string, doc: LiveDoc, refs: Refs) {
+export function fieldsFor(key: string, section: string, doc: LiveDoc, refs: Refs) {
   const defs =
     pageSectionFields(key, section) ?? guessFields(section, doc[section], refs);
   if (key === "people" && section === "directorySection") {

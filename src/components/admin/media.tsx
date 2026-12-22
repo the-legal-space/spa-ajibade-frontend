@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ExternalLink, FolderPlus, Plus, Trash2, Upload } from "lucide-react";
+import { ChevronRight, ExternalLink, FolderPlus, Plus, Trash2, Unlink, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   addMedia,
@@ -22,7 +22,6 @@ import { LinkPickDialog } from "@/components/admin/link-picker";
 import { MediaPickDialog, Thumb } from "@/components/admin/media-picker";
 import {
   Button,
-  Card,
   Chips,
   CountChip,
   Dialog,
@@ -190,7 +189,7 @@ export function MediaView() {
                 {folders.data?.map((f) => (
                   <FolderButton key={f.id} active={folder === f.name} onClick={() => setFolder(f.name)} label={f.name} count={f.count} />
                 ))}
-                <button type="button" onClick={() => setAddingFolder(true)} className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-stone hover:bg-black/[0.03] hover:text-ink">
+                <button type="button" onClick={() => setAddingFolder(true)} className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-stone hover:bg-[#f5f7fa] hover:text-ink">
                   <FolderPlus className="size-4" aria-hidden /> New folder
                 </button>
               </nav>
@@ -218,7 +217,7 @@ export function MediaView() {
                             checked={picked.includes(f.id)}
                             onChange={(e) => setPicked(e.target.checked ? [...picked, f.id] : picked.filter((id) => id !== f.id))}
                             aria-label={`Choose ${f.name}`}
-                            className="absolute left-2 top-2 size-5 accent-[#526d80]"
+                            className="absolute left-2 top-2 size-5 accent-[#1464f4]"
                           />
                         )}
                         <button type="button" onClick={() => setOpen(f)} className="block w-full text-left hover:opacity-90">
@@ -232,7 +231,7 @@ export function MediaView() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="rounded-xl border border-dashed border-black/15 p-8 text-center text-sm text-stone">
+                  <p className="rounded-xl border border-dashed border-[#d0d5dd] p-8 text-center text-sm text-stone">
                     {tab === "unused" && !unused.length ? "Every file here is in use." : "No files match."}
                   </p>
                 )}
@@ -274,7 +273,7 @@ export function MediaView() {
 
 function FolderButton({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} className={cn("flex w-full justify-between rounded-lg px-2.5 py-1.5 text-left", active ? "bg-black/[0.06] font-medium" : "text-ink-700 hover:bg-black/[0.03]")}>
+    <button type="button" onClick={onClick} aria-pressed={active} className={cn("flex w-full justify-between rounded-lg px-2.5 py-1.5 text-left", active ? "bg-[#eaecf0] font-medium" : "text-ink-700 hover:bg-[#f5f7fa]")}>
       <span>{label}</span>
       <span className="text-stone">{count}</span>
     </button>
@@ -412,7 +411,7 @@ function MediaPanel({
           <p className="mt-1.5 text-sm text-stone">Not used anywhere yet.</p>
         )}
       </div>
-      <div className="mt-5 flex flex-wrap gap-2 border-t border-black/10 pt-4">
+      <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e4e7ec] pt-4">
         <Button className="h-9 text-sm" disabled={busy} onClick={() => replacement.current?.click()}>
           <Upload className="size-4" aria-hidden /> Replace everywhere
         </Button>
@@ -445,9 +444,20 @@ function MediaPanel({
 
 type Report = ReturnType<typeof useAsync<Awaited<ReturnType<typeof listBrokenLinks>>>>;
 
-/** Links that go nowhere. Fixing one fixes it on every page that has it. */
+/** A link's file name, readable: "How-do-I-Register-a-Trademark.pdf" → "How do I Register a Trademark". */
+function linkName(url: string) {
+  const last = decodeURIComponent((url.split("?")[0] ?? url).split("/").filter(Boolean).pop() ?? url);
+  const name = last.replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[-_.]+/g, " ").trim();
+  return name || url;
+}
+
+const PAGE_SIZE = 25;
+
+/** Links on the site that go nowhere. Fixing one fixes it on every page that has it. */
 function BrokenLinks({ report, showToast }: { report: Report; showToast: (message: string) => void }) {
-  const [fixing, setFixing] = useState<{ link: BrokenLink; how: "page" | "file" } | null>(null);
+  const [fixing, setFixing] = useState<{ link: BrokenLink; how: "choose" | "page" | "file" } | null>(null);
+  const [q, setQ] = useState("");
+  const [shown, setShown] = useState(PAGE_SIZE);
   const { data, error, loading, reload } = report;
 
   async function fix(link: BrokenLink, change: LinkFix) {
@@ -461,32 +471,83 @@ function BrokenLinks({ report, showToast }: { report: Report; showToast: (messag
     }
   }
 
+  const needle = q.trim().toLowerCase();
+  const links = (data?.links ?? []).filter((l) => !needle || [l.url, linkName(l.url), ...l.places].some((v) => v.toLowerCase().includes(needle)));
+
   return (
     <div className="mt-5">
       <LoadState loading={loading} error={error} onRetry={reload} label="broken links" />
       {data && (
-        <Card note={data.checkedAt ? `Checked every night. Last checked ${fmtReceived(data.checkedAt)}.` : "The first check runs tonight."}>
-          {data.links.map((link) => (
-            <div key={link.url} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
-              <span className="min-w-0 flex-1 basis-64">
-                <span className="block break-all text-[15px] font-medium">{link.url}</span>
-                <span className="block text-sm text-stone">
-                  {link.reason} · on {link.places.join(", ")}
-                </span>
-              </span>
-              <Button className="h-9 text-sm" onClick={() => setFixing({ link, how: "page" })}>
-                Link to a page
-              </Button>
-              <Button className="h-9 text-sm" onClick={() => setFixing({ link, how: "file" })}>
-                Link to a PDF
-              </Button>
-              <button type="button" onClick={() => fix(link, { remove: true })} className="text-sm text-stone hover:text-danger">
-                Remove link
-              </button>
+        <>
+          <div className="rounded-2xl border border-[#d6e4ff] bg-[#f3f7ff] px-4 py-4 text-[15px] leading-6">
+            <p className="font-semibold">What this is</p>
+            <p className="mt-1 text-[#344054]">
+              Links on the website that open a &ldquo;page not found&rdquo;. A visitor clicks them and gets nothing. Most are the &ldquo;Download PDF&rdquo; links at the end of older insights, which still point to the old website.
+            </p>
+            <p className="mt-2 text-sm text-stone">
+              {data.checkedAt ? `The website is checked every night. Last checked ${fmtReceived(data.checkedAt)}.` : "The first check runs tonight."}
+            </p>
+          </div>
+
+          {data.links.length > 6 && (
+            <div className="mt-4">
+              <SearchBox value={q} onChange={(v) => { setQ(v); setShown(PAGE_SIZE); }} placeholder="Search by file or insight" />
             </div>
-          ))}
-          {!data.links.length && <p className="px-4 py-6 text-sm text-stone">No broken links. Nothing to do here.</p>}
-        </Card>
+          )}
+
+          <div className="mt-4 overflow-hidden rounded-2xl border border-[#eceef2] bg-white">
+            {links.slice(0, shown).map((link) => (
+              <div key={link.url} className="flex items-center gap-4 border-b border-[#f0f2f5] px-4 py-4 last:border-0">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+                  <Unlink className="size-[18px]" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium" title={link.url}>
+                    {linkName(link.url)}
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-stone" title={link.places.join("\n")}>
+                    In {link.places[0]?.replace(/^Insights: /, "")}
+                    {link.places.length > 1 && ` and ${link.places.length - 1} more`}
+                  </span>
+                </span>
+                <Button className="h-9 shrink-0 text-sm" onClick={() => setFixing({ link, how: "choose" })}>
+                  Fix
+                </Button>
+              </div>
+            ))}
+            {!links.length && (
+              <p className="px-4 py-6 text-sm text-stone">{data.links.length ? "No broken links match." : "No broken links. Nothing to do here."}</p>
+            )}
+          </div>
+          {links.length > shown && (
+            <div className="mt-4 text-center">
+              <Button onClick={() => setShown((n) => n + PAGE_SIZE)}>Show more ({links.length - shown} left)</Button>
+            </div>
+          )}
+        </>
+      )}
+      {fixing?.how === "choose" && (
+        <Dialog title={`Fix "${linkName(fixing.link.url)}"`} onClose={() => setFixing(null)} footer={<Button variant="ghost" onClick={() => setFixing(null)}>Cancel</Button>}>
+          <p className="text-sm text-stone">
+            The link goes to <span className="break-all">{fixing.link.url}</span>, which doesn&apos;t open. It&apos;s on {fixing.link.places.length}{" "}
+            {fixing.link.places.length === 1 ? "page" : "pages"}. Whatever you pick is changed on all of them.
+          </p>
+          <div className="mt-4 divide-y divide-[#f0f2f5] overflow-hidden rounded-xl border border-[#e4e7ec]">
+            {[
+              { title: "Choose the PDF from Media", hint: "Upload it to Media first if it isn't there", run: () => setFixing({ link: fixing.link, how: "file" }) },
+              { title: "Link to a page or web address", hint: "Send people somewhere else that works", run: () => setFixing({ link: fixing.link, how: "page" }) },
+              { title: "Remove the link", hint: "The words stay; they just stop being a link", run: () => fix(fixing.link, { remove: true }) },
+            ].map((o) => (
+              <button key={o.title} type="button" onClick={o.run} className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left hover:bg-[#f5f7fa]">
+                <span>
+                  <span className="block text-[15px] font-medium">{o.title}</span>
+                  <span className="block text-sm text-stone">{o.hint}</span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-stone" aria-hidden />
+              </button>
+            ))}
+          </div>
+        </Dialog>
       )}
       {fixing?.how === "page" && <LinkPickDialog onClose={() => setFixing(null)} onPick={(to) => fix(fixing.link, { to })} />}
       {fixing?.how === "file" && <MediaPickDialog kind="pdf" onClose={() => setFixing(null)} onPick={(file) => fix(fixing.link, { mediaId: file.id })} />}

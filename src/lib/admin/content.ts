@@ -8,6 +8,7 @@ import {
   type Office,
 } from "@/lib/admin/data";
 import {
+  PLACES,
   deleteLiveFaq,
   getLiveAnnouncement,
   getLiveContactDirectory,
@@ -58,6 +59,7 @@ import {
   saveLiveRules,
 } from "@/lib/admin/booking-live";
 import { listPeople } from "@/lib/admin/directory";
+import { liveFaqs, liveOffices, liveSite } from "@/lib/admin/demo-live";
 
 /**
  * Sample data for AI chats, shared blocks, site settings and global search, shaped after part 2 of the admin
@@ -93,7 +95,7 @@ const CHATS: Chat[] = [
     result: "unanswered",
     handedOver: true,
     reviewed: false,
-    visitor: "Lagos Â· desktop",
+    visitor: "Lagos · desktop",
     turns: [
       {
         from: "visitor",
@@ -126,7 +128,7 @@ const CHATS: Chat[] = [
     result: "answered",
     handedOver: false,
     reviewed: false,
-    visitor: "Abuja Â· phone",
+    visitor: "Abuja · phone",
     turns: [
       { from: "visitor", text: "Where is your Abuja office?" },
       {
@@ -150,7 +152,7 @@ const CHATS: Chat[] = [
     result: "answered",
     handedOver: false,
     reviewed: true,
-    visitor: "Lagos Â· phone",
+    visitor: "Lagos · phone",
     turns: [
       { from: "visitor", text: "Do you handle divorce cases?" },
       {
@@ -168,7 +170,7 @@ const CHATS: Chat[] = [
     result: "unanswered",
     handedOver: true,
     reviewed: false,
-    visitor: "Ibadan Â· desktop",
+    visitor: "Ibadan · desktop",
     turns: [
       { from: "visitor", text: "Can I book a meeting on a Saturday?" },
       {
@@ -186,7 +188,7 @@ const CHATS: Chat[] = [
     result: "answered",
     handedOver: false,
     reviewed: true,
-    visitor: "Lagos Â· desktop",
+    visitor: "Lagos · desktop",
     turns: [
       { from: "visitor", text: "What is the NDPC registration deadline?" },
       {
@@ -323,7 +325,7 @@ let FAQS: Faq[] = [
 ];
 
 export const listFaqs = () =>
-  DEMO ? demo("FAQs", () => FAQS) : listLiveFaqs();
+  DEMO ? demoLive("FAQs", () => FAQS) : listLiveFaqs();
 export function saveFaq(
   input: Omit<Faq, "id" | "live"> & { id?: string },
   opts?: { answersUnanswered?: string },
@@ -372,7 +374,7 @@ export const BLOCKS: BlockSummary[] = [
     slug: "menu",
     title: "Header and menu",
     text: "Logo, menu with dropdowns, Discuss a Mandate button",
-    meta: "7 items Â· 9 dropdown items",
+    meta: "7 items · 9 dropdown items",
     state: "live",
   },
   {
@@ -383,30 +385,23 @@ export const BLOCKS: BlockSummary[] = [
     state: "hidden",
   },
   {
-    slug: "search",
-    title: "Site search",
-    text: "Helper text and what can be searched",
-    meta: "Pages, people, posts",
-    state: "live",
-  },
-  {
     slug: "newsletter",
     title: "Newsletter signup",
-    text: "Headline, privacy line, where subscribers go",
-    meta: "Menu panel and Insights",
+    text: "Headline, privacy line and thank-you message",
+    meta: "Footer of every page",
     state: "live",
   },
   {
     slug: "faqs",
     title: "FAQs",
     text: "Questions and answers, and which pages show them",
-    meta: "â€œStill have questions?â€ box",
+    meta: "“Still have questions?” box",
     state: "live",
   },
   {
     slug: "closing-banner",
     title: "Closing banner",
-    text: "â€œStart With A Conversation, Not A Form.â€",
+    text: "“Start With A Conversation, Not A Form.”",
     meta: "Bottom of every page",
     state: "live",
   },
@@ -435,14 +430,7 @@ export const BLOCKS: BlockSummary[] = [
     slug: "assistant",
     title: "SPAACO AI assistant",
     text: "Greeting, suggested questions, what it answers from",
-    meta: "â€œChat with usâ€ on every page",
-    state: "live",
-  },
-  {
-    slug: "booking",
-    title: "Discuss a Mandate booking",
-    text: "Form, bookable lawyers, hours, meeting rules, emails",
-    meta: "spaajibade.com/discuss",
+    meta: "“Chat with us” on every page",
     state: "live",
   },
 ];
@@ -462,59 +450,49 @@ const SIMPLE: Record<string, SimpleBlock> = {
   "top-bar": {
     slug: "top-bar",
     fields: [
-      { key: "phone", label: "Phone", value: "+234 806 437 3384" },
-      { key: "email", label: "Email", value: "lagosoffice@spaajibade.com" },
-      {
-        key: "linkedin",
-        label: "LinkedIn",
-        value: "https://www.linkedin.com/company/spaajibade",
-      },
-      { key: "x", label: "X (Twitter)", value: "https://x.com/spaajibade" },
+      { key: "phone", label: "Phone", value: "+234 811 890 3060" },
+      { key: "email", label: "Email", value: "lagos@spaajibade.com" },
+      { key: "instagram", label: "Instagram", value: "https://www.instagram.com/spa_ajibade/" },
+      { key: "facebook", label: "Facebook", value: "https://www.facebook.com/SPA.Ajibade/" },
+      { key: "x", label: "X (Twitter)", value: "https://x.com/SPA_Ajibade" },
+      { key: "linkedin", label: "LinkedIn", value: "https://www.linkedin.com/company/spaajibade/" },
+      { key: "youtube", label: "YouTube", value: "https://youtube.com/@s.p.a.ajibadeco.5301" },
     ],
   },
   search: {
     slug: "search",
     fields: [
       {
-        key: "placeholder",
+        key: "helper",
         label: "Helper text",
-        value: "Search people, practice areas and insights",
+        value: "Find practice areas, attorneys and insights. Type at least two characters.",
+        long: true,
       },
       {
         key: "empty",
         label: "When nothing is found",
-        value: "Nothing matched. Try a name or a practice area.",
+        value: "Try a different word, such as a practice area or an attorney's name.",
         long: true,
-      },
-      {
-        key: "scope",
-        label: "What can be searched",
-        value: "Pages, people, posts",
-        hint: "Pages, people and posts are searched today.",
       },
     ],
   },
   newsletter: {
     slug: "newsletter",
     fields: [
-      {
-        key: "headline",
-        label: "Headline",
-        value: "Get our insights in your inbox",
-      },
+      { key: "headline", label: "Headline", value: "Subscribe for legal insights" },
       {
         key: "privacy",
         label: "Privacy line",
-        value:
-          "We email about once a month. Unsubscribe any time. See our Privacy Policy.",
+        value: "Your information is kept confidential",
         long: true,
+        hint: "An “Unsubscribe” link is added after it.",
       },
-      { key: "button", label: "Button", value: "Subscribe" },
       {
-        key: "list",
-        label: "Subscribers go to",
-        value: "Subscribers (Inbox)",
-        hint: "Exports from Inbox â€º Subscribers.",
+        key: "success",
+        label: "After signing up",
+        value: "",
+        long: true,
+        hint: "Left empty, the site says “You're subscribed.”",
       },
     ],
   },
@@ -539,7 +517,7 @@ const SIMPLE: Record<string, SimpleBlock> = {
 };
 export const getSimpleBlock = (slug: string) =>
   DEMO
-    ? demo("This block", () => SIMPLE[slug] ?? null)
+    ? demoLive("This block", () => SIMPLE[slug] ?? null)
     : getLiveSimpleBlock(slug);
 export const saveSimpleBlock = (block: SimpleBlock) =>
   DEMO
@@ -564,36 +542,36 @@ export const saveContactDirectory = (list: ContactEntry[]) =>
       })
     : saveLiveContactDirectory(list);
 
+// What the live site shows today: none of these are set in the CMS yet, so the site uses its own wording.
 let SYSTEM_PAGES: SystemPages = {
   notFound: {
-    heading: "That page is not here",
-    text: "The link may be old, or the page may have moved.",
+    heading: "We couldn't find that page.",
+    text: "It may have been moved, or it isn't published yet. Try one of these instead.",
     links: [
-      { label: "Home", href: "/", kind: "internal" },
-      { label: "Contact the firm", href: "/discuss/", kind: "internal" },
+      { label: "Practice areas", href: "/practice-areas/", kind: "internal" },
+      { label: "Our people", href: "/people/", kind: "internal" },
     ],
   },
   unsubscribe: {
     heading: "Unsubscribe",
-    text: "Enter the email address you want to remove.",
+    text: "Enter the email address you subscribed with and we will take it off the legal insights list.",
     fieldLabel: "Email address",
     buttonLabel: "Unsubscribe",
-    successMessage: "You have been unsubscribed.",
+    successMessage: "You've been unsubscribed.",
   },
   search: {
-    helperText: "Search people, practice areas and insights",
-    noResultsMessage: "Nothing matched. Try a name or a practice area.",
-    links: [
-      { label: "Home", href: "/", kind: "internal" },
-      { label: "Our People", href: "/our-people/", kind: "internal" },
-    ],
+    helperText: "Find practice areas, attorneys and insights. Type at least two characters.",
+    noResultsMessage: "Try a different word, such as a practice area or an attorney's name.",
+    links: [],
   },
   mandate: {
-    stepNames: ["Your details", "Choose a lawyer", "Choose a time", "Review"],
-    fieldLabels: { name: "Name", email: "Email", phone: "Phone" },
-    consentText: "I agree to the firm's privacy notice.",
-    confirmationTitle: "Your enquiry has been sent",
-    confirmationText: "A partner will get back to you within one working day.",
+    stepNames: ["Your Info", "Select Staff", "Book Time"],
+    fieldLabels: {},
+    consentText:
+      "I agree that SPA Ajibade & Co. may use the information I have provided to respond to this request, in line with the Nigeria Data Protection Act 2023. Sending this form does not create a lawyer-client relationship.",
+    confirmationTitle: "Request received",
+    confirmationText:
+      "Your request to meet with the lawyer has been sent. A confirmation email is on its way to you.",
   },
 };
 export const getSystemPages = () =>
@@ -648,7 +626,7 @@ let MENU: MenuItem[] = [
   { ...sub("Discuss a Mandate", "/discuss/"), button: true },
 ];
 export const getMenu = () =>
-  DEMO ? demo("The menu", () => MENU) : getLiveMenu(structuredClone(MENU));
+  DEMO ? demoLive("The menu", () => MENU) : getLiveMenu(structuredClone(MENU));
 export const saveMenu = (items: MenuItem[]) =>
   DEMO ? demo("Saving the menu", () => (MENU = items)) : saveLiveMenu(items);
 
@@ -688,7 +666,7 @@ let FOOTER_OFFICES: OfficeEntry[] = [
 ];
 export const getFooterOffices = () =>
   DEMO
-    ? demo("Footer and offices", () => FOOTER_OFFICES)
+    ? demoLive("Footer and offices", () => FOOTER_OFFICES)
     : getLiveFooterOffices();
 export const saveFooterOffices = (list: OfficeEntry[]) =>
   DEMO
@@ -743,7 +721,7 @@ let ANNOUNCEMENT: Announcement = {
 };
 export const getAnnouncement = () =>
   DEMO
-    ? demo("The announcement bar", () => ANNOUNCEMENT)
+    ? demoLive("The announcement bar", () => ANNOUNCEMENT)
     : getLiveAnnouncement(ANNOUNCEMENT);
 export const saveAnnouncement = (a: Announcement) =>
   !DEMO
@@ -752,12 +730,12 @@ export const saveAnnouncement = (a: Announcement) =>
         ANNOUNCEMENT = a;
         const b = BLOCKS.find((x) => x.slug === "announcement")!;
         b.state = a.enabled ? "live" : "hidden";
-        b.meta = a.enabled ? "Scheduled Â· ends itself" : "Off";
+        b.meta = a.enabled ? "Scheduled · ends itself" : "Off";
         return a;
       });
 // The list of blocks and what each is for is the same signed in; each block loads its own content.
 export const listBlocks = async () =>
-  DEMO ? demo("Shared blocks", () => BLOCKS) : structuredClone(BLOCKS);
+  DEMO ? demoLive("Shared blocks", () => BLOCKS) : structuredClone(BLOCKS);
 
 // --- Discuss a Mandate booking settings ---------------------------------------------------------------
 
@@ -787,6 +765,8 @@ export type Bookable = {
   name: string;
   role: string;
   office: Office;
+  /** The practice areas step 2 shows under their name. */
+  areas?: string[];
   hours: Hours[];
   timeOff: TimeOff[];
   teams: boolean;
@@ -795,51 +775,29 @@ export type Bookable = {
 };
 const week = (from: string, to: string, off: string[] = []): Hours[] =>
   WEEKDAYS.map((day) => ({ day, from, to, off: off.includes(day) }));
+// The eight people on the live form's step 2 (spaajibade.com/discuss), with the titles and practice areas it
+// shows. The site gives everyone the same hours: Monday to Friday, 09:00 to 15:00, on Microsoft Teams.
+const person = (id: string, name: string, role: string, areas: string[]): Bookable => ({
+  id,
+  name,
+  role,
+  areas,
+  office: "Lagos",
+  hours: week("09:00", "15:00"),
+  timeOff: [],
+  teams: true,
+  inPerson: false,
+  bookable: true,
+});
 let BOOKABLE: Bookable[] = [
-  {
-    id: "l-ajibade",
-    name: "Dr. Babatunde Ajibade, SAN",
-    role: "Managing Partner",
-    office: "Lagos",
-    hours: week("10:00", "13:00", ["Tuesday", "Thursday", "Friday"]),
-    timeOff: [],
-    teams: true,
-    inPerson: true,
-    bookable: true,
-  },
-  {
-    id: "l-onyido",
-    name: "Dr. John Onyido",
-    role: "Partner Â· Tax",
-    office: "Lagos",
-    hours: week("10:00", "16:00", ["Friday"]),
-    timeOff: [],
-    teams: true,
-    inPerson: true,
-    bookable: true,
-  },
-  {
-    id: "l-mayomi",
-    name: "Kolawole Mayomi",
-    role: "Partner",
-    office: "Abuja",
-    hours: week("09:00", "15:00"),
-    timeOff: [],
-    teams: true,
-    inPerson: true,
-    bookable: true,
-  },
-  {
-    id: "l-olalere",
-    name: "Peter Olalere",
-    role: "Partner",
-    office: "Ibadan",
-    hours: week("10:00", "15:00", ["Monday"]),
-    timeOff: [],
-    teams: true,
-    inPerson: false,
-    bookable: true,
-  },
+  person("l-ajibade", "Dr. Babatunde Ajibade, SAN", "Managing Partner", ["Dispute Resolution & Arbitration", "Corporate Finance", "Real Estate"]),
+  person("l-onyido", "Dr. John Onyido", "Partner", ["Intellectual Property & Technology"]),
+  person("l-mayomi", "Dr. Kolawole Mayomi", "Partner", ["Dispute Resolution & Arbitration"]),
+  person("l-afolabi-johnson", "Olubanke Afolabi-Johnson", "Chief Operating Officer", ["Cross Departmental"]),
+  person("l-olalere", "Peter Olalere", "Associate Partner", ["Dispute Resolution & Arbitration", "Energy and Natural Resources"]),
+  person("l-ejelonu", "Magnus Ejelonu", "Associate Partner", ["Energy & Natural Resources"]),
+  person("l-gabari", "Bolaji Gabari", "Associate Partner", ["Corporate Finance"]),
+  person("l-sowunmi", "Moruf Sowunmi", "Associate Partner", ["Real Estate & Succession"]),
 ];
 export type MeetingRules = {
   minutes: 30 | 45 | 60;
@@ -848,12 +806,13 @@ export type MeetingRules = {
   earliest: string;
   /** yyyy-mm-dd, blocked for everyone. */ holidays: string[];
 };
+// As the live form works today: 30-minute calls back to back, later today is allowed, any month ahead.
 let RULES: MeetingRules = {
   minutes: 30,
-  gap: 15,
-  weeksAhead: 6,
-  earliest: "Next working day",
-  holidays: ["2026-12-25", "2026-12-26", "2027-01-01"],
+  gap: 0,
+  weeksAhead: 0,
+  earliest: "Same day",
+  holidays: [],
 };
 export type EmailTemplate = {
   id: string;
@@ -866,21 +825,21 @@ export type EmailTemplate = {
 let EMAILS: EmailTemplate[] = [
   {
     id: "e0",
-    name: "On-screen confirmation",
-    when: "â€œThank you. Your request has been sent.â€",
+    name: "Thank-you message on the website",
+    when: "Shown after they book",
     subject: "",
     body: "Thank you. Your request has been sent. We'll email you when a lawyer confirms.",
   },
   {
     id: "e1",
-    name: "Client: booking received",
-    when: "Sent at once",
+    name: "To the client: request received",
+    when: "Sent straight away",
     subject: "We've got your request",
     body: "Dear {firstName},\n\nThanks for booking with S.P.A. Ajibade & Co. {lawyer} will confirm your meeting shortly.\n\nS.P.A. Ajibade & Co.",
   },
   {
     id: "e2",
-    name: "Client: booking confirmed",
+    name: "To the client: meeting confirmed",
     when: "Sent when you confirm",
     subject: "Your meeting with {lawyer} is confirmed",
     body: "Dear {firstName},\n\nYour meeting with {lawyer} is confirmed for {dateTime} (Lagos time).\n\nWhere: {where}\n\nWe will remind you the day before.\n\nS.P.A. Ajibade & Co.",
@@ -888,15 +847,15 @@ let EMAILS: EmailTemplate[] = [
   },
   {
     id: "e3",
-    name: "Lawyer: new booking",
-    when: "Sent at once",
+    name: "To the lawyer: new booking",
+    when: "Sent straight away",
     subject: "New booking {reference}",
     body: "{lawyer},\n\nA client has booked a meeting with you on {dateTime} (Lagos time), reference {reference}.\n\nOpen it in the dashboard: {link}",
   },
   {
     id: "e4",
-    name: "Client: reminder",
-    when: "The day before, 09:00",
+    name: "To the client: reminder",
+    when: "The day before, at 9am",
     subject: "Reminder: your meeting with {lawyer} tomorrow",
     body: "Dear {firstName}, a reminder of your meeting tomorrow, {dateTime} (Lagos time).\nWhere: {where}\nNeed to change it? Reply to this email.",
   },
@@ -924,12 +883,12 @@ export type BookingForm = {
 const FORM: BookingForm = {
   steps: ["Your Info", "Select Staff", "Book Time"],
   fields: [
-    { label: "Full name", required: true },
-    { label: "Company", required: false },
+    { label: "First name", required: true },
+    { label: "Last name", required: true },
     { label: "Email", required: true },
-    { label: "Phone", required: true },
-    { label: "Office", required: true },
-    { label: "Brief description of the matter", required: true },
+    { label: "Phone number", required: true },
+    { label: "What they need help with", required: false },
+    { label: "Data protection consent box", required: true },
   ],
 };
 export const getBookingSettings = async () =>
@@ -1102,7 +1061,7 @@ const INTEGRATIONS: Integration[] = [
     name: "Cloudinary",
     text: "Stores and resizes pictures",
     connected: true,
-    detail: "128 files",
+    detail: "255 files",
   },
   {
     id: "email_platform",
@@ -1172,7 +1131,7 @@ let PRIVACY_REQUESTS: PrivacyRequest[] = [
     kind: "Subscriber removed",
     note: "Asked by email",
     records: 1,
-    by: "Intake officer",
+    by: "COO",
     at: daysAgo(6),
   },
 ];
@@ -1266,9 +1225,9 @@ let TRASH: TrashItem[] = [
   },
   {
     id: "t2",
-    label: "Practice area: Aviation and Aircraft Financing",
+    label: "Career: Trainee Associate (closed role)",
     canBeLive: true,
-    deletedBy: "Ada",
+    deletedBy: "BDM",
     deletedAt: daysAgo(20),
     daysLeft: 10,
   },
@@ -1276,7 +1235,7 @@ let TRASH: TrashItem[] = [
     id: "t3",
     label: "File: luncheon-2024-hall.jpg",
     canBeLive: false,
-    deletedBy: "Ada",
+    deletedBy: "BDM",
     deletedAt: daysAgo(26),
     daysLeft: 4,
   },
@@ -1327,9 +1286,95 @@ let GENERAL: General = {
   },
 };
 export const getGeneral = () =>
-  DEMO ? demo("General settings", () => GENERAL) : getLiveGeneral();
+  DEMO ? demoLive("General settings", () => GENERAL) : getLiveGeneral();
 export const saveGeneral = (g: General) =>
   DEMO ? demo("Saving settings", () => (GENERAL = g)) : saveLiveGeneral(g);
+
+// --- Demo mode: the live site's own content -----------------------------------------------------------------
+
+/**
+ * Demo mode reads the live site's FAQs, menu, offices and site settings once, so the shared blocks and
+ * settings show what visitors see today. Without the API the samples below stay.
+ */
+let liveContentLoaded: Promise<void> | null = null;
+function loadLiveContent() {
+  liveContentLoaded ??= Promise.all([liveSite(), liveFaqs(), liveOffices()]).then(([site, faqs, offices]) => {
+    if (faqs?.length) {
+      FAQS = faqs.map((faq) => ({
+        id: faq.id,
+        question: faq.question,
+        answer: faq.answer,
+        // No list means everywhere FAQs show.
+        shownOn: faq.showOn === null ? [...FAQ_PLACES] : FAQ_PLACES.filter((place) => faq.showOn!.includes(PLACES[place])),
+        live: true,
+      }));
+    }
+    if (offices?.length) {
+      FOOTER_OFFICES = offices.map((office) => ({
+        id: office.id,
+        name: office.name,
+        address: office.address,
+        email: office.email,
+        phone: office.phone,
+        map: office.directionsUrl ?? "",
+      }));
+      const footer = BLOCKS.find((b) => b.slug === "footer");
+      if (footer) footer.text = `Quick Links, practice areas, ${offices.length} offices, legal links`;
+    }
+    if (!site) return;
+    const { settings } = site;
+    if (site.nav?.length) {
+      // The site always ends the menu with the Discuss a Mandate button.
+      const button = site.menuButton ?? { label: "Discuss a Mandate", href: "action:mandate" };
+      const dropdown = site.nav.reduce((n, item) => n + item.children.length, 0);
+      const menuBlock = BLOCKS.find((b) => b.slug === "menu");
+      if (menuBlock) menuBlock.meta = `${site.nav.length} items · ${dropdown} dropdown items`;
+      MENU = [
+        ...site.nav.map((item) => ({
+          ...sub(item.label, item.href),
+          children: item.children.map((child) => sub(child.label, child.href)),
+        })),
+        { ...sub(button.label, button.href), button: true },
+      ];
+    }
+    const setValue = (block: string, key: string, value: string | null | undefined) => {
+      const field = SIMPLE[block]?.fields.find((f) => f.key === key);
+      if (field && value != null) field.value = value;
+    };
+    setValue("top-bar", "phone", settings.phone);
+    setValue("top-bar", "email", settings.email);
+    for (const key of ["instagram", "facebook", "x", "linkedin", "youtube"])
+      setValue("top-bar", key, settings.socials?.[key]);
+    const callout = site.contactCallout;
+    setValue("closing-banner", "headline", callout?.title);
+    setValue("closing-banner", "text", callout?.text);
+    setValue("closing-banner", "button", callout?.primaryCta?.label);
+    GENERAL = {
+      ...GENERAL,
+      siteName: settings.firmName,
+      tagline: settings.tagline ?? settings.legalDescriptor ?? "",
+      title: settings.seoDefaults?.title ?? "",
+      description: settings.seoDefaults?.description ?? "",
+      logo: settings.logo?.url ? { id: settings.logo.url, name: settings.logo.alt ?? "Logo", url: settings.logo.url } : null,
+      favicon: settings.favicon?.url ? { id: settings.favicon.url, name: "Favicon", url: settings.favicon.url } : null,
+      shareImage: settings.shareImage?.url
+        ? { id: settings.shareImage.url, name: settings.shareImage.alt ?? "Share picture", url: settings.shareImage.url }
+        : null,
+    };
+    if (!site.announcement) {
+      ANNOUNCEMENT = { ...ANNOUNCEMENT, enabled: false };
+      const block = BLOCKS.find((b) => b.slug === "announcement");
+      if (block) {
+        block.state = "hidden";
+        block.meta = "Off";
+      }
+    }
+  });
+  return liveContentLoaded;
+}
+
+/** `demo`, after the live content is in. */
+const demoLive = <T>(what: string, fn: () => T) => loadLiveContent().then(() => demo(what, fn));
 
 // --- Global search (top bar) ------------------------------------------------------------------------------
 
@@ -1370,8 +1415,7 @@ export async function searchAdmin(q: string): Promise<SearchHit[]> {
     })),
   ];
   if (!DEMO) return [...(await searchLive(needle)), ...screens];
-  const [{ bookings }, messages, { chats }] = await Promise.all([
-    listBookings(),
+  const [messages, { chats }] = await Promise.all([
     listMessages(),
     listChats(),
   ]);
@@ -1379,17 +1423,9 @@ export async function searchAdmin(q: string): Promise<SearchHit[]> {
     ...LAWYERS.filter((l) => has(l.name)).map((l) => ({
       group: "People" as const,
       label: l.name,
-      detail: `${l.office} Â· Discuss a Mandate`,
-      href: "/admin/blocks/booking/",
+      detail: `${l.office} · Discuss a Mandate`,
+      href: "/admin/discuss/",
     })),
-    ...bookings
-      .filter((b) => has(b.clientName, b.company, b.brief))
-      .map((b) => ({
-        group: "Bookings" as const,
-        label: b.clientName,
-        detail: b.company ?? b.office,
-        href: `/admin/bookings/view/?id=${b.id}`,
-      })),
     ...messages
       .filter((m) => has(m.name, m.subject, m.body))
       .map((m) => ({

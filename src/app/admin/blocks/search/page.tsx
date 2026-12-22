@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { SimpleBlockEditor } from "@/components/admin/blocks";
+import { SystemPagesEditor } from "@/components/admin/blocks";
 
-export const metadata: Metadata = { title: "Site search" };
+// The search texts are edited in System page texts › Search (saved with the search links); old links land there.
+export const metadata: Metadata = { title: "System page texts" };
 
 export default function Page() {
-  return <SimpleBlockEditor slug="search" />;
+  return <SystemPagesEditor />;
 }

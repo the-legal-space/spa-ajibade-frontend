@@ -120,12 +120,12 @@ export function SectionEditor({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex flex-col bg-[#f6f5f2]"
+      className="fixed inset-0 z-40 flex flex-col bg-[#f5f7fa]"
       role="dialog"
       aria-modal="true"
       aria-label={`Edit ${draft.title}`}
     >
-      <header className="flex items-center justify-between border-b border-black/10 bg-white px-6 py-3">
+      <header className="flex items-center justify-between border-b border-[#e4e7ec] bg-white px-6 py-3">
         <div>
           <p className="text-xs text-stone">
             {current ? `${page.title} · ${draft.title}` : page.title}
@@ -136,7 +136,7 @@ export function SectionEditor({
           type="button"
           onClick={close}
           aria-label="Close"
-          className="rounded-md p-1 text-stone hover:bg-black/[0.05] hover:text-ink"
+          className="rounded-md p-1 text-stone hover:bg-[#eaecf0] hover:text-ink"
         >
           <X className="size-5" />
         </button>
@@ -163,7 +163,7 @@ export function SectionEditor({
             onSlide={setSlide}
           />
         </div>
-        <div className="space-y-5 border-l border-black/10 bg-white p-6 lg:overflow-y-auto">
+        <div className="space-y-5 border-l border-[#e4e7ec] bg-white p-6 lg:overflow-y-auto">
           {current && (
             <SlideControls
               slides={slides}
@@ -200,11 +200,11 @@ export function SectionEditor({
             />
           ))}
           {current && draft.fields.length > 0 && (
-            <details className="rounded-xl border border-black/10">
-              <summary className="cursor-pointer px-4 py-3 text-sm font-semibold hover:bg-black/[0.02]">
+            <details className="rounded-xl border border-[#e4e7ec]">
+              <summary className="cursor-pointer px-4 py-3 text-sm font-semibold hover:bg-[#f5f7fa]">
                 How the carousel moves
               </summary>
-              <div className="border-t border-black/[0.06] p-4">
+              <div className="border-t border-[#f0f2f5] p-4">
                 <FieldList
                   fields={draft.fields}
                   onChange={(next) => setDraft({ ...draft, fields: next })}
@@ -214,7 +214,7 @@ export function SectionEditor({
           )}
         </div>
       </div>
-      <footer className="flex items-center justify-between gap-4 border-t border-black/10 bg-white px-6 py-3">
+      <footer className="flex items-center justify-between gap-4 border-t border-[#e4e7ec] bg-white px-6 py-3">
         <span className="text-sm text-stone">
           {dirty ? "Unsaved changes" : "No unsaved changes"}
         </span>

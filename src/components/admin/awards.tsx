@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDownUp, History, Plus, Trash2 } from "lucide-react";
+import { ArrowDownUp, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { can } from "@/lib/admin/api";
 import {
   AWARD_FIELDS,
@@ -29,15 +29,14 @@ import { PublishDialog } from "@/components/admin/page-dialogs";
 import { VersionsDialog } from "@/components/admin/versions-dialog";
 import {
   Button,
+  Chips,
   CountChip,
   Dialog,
-  EmptyRow,
   Field,
   LoadState,
   PageHeader,
   SearchBox,
   StatusPill,
-  Table,
   errorText,
   inputClass,
   useAsync,
@@ -47,6 +46,7 @@ import {
 export function AwardsView() {
   const { user } = useAdminAuth();
   const [q, setQ] = useState("");
+  const [directory, setDirectory] = useState("all");
   const [adding, setAdding] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [editing, setEditing] = useState<AwardDoc | null>(null);
@@ -66,9 +66,22 @@ export function AwardsView() {
     "awards",
   );
   const needle = q.trim().toLowerCase();
-  const rows = (data?.awards ?? []).filter((award) =>
-    award.title.toLowerCase().includes(needle),
-  );
+  const rows = (data?.awards ?? [])
+    .filter((award) => award.title.toLowerCase().includes(needle))
+    .filter((award) => directory === "all" || award.directory === directory);
+  // Newest first, like the site's "Awards by the years".
+  const years = [...new Set(rows.map((award) => award.year))].sort((a, b) => b - a);
+  const directoryOptions = [
+    { value: "all", label: `All (${data?.awards.length ?? 0})` },
+    ...(data?.directories ?? [])
+      .map((option) => ({
+        value: option.id,
+        label: `${option.name} (${data?.awards.filter((award) => award.directory === option.id).length ?? 0})`,
+        count: data?.awards.filter((award) => award.directory === option.id).length ?? 0,
+      }))
+      .filter((option) => option.count > 0)
+      .map(({ value, label }) => ({ value, label })),
+  ];
   const name = (id: string | null, options: PickOption[]) =>
     id ? (options.find((option) => option.id === id)?.name ?? id) : "The firm";
 
@@ -93,7 +106,7 @@ export function AwardsView() {
           </>
         }
       />
-      <div className="mt-6">
+      <div className="mt-4">
         <SearchBox value={q} onChange={setQ} placeholder="Search awards" />
       </div>
       <LoadState
@@ -103,51 +116,66 @@ export function AwardsView() {
         label="awards"
       />
       {data && (
-        <div className="mt-5">
-          <Table head={["Award", "Directory", "Awarded to", "Year", "Status"]}>
-            {rows.map((award) => (
-              <tr
-                key={award.id}
-                className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
-              >
-                <td className="py-4 pl-5 pr-4">
-                  <button
-                    type="button"
-                    className="text-left font-medium hover:underline"
-                    onClick={() => setEditing(award)}
-                  >
-                    {award.title}
-                  </button>
-                </td>
-                <td className="px-4 py-4 text-stone">
-                  {name(award.directory, data.directories)}
-                </td>
-                <td className="px-4 py-4 text-stone">
-                  {name(award.awardedTo, data.people)}
-                </td>
-                <td className="px-4 py-4 text-stone">{award.year}</td>
-                <td className="px-4 py-4">
-                  <AwardStatus award={award} />
-                </td>
-                <td className="pr-4 text-right">
-                  <button
-                    type="button"
-                    aria-label={`Edit ${award.title}`}
-                    onClick={() => setEditing(award)}
-                    className="text-sm text-stone hover:text-ink"
-                  >
-                    Edit
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {!rows.length && (
-              <EmptyRow colSpan={6}>
-                {q ? "No award matches." : "No awards yet."}
-              </EmptyRow>
-            )}
-          </Table>
-        </div>
+        <>
+          {directoryOptions.length > 2 && (
+            <div className="mt-4">
+              <Chips options={directoryOptions} value={directory} onChange={setDirectory} />
+            </div>
+          )}
+          {years.map((year) => {
+            const ofYear = rows.filter((award) => award.year === year);
+            return (
+              <section key={year} className="mt-4 rounded-2xl border border-[#eceef2] bg-white p-5">
+                <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+                  {year}
+                  <span className="rounded-full bg-[#f2f4f7] px-2 py-0.5 text-xs font-medium text-[#475467]">
+                    {ofYear.length} {ofYear.length === 1 ? "award" : "awards"}
+                  </span>
+                </h2>
+                <ul className="mt-4 grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+                  {ofYear.map((award) => {
+                    const badge = award.badge ? refsFrom(award._expanded as never)[award.badge]?.url ?? null : null;
+                    return (
+                      <li key={award.id}>
+                        <button
+                          type="button"
+                          aria-label={`Edit ${award.title}`}
+                          onClick={() => setEditing(award)}
+                          className="group flex h-full w-full items-start gap-4 rounded-xl border border-[#eceef2] bg-white p-3 text-left transition-all hover:border-cobalt/40 hover:ring-2 hover:ring-cobalt/15"
+                        >
+                          <span className="flex size-[88px] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#f0f2f5] bg-white">
+                            {badge ? (
+                              <img src={badge} alt="" className="size-full object-contain" />
+                            ) : (
+                              <span className="px-2 text-center text-[11px] text-[#98a2b3]">No badge yet</span>
+                            )}
+                          </span>
+                          <span className="flex min-w-0 flex-1 flex-col gap-1.5 self-stretch">
+                            <span className="text-[14.5px] font-medium leading-snug group-hover:text-cobalt">{award.title}</span>
+                            <span className="text-[13px] text-[#667085]">
+                              {name(award.directory, data.directories)} · {name(award.awardedTo, data.people)}
+                            </span>
+                            <span className="mt-auto flex items-center justify-between pt-1">
+                              <AwardStatus award={award} />
+                              <span className="inline-flex items-center gap-1 text-[13px] font-medium text-cobalt">
+                                <Pencil className="size-3.5" aria-hidden /> Edit
+                              </span>
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+          {!rows.length && (
+            <p className="mt-4 rounded-2xl border border-dashed border-[#d0d5dd] bg-white p-8 text-center text-sm text-[#667085]">
+              {q || directory !== "all" ? "No award matches." : "No awards yet."}
+            </p>
+          )}
+        </>
       )}
       {adding && (
         <NewAwardDialog

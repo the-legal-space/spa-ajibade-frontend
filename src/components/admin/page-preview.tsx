@@ -3,11 +3,21 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fieldText, splitLink } from "@/lib/admin/fields";
+import { actionMeaning, fieldText, splitLink } from "@/lib/admin/fields";
 import type { Section, SectionField } from "@/lib/admin/pages";
 import { Segmented } from "@/components/admin/ui";
 
 /** The first picture in a set of fields, for previews. */
+/** A field as the card shows it. A button with an `action:` link says what it does rather than the code. */
+function previewText(field: SectionField) {
+  if (field.type === "link") {
+    const { label, href } = splitLink(field.value);
+    const meaning = actionMeaning(href);
+    if (meaning) return `${label} → ${meaning}`;
+  }
+  return fieldText(field);
+}
+
 export function imageOf(fields: SectionField[]) {
   for (const field of fields) {
     if (field.type === "image" && field.value) {
@@ -75,7 +85,7 @@ export function Wire({
       <span
         className={cn(
           "relative flex h-24 flex-col justify-end gap-1.5 overflow-hidden rounded-md p-3",
-          dark || look === "cta" || src ? "bg-ink" : "bg-black/[0.06]",
+          dark || look === "cta" || src ? "bg-ink" : "bg-[#eaecf0]",
         )}
       >
         {src && (
@@ -103,7 +113,7 @@ export function Wire({
       <span className="grid grid-cols-2 gap-4">
         <span
           className={cn(
-            "block overflow-hidden rounded-md bg-black/[0.06]",
+            "block overflow-hidden rounded-md bg-[#eaecf0]",
             look === "profile" ? "h-28 w-24" : "h-20",
           )}
         >
@@ -120,7 +130,7 @@ export function Wire({
     return (
       <span className="grid grid-cols-4 gap-2">
         {[1, 2, 3, 4].map((n) => (
-          <span key={n} className="h-14 rounded-md bg-black/[0.06]" />
+          <span key={n} className="h-14 rounded-md bg-[#eaecf0]" />
         ))}
       </span>
     );
@@ -170,7 +180,7 @@ export function SectionSummary({ section }: { section: Section }) {
           <span
             key={index}
             title={item.title}
-            className="block size-12 shrink-0 overflow-hidden rounded-full bg-black/[0.06]"
+            className="block size-12 shrink-0 overflow-hidden rounded-full bg-[#eaecf0]"
           >
             <Pic src={item.image} className="object-top" />
           </span>
@@ -185,7 +195,7 @@ export function SectionSummary({ section }: { section: Section }) {
   return (
     <span className="flex gap-4">
       {image && (
-        <span className="block h-24 w-20 shrink-0 overflow-hidden rounded-md bg-black/[0.06]">
+        <span className="block h-24 w-20 shrink-0 overflow-hidden rounded-md bg-[#eaecf0]">
           <Pic src={image} />
         </span>
       )}
@@ -201,7 +211,7 @@ export function SectionSummary({ section }: { section: Section }) {
                   : "line-clamp-2",
               )}
             >
-              {fieldText(field)}
+              {previewText(field)}
             </span>
           </span>
         ))}
@@ -215,6 +225,9 @@ export function SectionSummary({ section }: { section: Section }) {
             )}
           </span>
         ))}
+        {items.length > 4 && (
+          <span className="text-stone">+{items.length - 4} more</span>
+        )}
       </span>
     </span>
   );
@@ -227,7 +240,7 @@ function ItemsPreview({ section }: { section: Section }) {
 
   if (hasPhotos) {
     return (
-      <div className="rounded-xl border border-black/10 bg-white p-6">
+      <div className="rounded-2xl border border-[#eceef2] bg-white p-6">
         <p className="mb-4 text-xs text-stone">{section.title}</p>
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {items.map((item, index) => (
@@ -245,14 +258,14 @@ function ItemsPreview({ section }: { section: Section }) {
   }
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
+    <div className="rounded-2xl border border-[#eceef2] bg-white p-6">
       <p className="mb-4 text-xs text-stone">{section.title}</p>
       {items.length === 0 ? (
         <p className="text-sm text-stone">Nothing to show yet.</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-3">
           {items.map((item, index) => (
-            <li key={index} className="rounded-lg bg-black/[0.03] p-4">
+            <li key={index} className="rounded-lg bg-[#f9fafb] p-4">
               <p className="line-clamp-3 text-sm font-medium">{item.title}</p>
               {item.text && (
                 <p className="mt-2 line-clamp-4 whitespace-pre-line text-xs leading-5 text-stone">
@@ -320,7 +333,9 @@ function arrange(section: Section, fields: SectionField[]) {
       (field) =>
         !shown.includes(field) &&
         !["link", "image", "images", "toggle", "icon"].includes(field.type) &&
-        !["firstName", "lastName", "honorific", "alt"].includes(field.key),
+        !["firstName", "lastName", "honorific", "alt"].includes(field.key) &&
+        // Carousel settings (timing, arrows) change how it behaves, not what it shows.
+        !field.key.includes("carousel."),
     ),
   };
 }
@@ -354,7 +369,7 @@ export function LivePreview({
       <div
         className={cn(
           "relative overflow-hidden rounded-xl",
-          dark ? "bg-[#1f2328] text-white" : "border border-black/10 bg-white",
+          dark ? "bg-[#1f2328] text-white" : "border border-[#e4e7ec] bg-white",
         )}
       >
         {behind && (
@@ -437,7 +452,7 @@ export function LivePreview({
             type="button"
             onClick={() => setSlide(Math.max(0, slide - 1))}
             aria-label="Previous slide"
-            className="rounded-md px-2 hover:bg-black/[0.05] hover:text-ink"
+            className="rounded-md px-2 hover:bg-[#eaecf0] hover:text-ink"
           >
             ‹
           </button>
@@ -446,7 +461,7 @@ export function LivePreview({
             type="button"
             onClick={() => setSlide(Math.min(slides.length - 1, slide + 1))}
             aria-label="Next slide"
-            className="rounded-md px-2 hover:bg-black/[0.05] hover:text-ink"
+            className="rounded-md px-2 hover:bg-[#eaecf0] hover:text-ink"
           >
             ›
           </button>
@@ -469,12 +484,12 @@ export function PreviewDialog({
   const [phone, setPhone] = useState(false);
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-[#f6f5f2]"
+      className="fixed inset-0 z-50 flex flex-col bg-[#f5f7fa]"
       role="dialog"
       aria-modal="true"
       aria-label={`Preview ${title}`}
     >
-      <header className="flex items-center justify-between border-b border-black/10 bg-white px-6 py-3">
+      <header className="flex items-center justify-between border-b border-[#e4e7ec] bg-white px-6 py-3">
         <h2 className="text-lg font-semibold">Preview · {title}</h2>
         <span className="flex items-center gap-3">
           <Segmented
@@ -510,7 +525,7 @@ export function PreviewDialog({
               ) : s.shared || s.automatic || (!s.fields.length && !s.slides) ? (
                 <div
                   key={s.id}
-                  className="rounded-xl border border-black/10 bg-white p-4"
+                  className="rounded-2xl border border-[#eceef2] bg-white p-4"
                 >
                   <p className="mb-3 text-xs text-stone">{s.title}</p>
                   <Wire look={s.look} src={imageOf(s.fields)} />

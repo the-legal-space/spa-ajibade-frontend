@@ -8,25 +8,27 @@ export default function AdminHome() {
   );
   return (
     <div>
-      <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.01em]">
+      <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.015em]">
         Overview
       </h1>
-      <p className="mt-2 text-[15px] text-stone">
+      <p className="mt-2 text-[15px] text-[#667085]">
         Pick a section from the menu. More sections are on the way.
       </p>
-      <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {ready.map(({ href, label, group, icon: Icon }) => (
           <li key={href}>
             <Link
               href={href}
-              className="flex items-center gap-4 rounded-xl border border-black/10 bg-white p-5 hover:border-black/25"
+              className="group flex items-center gap-4 rounded-2xl border border-[#eceef2] bg-white p-5 transition-all hover:border-[#d6e4ff] hover:shadow-[0_8px_24px_-12px_rgba(20,100,244,0.25)]"
             >
-              <Icon className="size-5 text-card-blue" aria-hidden />
-              <span>
-                <span className="block text-xs text-stone">{group}</span>
-                <span className="block font-medium">{label}</span>
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eef4ff] text-cobalt">
+                <Icon className="size-5" strokeWidth={1.7} aria-hidden />
               </span>
-              <ArrowRight className="ml-auto size-4 text-stone" aria-hidden />
+              <span className="min-w-0">
+                <span className="block text-[12px] uppercase tracking-[0.06em] text-[#98a2b3]">{group}</span>
+                <span className="block truncate text-[15.5px] font-medium">{label}</span>
+              </span>
+              <ArrowRight className="ml-auto size-4 shrink-0 text-[#98a2b3] transition-transform group-hover:translate-x-0.5 group-hover:text-cobalt" aria-hidden />
             </Link>
           </li>
         ))}

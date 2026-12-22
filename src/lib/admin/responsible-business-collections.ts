@@ -6,6 +6,7 @@
   type DraftState,
   type Editable,
 } from "@/lib/admin/api";
+import { livePage } from "@/lib/admin/demo-live";
 import { DEMO, demoDelay, demoId } from "@/lib/admin/demo";
 import type { FieldDef } from "@/lib/admin/fields";
 import { listAll } from "@/lib/admin/pick-options";
@@ -139,8 +140,27 @@ const demoCollections: Record<CollectionKind, CollectionDoc[]> = {
   ],
 };
 
+/** Demo mode: the causes, partners and pro bono work the live page lists (none yet). Read once. */
+let liveCollectionsLoaded: Promise<void> | null = null;
+function loadLiveCollections() {
+  liveCollectionsLoaded ??= livePage<{ causes?: unknown[]; partners?: unknown[]; proBono?: unknown[] }>(
+    "responsible-business",
+  ).then((page) => {
+    if (!page) return;
+    const live = { cause: page.causes, partner: page.partners, "pro-bono": page.proBono };
+    for (const kind of Object.keys(live) as CollectionKind[]) {
+      const items = (live[kind] ?? []) as { id?: string; name?: string; title?: string }[];
+      demoCollections[kind] = items.map((item, i) =>
+        demoCollection(item.id ?? `live-${kind}-${i}`, kind, item.name ?? item.title ?? ""),
+      );
+    }
+  });
+  return liveCollectionsLoaded;
+}
+
 export async function listCollections(kind: CollectionKind) {
   if (DEMO) {
+    await loadLiveCollections();
     await demoDelay();
     return structuredClone(demoCollections[kind]);
   }
@@ -149,6 +169,7 @@ export async function listCollections(kind: CollectionKind) {
 
 export async function getCollection(kind: CollectionKind, id: string) {
   if (DEMO) {
+    await loadLiveCollections();
     await demoDelay();
     const doc = demoCollections[kind].find((item) => item.id === id);
     if (!doc) throw new Error("That record no longer exists.");

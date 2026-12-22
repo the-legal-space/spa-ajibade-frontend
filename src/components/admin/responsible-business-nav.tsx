@@ -11,6 +11,7 @@ export type ResponsibleBusinessView =
 
 type Counts = Partial<Record<ResponsibleBusinessView, number>>;
 
+// Causes, partners and pro bono aren't on the website, so they have no tab. Their screens still exist.
 const TABS: {
   view: ResponsibleBusinessView;
   label: string;
@@ -23,28 +24,8 @@ const TABS: {
   },
   {
     view: "stories",
-    label: "Stories",
+    label: "Activities",
     href: "/admin/responsible-business/stories/",
-  },
-  {
-    view: "causes",
-    label: "Causes",
-    href: "/admin/responsible-business/causes/",
-  },
-  {
-    view: "partners",
-    label: "Partners",
-    href: "/admin/responsible-business/partners/",
-  },
-  {
-    view: "pro-bono",
-    label: "Pro bono",
-    href: "/admin/responsible-business/pro-bono/",
-  },
-  {
-    view: "move",
-    label: "Move from Insights",
-    href: "/admin/responsible-business/stories/?move=1",
   },
 ];
 
@@ -58,7 +39,7 @@ export function ResponsibleBusinessTabs({
   return (
     <nav
       aria-label="Responsible Business views"
-      className="mt-6 flex gap-5 overflow-x-auto border-b border-black/10"
+      className="mt-4 inline-flex rounded-xl border border-[#eceef2] bg-[#f2f4f7] p-1"
     >
       {TABS.map((tab) => {
         const count = counts?.[tab.view];
@@ -69,10 +50,10 @@ export function ResponsibleBusinessTabs({
             href={tab.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium",
+              "flex h-8 items-center whitespace-nowrap rounded-lg px-3.5 text-sm transition-colors",
               isActive
-                ? "border-ink text-ink"
-                : "border-transparent text-stone hover:border-black/20 hover:text-ink",
+                ? "bg-white font-medium text-cobalt shadow-[0_1px_2px_rgba(16,24,40,0.08)]"
+                : "text-[#667085] hover:text-ink",
             )}
           >
             {tab.label}

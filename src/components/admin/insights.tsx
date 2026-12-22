@@ -90,7 +90,6 @@ export function InsightsView() {
         landingId="insights-landing"
         tabs={[
           { value: "all", label: "All posts" },
-          { value: "calendar", label: "Content calendar" },
           { value: "categories", label: "Categories" },
         ]}
         value={tab}
@@ -168,7 +167,7 @@ function PostList({
             setPage(1);
           }}
           aria-label="Practice area"
-          className="h-12 rounded-xl border border-black/10 bg-white px-3 text-[15px]"
+          className="h-11 rounded-xl border border-[#e4e7ec] bg-white px-3 text-[15px] outline-none focus:border-cobalt/50"
         >
           <option value="">Every practice area</option>
           {areas.map((a) => (
@@ -182,12 +181,16 @@ function PostList({
         <Chips
           options={[
             { value: "all", label: "All" },
-            { value: "draft", label: withCount("Drafts", counts?.draft) },
-            { value: "review", label: withCount("In review", counts?.review) },
-            {
-              value: "scheduled",
-              label: withCount("Scheduled", counts?.scheduled),
-            },
+            // Unpublished and scheduled posts only get a filter when there are some.
+            ...(counts?.draft
+              ? [{ value: "draft", label: withCount("Not published", counts.draft) }]
+              : []),
+            ...(counts?.scheduled
+              ? [{ value: "scheduled", label: withCount("Scheduled", counts.scheduled) }]
+              : []),
+            ...(counts?.review
+              ? [{ value: "review", label: withCount("In review", counts.review) }]
+              : []),
             ...categories.map((c) => ({
               value: `category:${c.key}`,
               label: c.name,
@@ -240,7 +243,7 @@ function PostList({
                           : checked.filter((id) => id !== post.id),
                       )
                     }
-                    className="size-4 accent-[#526d80]"
+                    className="size-4 accent-[#1464f4]"
                   />,
                   <Link
                     key="title"
@@ -339,7 +342,7 @@ function BulkBar({
 
   const button = "underline hover:opacity-70";
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-ink px-4 py-2.5 text-sm text-white">
+    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-cobalt px-4 py-2.5 text-sm text-white">
       {ids.length} selected
       <button
         type="button"
@@ -488,7 +491,7 @@ function NewPostDialog({ onClose }: { onClose: () => void }) {
             type="button"
             disabled={busy}
             onClick={() => (key === "video" ? setType(key) : create(key))}
-            className="rounded-xl border border-black/10 p-3 text-left enabled:hover:border-black/30 disabled:opacity-50"
+            className="rounded-xl border border-[#e4e7ec] p-3 text-left enabled:hover:border-black/30 disabled:opacity-50"
           >
             <span className="block text-sm font-semibold">
               {POST_TYPES[key][0]}
@@ -594,11 +597,11 @@ function ContentCalendar() {
         label="the calendar"
       />
       {data && (
-        <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-black/10 bg-white text-sm">
+        <div className="grid grid-cols-7 overflow-hidden rounded-2xl border border-[#eceef2] bg-white text-sm">
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
             <div
               key={day}
-              className="border-b border-black/10 px-2 py-2 text-xs text-stone"
+              className="border-b border-[#e4e7ec] px-2 py-2 text-xs text-stone"
             >
               {day}
             </div>
@@ -609,9 +612,9 @@ function ContentCalendar() {
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => startDrop(day)}
               className={cn(
-                "min-h-24 min-w-0 border-b border-r border-black/[0.06] p-1.5",
+                "min-h-24 min-w-0 border-b border-r border-[#f0f2f5] p-1.5",
                 day.getMonth() !== month.getMonth() &&
-                  "bg-black/[0.02] text-stone",
+                  "bg-[#f9fafb] text-stone",
               )}
             >
               <span className="text-xs">{day.getDate()}</span>
@@ -681,8 +684,8 @@ function CalendarPost({
       className={cn(
         "mt-1 block truncate rounded px-1.5 py-0.5 text-[11px] hover:brightness-95",
         canMove && "cursor-grab",
-        stage === "live" && "bg-black/[0.06]",
-        stage === "scheduled" && "bg-[#e3eefc] text-[#1d4f91]",
+        stage === "live" && "bg-[#eaecf0]",
+        stage === "scheduled" && "bg-[#eef4ff] text-cobalt",
         stage !== "live" &&
           stage !== "scheduled" &&
           "border border-dashed border-black/25",

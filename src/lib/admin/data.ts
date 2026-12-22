@@ -1,4 +1,5 @@
 import { DEMO, daysAgo, demoId, weekAt } from "@/lib/admin/demo";
+import { livePage, livePosts, liveRecognitions, publicData } from "@/lib/admin/demo-live";
 import {
   getLiveBooking,
   getLiveMessage,
@@ -126,7 +127,7 @@ function booking(b: Omit<Booking, "notes" | "history" | "minutes" | "where" | "s
 }
 
 const bookings: Booking[] = [
-  booking({ id: "b1", clientName: "Chiamaka Obi", company: "Obi Foods Ltd", email: "chiamaka.obi@example.com", phone: "+234 803 000 0101", brief: "VAT on services we export to Ghana. We were assessed last month and want advice before we reply.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(1, 10), status: "new", conflict: { state: "clear", at: daysAgo(0, 8, 15) }, source: "/practice-areas/tax/", notes: [{ text: "Client previously wrote to us about VAT in 2025.", by: "Ada", at: daysAgo(0, 8, 30) }] }),
+  booking({ id: "b1", clientName: "Chiamaka Obi", company: "Obi Foods Ltd", email: "chiamaka.obi@example.com", phone: "+234 803 000 0101", brief: "VAT on services we export to Ghana. We were assessed last month and want advice before we reply.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(1, 10), status: "new", conflict: { state: "clear", at: daysAgo(0, 8, 15) }, source: "/practice-areas/tax/", notes: [{ text: "Client previously wrote to us about VAT in 2025.", by: "BDM", at: daysAgo(0, 8, 30) }] }),
   booking({ id: "b2", clientName: "Ibrahim Danladi", company: null, email: "i.danladi@example.com", phone: "+234 803 000 0102", brief: "Shareholder dispute in a family company. Two directors have stopped attending board meetings.", lawyerId: "l-mayomi", office: "Abuja", start: weekAt(0, 14), status: "confirmed", conflict: { state: "clear", at: daysAgo(3) } }),
   booking({ id: "b3", clientName: "Folake Adeyemi", company: "Adeyemi Holdings", email: "folake@example.com", phone: "+234 803 000 0103", brief: "Acquiring a minority stake in a fintech. Need due diligence and the SPA reviewed.", lawyerId: "l-ajibade", office: "Lagos", start: weekAt(2, 11), status: "new", conflict: { state: "not_run", at: null } }),
   booking({ id: "b4", clientName: "Kunle Ajayi", company: "Ajayi Pay", email: "kunle@example.com", phone: "+234 803 000 0104", brief: "CBN licence application for a payment service provider.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(3, 15), status: "confirmed", conflict: { state: "clear", at: daysAgo(4) } }),
@@ -230,7 +231,7 @@ const messages: FirmMessage[] = [
   { id: "m3", name: "Grace Okoro", email: "grace.okoro@example.com", phone: null, subject: "Internship for law students", body: "Do you take interns in the long vacation?", office: "Lagos", receivedAt: daysAgo(1, 16, 5), status: "new", source: "/careers/", replies: [], forwards: [] },
   { id: "m4", name: "Tunde Bakare", email: "tunde@example.com", phone: "+234 803 000 0204", subject: "Speaking invitation", body: "We would like a partner to speak at our fintech conference in March.", office: "Lagos", receivedAt: daysAgo(1, 11, 30), status: "new", source: "/about/", replies: [], forwards: [] },
   { id: "m5", name: "Amaka Nwosu", email: "amaka@example.com", phone: null, subject: "Question about a newsletter article", body: "Your article on the NDPC framework mentions a filing deadline. Does it apply to small firms?", office: "Ibadan", receivedAt: daysAgo(3, 14, 0), status: "new", source: "/insights/", replies: [], forwards: [] },
-  { id: "m6", name: "Tobi Afolabi", email: "tobi.afolabi@example.com", phone: null, subject: "Probate question", body: "How do we start probate for my mother's estate?", office: "Ibadan", receivedAt: daysAgo(4, 10, 0), status: "replied", source: "/faq/", replies: [{ at: daysAgo(3, 12, 0), text: "Thank you for writing. Our Ibadan office will call you to explain the steps.", by: "Intake officer" }], forwards: [{ at: daysAgo(4, 11, 0), office: "Ibadan", note: "Client is in Ibadan. Please call them.", toldSender: true, by: "Intake officer" }] },
+  { id: "m6", name: "Tobi Afolabi", email: "tobi.afolabi@example.com", phone: null, subject: "Probate question", body: "How do we start probate for my mother's estate?", office: "Ibadan", receivedAt: daysAgo(4, 10, 0), status: "replied", source: "/faq/", replies: [{ at: daysAgo(3, 12, 0), text: "Thank you for writing. Our Ibadan office will call you to explain the steps.", by: "COO" }], forwards: [{ at: daysAgo(4, 11, 0), office: "Ibadan", note: "Client is in Ibadan. Please call them.", toldSender: true, by: "COO" }] },
 ];
 
 export function listMessages() {
@@ -301,7 +302,7 @@ export type MediaItem = {
   uploadedAt: string;
 };
 
-const mediaFolders = ["Events", "People portraits", "Insights covers", "Newsletters", "Practice areas", "Recognition badges", "Responsible Business"];
+const mediaFolders = ["Events", "People portraits", "Insights covers", "Insights PDFs", "Newsletters", "Practice areas", "Recognition badges", "Responsible Business"];
 const media: MediaItem[] = [
   { id: "f1", name: "spaaco-house-onikan.jpg", kind: "image", folder: "Events", bytes: 2_100_000, url: "/figma/home-hero-second-slide.jpg", alt: "SPA Ajibade & Co. offices", usedBy: ["Home · hero"], uploadedAt: daysAgo(30) },
   { id: "f2", name: "dr-babatunde-ajibade.jpg", kind: "image", folder: "People portraits", bytes: 640_000, url: null, alt: "Dr. Babatunde Ajibade, SAN", usedBy: ["Our People · Dr. Babatunde Ajibade"], uploadedAt: daysAgo(60) },
@@ -315,13 +316,100 @@ const media: MediaItem[] = [
   { id: "f10", name: "abuja-office-gudu.jpg", kind: "image", folder: "Events", bytes: 1_600_000, url: null, alt: "Abuja office", usedBy: ["Our Offices · Abuja"], uploadedAt: daysAgo(100) },
 ];
 
-export function listMedia() {
+/**
+ * Demo mode: the pictures the live site uses (portraits, practice areas, award badges, page pictures and post
+ * covers), each with where it's used, in place of the samples. Read once. File sizes aren't public.
+ */
+let liveMediaLoaded: Promise<void> | null = null;
+function loadLiveMedia() {
+  type Pic = { url: string; alt?: string | null; sizes?: { sm?: string } | null } | null | undefined;
+  liveMediaLoaded ??= (async () => {
+    const [people, areas, recognitions, posts, pages, snapshot] = await Promise.all([
+      publicData<{ displayName: string; photo?: Pic }[]>("/people?pageSize=50"),
+      publicData<{ title: string; image?: Pic }[]>("/practice-areas?pageSize=50"),
+      liveRecognitions(),
+      livePosts(),
+      Promise.all(
+        (["home", "about", "practice-areas", "people", "careers", "responsible-business"] as const).map(async (key) => [
+          key,
+          await livePage<{ hero?: { images?: Pic[]; image?: Pic } | null; images?: Pic[] }>(key),
+        ] as const),
+      ),
+      import("@/lib/admin/demo-media-snapshot"),
+    ]);
+    if (!people && !areas && !recognitions) return;
+    const found = new Map<string, MediaItem>();
+    const add = (pic: Pic, folder: string, use: string, at: string) => {
+      if (!pic?.url) return;
+      const item = found.get(pic.url);
+      if (item) {
+        if (!item.usedBy.includes(use)) item.usedBy.push(use);
+        return;
+      }
+      found.set(pic.url, {
+        id: pic.url,
+        name: decodeURIComponent(pic.url.split("/").pop() ?? "picture"),
+        kind: "image",
+        folder,
+        bytes: 0,
+        // The small copy for the grid; the file itself opens full size.
+        url: pic.sizes?.sm ?? pic.url,
+        file: pic.url,
+        alt: pic.alt ?? "",
+        usedBy: [use],
+        uploadedAt: at,
+      });
+    };
+    const PAGE_NAMES: Record<string, string> = {
+      home: "Home",
+      about: "About Us",
+      "practice-areas": "Practice Areas",
+      people: "Our People",
+      careers: "Careers",
+      "responsible-business": "Responsible Business",
+    };
+    for (const [key, page] of pages) {
+      const folder = key === "responsible-business" ? "Responsible Business" : "Events";
+      for (const pic of [page?.hero?.image, ...(page?.hero?.images ?? []), ...(page?.images ?? [])]) {
+        add(pic, folder, `${PAGE_NAMES[key]} · page header`, daysAgo(30));
+      }
+    }
+    for (const person of people ?? []) add(person.photo, "People portraits", `Our People · ${person.displayName}`, daysAgo(60));
+    for (const area of areas ?? []) add(area.image, "Practice areas", `Practice Areas · ${area.title}`, daysAgo(45));
+    for (const award of recognitions?.achievements ?? []) {
+      add(award.badge, "Recognition badges", `Awards · ${award.title} (${award.year})`, daysAgo(20));
+    }
+    // All 617 insights share 18 cover pictures between them.
+    for (const post of posts ?? []) add(post.coverImage, "Insights covers", `Insights · ${post.title}`, post.publishedAt);
+    // The PDFs the insights link to. They sit in each article's text, so they come from a snapshot of the live site.
+    for (const [file, at, by] of snapshot.ARTICLE_PDFS) {
+      found.set(file, {
+        id: file,
+        name: decodeURIComponent(file.split("/").pop() ?? "file.pdf").replace(/_[a-z0-9]{6}(\.pdf)$/i, "$1"),
+        kind: "pdf",
+        folder: "Insights PDFs",
+        bytes: 0,
+        url: null,
+        file,
+        alt: "",
+        usedBy: by.map((title) => `Insights · ${title}`),
+        uploadedAt: at,
+      });
+    }
+    media.splice(0, media.length, ...found.values());
+  })();
+  return liveMediaLoaded;
+}
+
+export async function listMedia() {
   if (!DEMO) return listLiveMedia();
+  await loadLiveMedia();
   return demo("Media", () => media);
 }
 
-export function listMediaFolders(): Promise<MediaFolder[]> {
+export async function listMediaFolders(): Promise<MediaFolder[]> {
   if (!DEMO) return listLiveMediaFolders();
+  await loadLiveMedia();
   return demo("Folders", () => mediaFolders.map((name) => ({ id: name, name, count: media.filter((m) => m.folder === name).length })));
 }
 
@@ -402,15 +490,17 @@ export function trashMedia(ids: string[]): Promise<{ trashed: string[]; skipped:
 }
 
 export type BrokenLink = { url: string; reason: string; places: string[] };
-let brokenLinks: BrokenLink[] = [
-  { url: "/wp-content/uploads/2023/05/Firm-Profile.pdf", reason: "From the old website", places: ["Insights: Our firm in 2023"] },
-  { url: "https://www.example.org/report", reason: "Page not found", places: ["About Us", "Insights: Trade after the AfCFTA"] },
-];
+let brokenLinks: BrokenLink[] | null = null;
 
 /** Links on the site that go nowhere, from the API's nightly check. */
 export function listBrokenLinks(): Promise<{ checkedAt: string | null; links: BrokenLink[] }> {
   if (!DEMO) return listLiveBrokenLinks();
-  return demo("Broken links", () => ({ checkedAt: daysAgo(0, 2), links: brokenLinks }));
+  return import("@/lib/admin/demo-media-snapshot").then(({ DEAD_LINKS }) => {
+    // The real "Download PDF" links on the live site that still point to the old website, which no longer has them.
+    brokenLinks ??= DEAD_LINKS.map(([url, titles]) => ({ url, reason: "On the old website, which no longer has it", places: titles.map((t) => `Insights: ${t}`) }));
+    const links = brokenLinks;
+    return demo("Broken links", () => ({ checkedAt: daysAgo(0, 2), links }));
+  });
 }
 
 export type LinkFix = { mediaId: string } | { to: string } | { remove: true };
@@ -419,8 +509,8 @@ export type LinkFix = { mediaId: string } | { to: string } | { remove: true };
 export function fixBrokenLink(url: string, fix: LinkFix) {
   if (!DEMO) return fixLiveBrokenLink(url, fix);
   return demo("Broken links", () => {
-    const places = brokenLinks.find((l) => l.url === url)?.places.length ?? 0;
-    brokenLinks = brokenLinks.filter((l) => l.url !== url);
+    const places = brokenLinks?.find((l) => l.url === url)?.places.length ?? 0;
+    brokenLinks = (brokenLinks ?? []).filter((l) => l.url !== url);
     return places;
   });
 }

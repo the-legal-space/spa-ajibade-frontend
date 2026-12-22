@@ -76,7 +76,7 @@ export function ApplicationsView() {
             {data.applications.map((application) => (
               <tr
                 key={application.id}
-                className="border-b border-black/[0.06] last:border-0 hover:bg-black/[0.02]"
+                className="border-b border-[#f0f2f5] last:border-0 hover:bg-[#f5f7fa]"
               >
                 <td className="px-4 py-4 pl-5 font-medium">
                   <button
@@ -175,7 +175,7 @@ function ApplicationDialog({
         ]}
       />
       {application.coverNote && (
-        <p className="mt-4 whitespace-pre-line rounded-xl bg-black/[0.03] px-4 py-3 text-[15px]">
+        <p className="mt-4 whitespace-pre-line rounded-xl bg-[#f9fafb] px-4 py-3 text-[15px]">
           {application.coverNote}
         </p>
       )}

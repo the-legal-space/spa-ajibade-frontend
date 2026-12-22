@@ -5,7 +5,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { AdminApiError, type LoginChallenge } from "@/lib/admin/api";
 import { useAdminAuth } from "@/components/admin/auth";
 
-const input = "mt-2 h-11 w-full rounded-lg border border-black/15 bg-white px-3 text-[15px] outline-none focus:border-ink";
+const input = "mt-2 h-11 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-[15px] outline-none focus:border-cobalt/50";
 
 function errorFor(err: unknown, step: "password" | "code") {
   if (!(err instanceof AdminApiError)) return "Couldn't reach the server. Check your connection and try again.";
@@ -68,8 +68,8 @@ export function LoginScreen() {
   }
 
   const shell = (children: React.ReactNode, onSubmit?: (e: React.FormEvent) => void) => (
-    <div className="flex min-h-dvh items-center justify-center bg-[#f6f5f1] px-4 py-12 font-sans text-ink">
-      <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="w-full max-w-[400px] rounded-2xl border border-black/10 bg-white p-8 shadow-sm">
+    <div className="flex min-h-dvh items-center justify-center bg-[#f5f7fa] px-4 py-12 font-sans text-ink">
+      <form onSubmit={onSubmit ?? ((e) => e.preventDefault())} className="w-full max-w-[400px] rounded-2xl border border-[#e4e7ec] bg-white p-8 shadow-sm">
         <p className="text-sm font-medium text-stone">SPA Ajibade Admin</p>
         {children}
         {error && (
@@ -81,7 +81,7 @@ export function LoginScreen() {
     </div>
   );
   const submit = (label: string) => (
-    <button type="submit" disabled={busy} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink text-[15px] font-medium text-white disabled:opacity-60 enabled:hover:bg-ink/85">
+    <button type="submit" disabled={busy} className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-cobalt text-[15px] font-medium text-white hover:bg-cobalt-600 disabled:opacity-60 enabled:hover:bg-cobalt-600">
       {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {label}
     </button>
@@ -92,7 +92,7 @@ export function LoginScreen() {
       <>
         <h1 className="mt-2 text-[28px] font-semibold leading-tight">Save your backup codes</h1>
         <p className="mt-2 text-sm leading-6 text-stone">If you lose your phone, each code signs you in once. They won&apos;t be shown again, so copy them somewhere safe now.</p>
-        <ul className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-black/[0.04] p-4 font-mono text-sm">
+        <ul className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-[#f5f7fa] p-4 font-mono text-sm">
           {backupCodes.map((c) => (
             <li key={c}>{c}</li>
           ))}
@@ -100,7 +100,7 @@ export function LoginScreen() {
         <button type="button" onClick={() => navigator.clipboard?.writeText(backupCodes.join("\n"))} className="mt-3 text-sm font-medium underline hover:opacity-70">
           Copy codes
         </button>
-        <button type="button" onClick={finish} className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-ink text-[15px] font-medium text-white enabled:hover:bg-ink/85">
+        <button type="button" onClick={finish} className="mt-6 flex h-11 w-full items-center justify-center rounded-xl bg-cobalt text-[15px] font-medium text-white enabled:hover:bg-cobalt-600">
           I&apos;ve saved them
         </button>
       </>,
@@ -118,7 +118,7 @@ export function LoginScreen() {
               Open in my authenticator app (on this phone)
             </a>
             <p className="mt-3 text-xs text-stone">Or type this key into the app:</p>
-            <p className="mt-1 break-all rounded-lg bg-black/[0.04] px-3 py-2 font-mono text-sm">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
+            <p className="mt-1 break-all rounded-lg bg-[#f5f7fa] px-3 py-2 font-mono text-sm">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
           </>
         ) : (
           <p className="mt-2 text-sm leading-6 text-stone">{useBackup ? "Type one of your backup codes. Each one works once." : "Open your authenticator app and type the 6-digit code for SPA Ajibade."}</p>
@@ -184,7 +184,7 @@ export function LoginScreen() {
         </button>
       </div>
       <label className="mt-4 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="size-4 accent-[#526d80]" />
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} className="size-4 accent-[#1464f4]" />
         Keep me signed in for 30 days
       </label>
       {submit("Sign in")}
