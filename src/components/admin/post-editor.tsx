@@ -112,23 +112,55 @@ function problemIn(post: Post) {
 /** Types of post whose full text is usually a PDF. The others have their own PDF field, or none. */
 const PDF_TYPES: string[] = ["article", "regulatory_update", "announcement", "essay"];
 
-/** The last paragraph, when it only links to a PDF. */
+/** The last paragraph, when it has a link to a PDF. */
 const PDF_LINE =
   /<p[^>]*>(?:(?!<\/?p[\s>])[\s\S])*?<a\s[^>]*href="([^"]+?\.pdf(?:[?#][^"]*)?)"[^>]*>(?:(?!<\/?p[\s>])[\s\S])*?<\/p>\s*$/i;
 
-/** The post's text split into what's typed in the editor and the PDF linked at the end. */
-export function splitPdf(body: string | null): { intro: string; pdf: string | null } {
-  const text = (body ?? "").trimEnd();
-  const match = text.match(PDF_LINE);
-  if (!match || match.index === undefined) return { intro: body ?? "", pdf: null };
-  return { intro: text.slice(0, match.index).trimEnd(), pdf: match[1]! };
+/** The longest text, in characters, a line can have around its link. Anything longer is part of the article. */
+const MAX_WORDS_AROUND_LINK = 50;
+
+/** True for a line that is just the link, such as "Download PDF: …". False for a paragraph of the article. */
+function isOnlyALink(paragraph: string) {
+  const links = paragraph.match(/<a\s/gi) ?? [];
+  if (links.length !== 1 || /<img\s/i.test(paragraph)) return false;
+  const wordsAround = paragraph
+    .replace(/<a\s[\s\S]*?<\/a>/i, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|\s+/g, " ")
+    .trim();
+  return wordsAround.length <= MAX_WORDS_AROUND_LINK;
 }
 
-/** The post's text with the line linking to the PDF at the end, in the words the site has always used. */
-export function joinPdf(intro: string, pdf: string | null) {
+/** The post's text split into what's typed in the editor, the PDF linked at the end, and the line linking to it. */
+export function splitPdf(body: string | null): {
+  intro: string;
+  pdf: string | null;
+  line: string | null;
+} {
+  const text = (body ?? "").trimEnd();
+  const match = text.match(PDF_LINE);
+  if (!match || match.index === undefined || !isOnlyALink(match[0])) {
+    return { intro: body ?? "", pdf: null, line: null };
+  }
+  return {
+    intro: text.slice(0, match.index).trimEnd(),
+    pdf: match[1]!,
+    line: match[0],
+  };
+}
+
+/** The post's text with the line linking to the PDF at the end. A post that already has a line keeps its words. */
+export function joinPdf(
+  intro: string,
+  pdf: string | null,
+  line: string | null,
+) {
   if (!pdf) return intro;
   const href = pdf.replace(/"/g, "%22");
-  return `${intro.trimEnd()}\n<p>For the full article, please click the <a href="${href}">link</a>.</p>`;
+  const newLine = line
+    ? line.replace(/href="[^"]*"/i, () => `href="${href}"`)
+    : `<p>For the full article, please click the <a href="${href}">link</a>.</p>`;
+  return `${intro.trimEnd()}\n${newLine}`;
 }
 
 const pdfName = (url: string) =>
@@ -285,9 +317,11 @@ export function PostEditor() {
   }
 
   const withPdf = PDF_TYPES.includes(post.type);
-  const { intro, pdf } = withPdf
+  const { intro, pdf, line } = withPdf
     ? splitPdf(post.body)
-    : { intro: post.body ?? "", pdf: null };
+    : { intro: post.body ?? "", pdf: null, line: null };
+  // Some articles link to their PDF inside a paragraph, which stays in the text.
+  const linksToPdf = !pdf && /href="[^"]+\.pdf/i.test(intro);
   const hasChanges = dirty || !!saved.draftState?.hasDraft;
   const canPublish = approver && stage !== "review";
   return (
@@ -403,12 +437,18 @@ export function PostEditor() {
             <div className="mb-6 overflow-hidden rounded-xl border border-[#e4e7ec]">
               <MediaRow
                 label="Full article (PDF)"
-                hint="None. Type the whole article below instead."
+                hint={
+                  linksToPdf
+                    ? "The PDF is linked in the text below."
+                    : "None. Type the whole article below instead."
+                }
                 kind="pdf"
                 value={pdf ? { id: pdf, name: pdfName(pdf), url: pdf } : null}
                 openUrl={pdf}
                 onChange={(file) =>
-                  set({ body: joinPdf(intro, file?.url ?? null) || null })
+                  set({
+                    body: joinPdf(intro, file?.url ?? null, line) || null,
+                  })
                 }
               />
             </div>
@@ -417,7 +457,7 @@ export function PostEditor() {
             tall
             label={pdf ? "Intro" : "Text"}
             value={intro}
-            onChange={(text) => set({ body: joinPdf(text, pdf) || null })}
+            onChange={(text) => set({ body: joinPdf(text, pdf, line) || null })}
           />
           <p className="mt-2 text-xs text-stone">
             {pdf
