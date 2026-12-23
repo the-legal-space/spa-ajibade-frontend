@@ -10,18 +10,12 @@ import {
   duplicateArea,
   getLeaver,
   markAsLeft,
-  type LeaveChoice,
 } from "@/lib/admin/content-live";
-import { listPeople } from "@/lib/admin/directory";
 import { DEMO } from "@/lib/admin/demo";
 import {
-  approvalOf,
   archiveCustomPage,
-  askApproval,
   deleteCustomPage,
   isCustomId,
-  listApprovers,
-  sendBackApproval,
 } from "@/lib/admin/more-pages-live";
 import type { SitePage } from "@/lib/admin/pages";
 import { useAdminAuth } from "@/components/admin/auth";
@@ -34,9 +28,7 @@ import {
   LoadState,
   ToggleRow,
   errorText,
-  fmtDayTime,
   inputClass,
-  textareaClass,
   useAsync,
 } from "@/components/admin/ui";
 
@@ -360,30 +352,20 @@ function LeaveDialog({ page, onClose, onDone }: DialogProps) {
     () => (DEMO ? Promise.resolve(DEMO_LEAVER) : getLeaver(page.id)),
     [page.id],
   );
-  const people = useAsync(listPeople, [], "people-options").data ?? [];
-  const [posts, setPosts] = useState<LeaveChoice["posts"]>("keep_name");
-  const [reassignTo, setReassignTo] = useState("");
   const [removeKeyContact, setRemoveKeyContact] = useState(true);
   const [removeFromHome, setRemoveFromHome] = useState(true);
   const [redirect, setRedirect] = useState(true);
 
-  const choices: [LeaveChoice["posts"], string][] = [
-    ["keep_name", `Keep ${page.title}'s name`],
-    ["reassign", "Move them to someone else"],
-    ["firm", "Credit the firm"],
-  ];
   return (
     <StepDialog
       title={`${page.title} has left?`}
       action="Take the profile down"
       danger
-      disabled={!data || (posts === "reassign" && !reassignTo)}
+      disabled={!data}
       onClose={onClose}
       onConfirm={async () => {
         await unlessDemo(() =>
           markAsLeft(page.id, {
-            posts,
-            ...(posts === "reassign" ? { reassignTo } : {}),
             removeKeyContact,
             removeFromHome,
             redirect,
@@ -405,46 +387,10 @@ function LeaveDialog({ page, onClose, onDone }: DialogProps) {
             it again brings them back.
           </p>
           {data.insights > 0 && (
-            <fieldset className="mt-4">
-              <legend className="text-sm font-medium">
-                Their {data.insights} {data.insights === 1 ? "post" : "posts"}
-              </legend>
-              <div className="mt-2 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
-                {choices.map(([value, label]) => (
-                  <label
-                    key={value}
-                    className="flex cursor-pointer items-center gap-3 px-4 py-2.5 text-[15px] hover:bg-[#f5f7fa]"
-                  >
-                    <input
-                      type="radio"
-                      name="posts"
-                      checked={posts === value}
-                      onChange={() => setPosts(value)}
-                      className="size-4 accent-cobalt"
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {posts === "reassign" && (
-            <Field label="New author">
-              <select
-                value={reassignTo}
-                onChange={(e) => setReassignTo(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">Choose someone</option>
-                {people
-                  .filter((person) => !page.id.endsWith(person.id))
-                  .map((person) => (
-                    <option key={person.id} value={person.id}>
-                      {person.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
+            <p className="mt-2 text-sm text-stone">
+              Their {data.insights} {data.insights === 1 ? "post keeps" : "posts keep"}{" "}
+              their name.
+            </p>
           )}
           <div className="mt-4 divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
             {data.keyContactFor.length > 0 && (
@@ -471,120 +417,5 @@ function LeaveDialog({ page, onClose, onDone }: DialogProps) {
         </>
       )}
     </StepDialog>
-  );
-}
-
-// --- Legal pages: asking for approval ----------------------------------------------------------------------
-
-/** For someone who can edit a legal page but not publish it. */
-export function AskApprovalDialog({ page, onClose, onDone }: DialogProps) {
-  const { data, error, loading, reload } = useAsync(
-    () => listApprovers(page.id),
-    [page.id],
-  );
-  const [chosen, setChosen] = useState("");
-  const [note, setNote] = useState("");
-  const approvers = data ?? [];
-  // With only one there's nothing to choose.
-  const id = chosen || (approvers.length === 1 ? approvers[0]!.id : "");
-  const name = approvers.find((a) => a.id === id)?.name;
-  return (
-    <StepDialog
-      title="Send it for approval?"
-      action="Send"
-      disabled={!id}
-      onClose={onClose}
-      onConfirm={async () => {
-        await askApproval(page.id, id, note);
-        onDone(`Sent to ${name}. It goes live when they publish it.`);
-      }}
-    >
-      <LoadState
-        loading={loading}
-        error={error}
-        onRetry={reload}
-        label="approvers"
-      />
-      <Field label="Who approves it">
-        <select
-          value={id}
-          onChange={(e) => setChosen(e.target.value)}
-          className={inputClass}
-        >
-          <option value="">Choose someone</option>
-          {approvers.map((approver) => (
-            <option key={approver.id} value={approver.id}>
-              {approver.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Note (optional)" hint="For example, what changed and why.">
-        <textarea
-          rows={3}
-          maxLength={1000}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          className={textareaClass}
-        />
-      </Field>
-    </StepDialog>
-  );
-}
-
-/** Says a legal page is waiting for approval, and lets an approver turn it down. */
-export function ApprovalNote({
-  page,
-  canPublish,
-  onDone,
-}: {
-  page: SitePage;
-  canPublish: boolean;
-  onDone: (message: string) => void;
-}) {
-  const [sendingBack, setSendingBack] = useState(false);
-  const [note, setNote] = useState("");
-  const approval = approvalOf(page);
-  if (!approval) return null;
-  return (
-    <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <p className="min-w-0 flex-1">
-        <b>Waiting for {approval.approverName} to approve.</b> Sent by{" "}
-        {approval.requestedByName}, {fmtDayTime(approval.requestedAt)}.
-        {approval.note && ` “${approval.note}”`}
-        {canPublish && " Publishing it is the approval."}
-      </p>
-      {canPublish && (
-        <Button className="h-9 text-sm" onClick={() => setSendingBack(true)}>
-          Send back
-        </Button>
-      )}
-      {sendingBack && (
-        <StepDialog
-          title={`Send it back to ${approval.requestedByName}?`}
-          action="Send back"
-          onClose={() => setSendingBack(false)}
-          onConfirm={async () => {
-            await sendBackApproval(page.id, note);
-            setSendingBack(false);
-            onDone(`Sent back to ${approval.requestedByName}.`);
-          }}
-        >
-          <Field
-            label="What should change (optional)"
-            hint="Their changes stay as a draft."
-          >
-            <textarea
-              autoFocus
-              rows={3}
-              maxLength={1000}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              className={textareaClass}
-            />
-          </Field>
-        </StepDialog>
-      )}
-    </div>
   );
 }

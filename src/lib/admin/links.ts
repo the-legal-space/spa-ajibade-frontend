@@ -73,11 +73,8 @@ export async function findLinkTargets(q: string): Promise<LinkTarget[]> {
 
 // The API's own dashboard addresses (in the bell and in search) as this admin's.
 const SCREENS: Record<string, string> = {
-  bookings: "/admin/discuss/",
-  enquiries: "/admin/discuss/",
   messages: "/admin/messages/",
   subscribers: "/admin/subscribers/",
-  applications: "/admin/careers/",
   media: "/admin/media/",
   settings: "/admin/settings/",
   users: "/admin/users/",
@@ -88,7 +85,6 @@ const SCREENS: Record<string, string> = {
 };
 
 const EDITORS: Record<string, (id: string) => string> = {
-  bookings: () => "/admin/discuss/",
   messages: (id) => `/admin/messages/view/?id=${id}`,
   insights: (id) => `/admin/insights/post/?id=${id}`,
   people: (id) => `/admin/people/edit/?id=person-${id}`,

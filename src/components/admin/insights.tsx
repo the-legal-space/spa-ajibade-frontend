@@ -55,13 +55,11 @@ export const postHref = (id: string) =>
 
 export const STAGES: Record<
   PostStage,
-  [string, "dot" | "amber" | "outline" | "new"]
+  [string, "dot" | "outline" | "new"]
 > = {
   live: ["Live", "dot"],
   draft: ["Draft", "outline"],
-  review: ["In review", "amber"],
   scheduled: ["Scheduled", "new"],
-  sentback: ["Changes asked", "amber"],
 };
 
 type Tab = "all" | "calendar" | "categories";
@@ -79,7 +77,7 @@ export function InsightsView() {
         chip={counts.data && <CountChip>{counts.data.all} posts</CountChip>}
         meta="Articles, firm news, events and newsletters"
         actions={
-          can(user, "write_insights") && (
+          can(user, "edit_pages") && (
             <Button variant="primary" onClick={() => setPicking(true)}>
               <Plus className="size-4" aria-hidden /> New post
             </Button>
@@ -110,7 +108,7 @@ function PostList({
   counts,
   onChanged,
 }: {
-  counts: { draft: number; review: number; scheduled: number } | null;
+  counts: { draft: number; scheduled: number } | null;
   onChanged: () => void;
 }) {
   const { user } = useAdminAuth();
@@ -188,9 +186,6 @@ function PostList({
             ...(counts?.scheduled
               ? [{ value: "scheduled", label: withCount("Scheduled", counts.scheduled) }]
               : []),
-            ...(counts?.review
-              ? [{ value: "review", label: withCount("In review", counts.review) }]
-              : []),
             ...categories.map((c) => ({
               value: `category:${c.key}`,
               label: c.name,
@@ -200,7 +195,7 @@ function PostList({
           onChange={changeFilter}
         />
       </div>
-      {checked.length > 0 && can(user, "approve_insights") && (
+      {checked.length > 0 && can(user, "publish_pages") && (
         <BulkBar
           ids={checked}
           areas={areas}
@@ -563,7 +558,7 @@ function ContentCalendar() {
     }
   }
 
-  const canSchedule = can(user, "approve_insights");
+  const canSchedule = can(user, "publish_pages");
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">

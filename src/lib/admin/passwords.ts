@@ -11,11 +11,14 @@ export function makeOneTimePassword() {
   return [0, 4, 8].map((i) => chars.slice(i, i + 4).join("")).join("-");
 }
 
-export const PASSWORD_RULE = "At least 10 characters.";
+/** The shortest password the server takes. */
+const MIN_LENGTH = 12;
+
+export const PASSWORD_RULE = `At least ${MIN_LENGTH} characters.`;
 
 /** What's wrong with a new password, or null when it's fine. */
 export function passwordProblem(next: string, confirm: string, current?: string) {
-  if (next.length < 10) return "Use at least 10 characters.";
+  if (next.length < MIN_LENGTH) return `Use at least ${MIN_LENGTH} characters.`;
   if (current && next === current) return "Pick a password that's different from the one-time password.";
   if (confirm && next !== confirm) return "The two passwords don't match.";
   return null;

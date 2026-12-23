@@ -1,11 +1,8 @@
 ﻿import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import {
-  LAWYERS,
   OFFICES,
   demo,
-  listBookings,
   listMessages,
-  type Office,
 } from "@/lib/admin/data";
 import {
   PLACES,
@@ -38,7 +35,6 @@ import {
   getLiveGeneral,
   getLiveNotifications,
   getLivePrivacy,
-  listLiveIntegrations,
   listLivePrivacyRequests,
   listLiveRedirects,
   listLiveTrash,
@@ -49,16 +45,6 @@ import {
   saveLiveRetention,
   searchLive,
 } from "@/lib/admin/settings-live";
-import {
-  addLiveTimeOff,
-  getLiveBookingSettings,
-  listLivePeopleToAdd,
-  saveLiveBookable,
-  saveLiveEmail,
-  saveLiveReminders,
-  saveLiveRules,
-} from "@/lib/admin/booking-live";
-import { listPeople } from "@/lib/admin/directory";
 import { liveFaqs, liveOffices, liveSite } from "@/lib/admin/demo-live";
 
 /**
@@ -737,229 +723,6 @@ export const saveAnnouncement = (a: Announcement) =>
 export const listBlocks = async () =>
   DEMO ? demoLive("Shared blocks", () => BLOCKS) : structuredClone(BLOCKS);
 
-// --- Discuss a Mandate booking settings ---------------------------------------------------------------
-
-export const WEEKDAYS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-] as const;
-export type Hours = {
-  day: (typeof WEEKDAYS)[number];
-  from: string;
-  to: string;
-  off: boolean;
-};
-export type TimeOff = {
-  id: string;
-  from: string;
-  to: string;
-  type: "Leave" | "Court" | "Other";
-};
-export type Bookable = {
-  id: string;
-  /** Their Our People profile, when they're being added. */
-  personId?: string;
-  name: string;
-  role: string;
-  office: Office;
-  /** The practice areas step 2 shows under their name. */
-  areas?: string[];
-  hours: Hours[];
-  timeOff: TimeOff[];
-  teams: boolean;
-  inPerson: boolean;
-  bookable: boolean;
-};
-const week = (from: string, to: string, off: string[] = []): Hours[] =>
-  WEEKDAYS.map((day) => ({ day, from, to, off: off.includes(day) }));
-// The eight people on the live form's step 2 (spaajibade.com/discuss), with the titles and practice areas it
-// shows. The site gives everyone the same hours: Monday to Friday, 09:00 to 15:00, on Microsoft Teams.
-const person = (id: string, name: string, role: string, areas: string[]): Bookable => ({
-  id,
-  name,
-  role,
-  areas,
-  office: "Lagos",
-  hours: week("09:00", "15:00"),
-  timeOff: [],
-  teams: true,
-  inPerson: false,
-  bookable: true,
-});
-let BOOKABLE: Bookable[] = [
-  person("l-ajibade", "Dr. Babatunde Ajibade, SAN", "Managing Partner", ["Dispute Resolution & Arbitration", "Corporate Finance", "Real Estate"]),
-  person("l-onyido", "Dr. John Onyido", "Partner", ["Intellectual Property & Technology"]),
-  person("l-mayomi", "Dr. Kolawole Mayomi", "Partner", ["Dispute Resolution & Arbitration"]),
-  person("l-afolabi-johnson", "Olubanke Afolabi-Johnson", "Chief Operating Officer", ["Cross Departmental"]),
-  person("l-olalere", "Peter Olalere", "Associate Partner", ["Dispute Resolution & Arbitration", "Energy and Natural Resources"]),
-  person("l-ejelonu", "Magnus Ejelonu", "Associate Partner", ["Energy & Natural Resources"]),
-  person("l-gabari", "Bolaji Gabari", "Associate Partner", ["Corporate Finance"]),
-  person("l-sowunmi", "Moruf Sowunmi", "Associate Partner", ["Real Estate & Succession"]),
-];
-export type MeetingRules = {
-  minutes: 30 | 45 | 60;
-  gap: number;
-  weeksAhead: number;
-  earliest: string;
-  /** yyyy-mm-dd, blocked for everyone. */ holidays: string[];
-};
-// As the live form works today: 30-minute calls back to back, later today is allowed, any month ahead.
-let RULES: MeetingRules = {
-  minutes: 30,
-  gap: 0,
-  weeksAhead: 0,
-  earliest: "Same day",
-  holidays: [],
-};
-export type EmailTemplate = {
-  id: string;
-  name: string;
-  when: string;
-  subject: string;
-  body: string;
-  ics?: boolean;
-};
-let EMAILS: EmailTemplate[] = [
-  {
-    id: "e0",
-    name: "Thank-you message on the website",
-    when: "Shown after they book",
-    subject: "",
-    body: "Thank you. Your request has been sent. We'll email you when a lawyer confirms.",
-  },
-  {
-    id: "e1",
-    name: "To the client: request received",
-    when: "Sent straight away",
-    subject: "We've got your request",
-    body: "Dear {firstName},\n\nThanks for booking with S.P.A. Ajibade & Co. {lawyer} will confirm your meeting shortly.\n\nS.P.A. Ajibade & Co.",
-  },
-  {
-    id: "e2",
-    name: "To the client: meeting confirmed",
-    when: "Sent when you confirm",
-    subject: "Your meeting with {lawyer} is confirmed",
-    body: "Dear {firstName},\n\nYour meeting with {lawyer} is confirmed for {dateTime} (Lagos time).\n\nWhere: {where}\n\nWe will remind you the day before.\n\nS.P.A. Ajibade & Co.",
-    ics: true,
-  },
-  {
-    id: "e3",
-    name: "To the lawyer: new booking",
-    when: "Sent straight away",
-    subject: "New booking {reference}",
-    body: "{lawyer},\n\nA client has booked a meeting with you on {dateTime} (Lagos time), reference {reference}.\n\nOpen it in the dashboard: {link}",
-  },
-  {
-    id: "e4",
-    name: "To the client: reminder",
-    when: "The day before, at 9am",
-    subject: "Reminder: your meeting with {lawyer} tomorrow",
-    body: "Dear {firstName}, a reminder of your meeting tomorrow, {dateTime} (Lagos time).\nWhere: {where}\nNeed to change it? Reply to this email.",
-  },
-];
-export type Reminders = {
-  email: boolean;
-  replyTo: string;
-  teams: boolean;
-  zoom: boolean;
-  sms: boolean;
-  whatsapp: boolean;
-};
-let REMINDERS: Reminders = {
-  email: true,
-  replyTo: "lagosoffice@spaajibade.com",
-  teams: true,
-  zoom: false,
-  sms: false,
-  whatsapp: false,
-};
-export type BookingForm = {
-  steps: string[];
-  fields: { label: string; required: boolean }[];
-};
-const FORM: BookingForm = {
-  steps: ["Your Info", "Select Staff", "Book Time"],
-  fields: [
-    { label: "First name", required: true },
-    { label: "Last name", required: true },
-    { label: "Email", required: true },
-    { label: "Phone number", required: true },
-    { label: "What they need help with", required: false },
-    { label: "Data protection consent box", required: true },
-  ],
-};
-export const getBookingSettings = async () =>
-  !DEMO
-    ? { ...(await getLiveBookingSettings()), form: FORM }
-    : demo("Booking settings", () => ({
-        lawyers: BOOKABLE,
-        rules: RULES,
-        emails: EMAILS,
-        reminders: REMINDERS,
-        form: FORM,
-      }));
-export const saveBookable = (l: Bookable) =>
-  !DEMO
-    ? saveLiveBookable(l)
-    : demo(
-        "Saving lawyers",
-        () => (
-          (BOOKABLE = BOOKABLE.some((x) => x.id === l.id)
-            ? BOOKABLE.map((x) => (x.id === l.id ? l : x))
-            : [...BOOKABLE, l]),
-          l
-        ),
-      );
-export const saveRules = (r: MeetingRules) =>
-  !DEMO ? saveLiveRules(r) : demo("Saving meeting rules", () => (RULES = r));
-export const saveEmail = (e: EmailTemplate) =>
-  !DEMO
-    ? saveLiveEmail(e)
-    : demo(
-        "Saving emails",
-        () => ((EMAILS = EMAILS.map((x) => (x.id === e.id ? e : x))), e),
-      );
-export const saveReminders = (r: Reminders) =>
-  !DEMO
-    ? saveLiveReminders(r)
-    : demo("Saving reminders", () => (REMINDERS = r));
-/** Who can be added to Select Staff. */
-export const listPeopleToAdd = () =>
-  DEMO
-    ? listPeople().then((people) =>
-        people.filter((p) => !BOOKABLE.some((l) => l.name === p.name)),
-      )
-    : listLivePeopleToAdd();
-/** Adds time off, and says how many bookings the lawyer already has then. */
-export async function addTimeOff(l: Bookable, t: TimeOff) {
-  if (!DEMO) return addLiveTimeOff(l.id, t);
-  const clashing = await bookingsClashing(l.id, t.from, t.to);
-  return {
-    lawyer: await saveBookable({ ...l, timeOff: [...l.timeOff, t] }),
-    affected: clashing.length,
-  };
-}
-/** Bookings that fall inside a lawyer's time off, so they can be moved. */
-export async function bookingsClashing(
-  lawyerId: string,
-  from: string,
-  to: string,
-) {
-  const { bookings } = await listBookings();
-  const a = new Date(from).getTime();
-  const b = new Date(to).getTime() + 86_400_000;
-  return bookings.filter(
-    (x) =>
-      x.lawyerId === lawyerId &&
-      ["new", "confirmed"].includes(x.status) &&
-      +new Date(x.start) >= a &&
-      +new Date(x.start) < b,
-  );
-}
-
 // --- Site settings ----------------------------------------------------------------------------------------
 
 /** Who hears about one kind of thing: admin accounts and extra inboxes, by email and in the bell. */
@@ -979,7 +742,7 @@ const route = (emails: string[], users: string[] = []): NotifyRoute => ({
 let NOTIFY: Notify[] = [
   ...OFFICES.map((o) => ({
     id: o,
-    title: `New bookings, ${o}`,
+    title: `New enquiries, ${o}`,
     route: route([`${o.toLowerCase()}office@spaajibade.com`]),
   })),
   {
@@ -987,7 +750,6 @@ let NOTIFY: Notify[] = [
     title: "New messages",
     route: route(["lagosoffice@spaajibade.com"]),
   },
-  { id: "reviews", title: "Posts sent for review", route: route([], ["u1"]) },
 ];
 export const getNotifications = () =>
   DEMO ? demo("Notifications", () => NOTIFY) : getLiveNotifications();
@@ -1048,43 +810,6 @@ export const deleteRedirect = (id: string) =>
         () => void (REDIRECTS = REDIRECTS.filter((r) => r.id !== id)),
       );
 
-export type Integration = {
-  id: string;
-  name: string;
-  text: string;
-  connected: boolean;
-  detail?: string;
-};
-const INTEGRATIONS: Integration[] = [
-  {
-    id: "cloudinary",
-    name: "Cloudinary",
-    text: "Stores and resizes pictures",
-    connected: true,
-    detail: "255 files",
-  },
-  {
-    id: "email_platform",
-    name: "Email platform",
-    text: "Sends newsletters to subscribers",
-    connected: false,
-  },
-  {
-    id: "microsoft_365",
-    name: "Microsoft 365",
-    text: "Puts bookings in lawyers' calendars and adds Teams links",
-    connected: false,
-  },
-  {
-    id: "analytics",
-    name: "Analytics",
-    text: "Counts visits and popular pages",
-    connected: false,
-  },
-];
-export const listIntegrations = () =>
-  DEMO ? demo("Integrations", () => INTEGRATIONS) : listLiveIntegrations();
-
 /** Every page, setting and collection, as one JSON file. */
 export const exportContent = () =>
   DEMO
@@ -1105,8 +830,8 @@ export const exportContent = () =>
 
 // Privacy and data (NDPA 2023): how long things are kept, and finding, copying or erasing one person's data.
 export type PrivacyOverview = {
-  retention: { bookingsNotEngagedDays: number; messagesDays: number };
-  consents: { days: number; bookings: number; subscribers: number };
+  retention: { messagesDays: number };
+  consents: { days: number; enquiries: number; subscribers: number };
 };
 export type PrivacyRequest = {
   id: string;
@@ -1122,8 +847,8 @@ export type PersonData = {
 };
 
 let PRIVACY: PrivacyOverview = {
-  retention: { bookingsNotEngagedDays: 730, messagesDays: 730 },
-  consents: { days: 30, bookings: 14, subscribers: 9 },
+  retention: { messagesDays: 730 },
+  consents: { days: 30, enquiries: 14, subscribers: 9 },
 };
 let PRIVACY_REQUESTS: PrivacyRequest[] = [
   {
@@ -1151,23 +876,12 @@ export const listPrivacyRequests = () =>
 export async function findPersonData(query: string): Promise<PersonData> {
   if (!DEMO) return findLivePersonData(query.trim());
   const q = query.trim().toLowerCase();
-  const [{ bookings }, messages] = await Promise.all([
-    listBookings(),
-    listMessages(),
-  ]);
+  const messages = await listMessages();
   return demo("Privacy and data", () => {
-    const b = bookings.filter(
-      (x) => x.email.toLowerCase() === q || x.phone === query.trim(),
-    );
     const m = messages.filter(
       (x) => x.email.toLowerCase() === q || x.phone === query.trim(),
     );
     const places = [
-      {
-        where: "Bookings",
-        detail: b.map((x) => x.clientName).join(", "),
-        count: b.length,
-      },
       {
         where: "Messages",
         detail: m.map((x) => x.subject).join(", "),
@@ -1385,7 +1099,6 @@ export type SearchHit = {
     | "Insights"
     | "Careers"
     | "Pages"
-    | "Bookings"
     | "Messages"
     | "AI chats"
     | "Shared blocks"
@@ -1420,12 +1133,6 @@ export async function searchAdmin(q: string): Promise<SearchHit[]> {
     listChats(),
   ]);
   const hits: SearchHit[] = [
-    ...LAWYERS.filter((l) => has(l.name)).map((l) => ({
-      group: "People" as const,
-      label: l.name,
-      detail: `${l.office} · Discuss a Mandate`,
-      href: "/admin/discuss/",
-    })),
     ...messages
       .filter((m) => has(m.name, m.subject, m.body))
       .map((m) => ({
@@ -1462,7 +1169,7 @@ export const SETTINGS_AREAS = [
   {
     slug: "notifications",
     title: "Notifications",
-    text: "Who hears about bookings, messages and reviews",
+    text: "Who hears about enquiries and messages",
     href: "/admin/settings/notifications/",
   },
   {
@@ -1476,12 +1183,6 @@ export const SETTINGS_AREAS = [
     title: "Legal pages",
     text: "Terms of Service and Privacy Policy",
     href: "/admin/settings/legal/",
-  },
-  {
-    slug: "integrations",
-    title: "Integrations",
-    text: "Cloudinary, email platform, calendar, analytics",
-    href: "/admin/settings/integrations/",
   },
   {
     slug: "export",

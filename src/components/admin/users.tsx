@@ -5,15 +5,12 @@ import { Briefcase, Building2, Check, Copy, KeyRound, Lock, Megaphone, Pencil, P
 import {
   IT_ONLY,
   PAGE_ACCESS,
-  SUGGESTED_ROLES,
-  changeRole,
   changeUserRole,
   countUnpublished,
   deactivateUser,
   deleteRole,
   addUser,
   isItRole,
-  isOldRole,
   listActivity,
   listRoles,
   listUsers,
@@ -55,23 +52,13 @@ import {
   useToast,
 } from "@/components/admin/ui";
 
-const ICON_BY_NAME: Record<string, typeof ShieldCheck> = { bdm: Megaphone, coo: Building2, hr: Briefcase };
-const iconOf = (r: Pick<Role, "key" | "name">) =>
-  isItRole(r) ? ShieldCheck : (ICON_BY_NAME[r.name.trim().toLowerCase()] ?? UserRound);
+const ICONS: Record<string, typeof ShieldCheck> = { super_admin: ShieldCheck, business_dev: Megaphone, coo: Building2, hr: Briefcase };
+const iconOf = (r: Pick<Role, "key">) => ICONS[r.key] ?? UserRound;
 
-/** The roles people can have, IT manager first. The server's old built-in roles are left out. */
-const usable = (roles: Role[]) =>
-  roles.filter((r) => !isOldRole(r)).sort((a, b) => Number(isItRole(b)) - Number(isItRole(a)));
-
-/** The starting roles not on the server yet, offered to set up. */
-const missing = (roles: Role[]) =>
-  SUGGESTED_ROLES.filter((s) => !usable(roles).some((r) => r.name.trim().toLowerCase() === s.name.toLowerCase()));
-
-/** The role's name, or the old role's name for accounts still on one of the server's first roles. */
+/** The role's name, or "…" while the roles load. */
 function nameOf(roles: Role[], key: string) {
-  const r = roles.find((x) => x.key === key);
-  if (!r) return "…";
-  return isOldRole(r) ? `${r.name} (old role)` : roleLabel(r);
+  const role = roles.find((r) => r.key === key);
+  return role ? roleLabel(role) : "…";
 }
 
 /** The pages a role opens, as short names. */
@@ -79,10 +66,12 @@ function opensOf(roles: Role[], key: string) {
   const r = roles.find((x) => x.key === key);
   if (!r) return "";
   if (isItRole(r)) return "Everything";
-  return pagesOf(r.permissions).map((a) => a.label).join(", ") || "Nothing";
+  const pages = pagesOf(r.permissions);
+  if (pages.length === PAGE_ACCESS.length) return `Everything except ${IT_ONLY}`;
+  return pages.map((a) => a.label).join(", ") || "Nothing";
 }
 
-type RoleEdit = { role: Role } | { setUp: (typeof SUGGESTED_ROLES)[number] } | "new";
+type RoleEdit = { role: Role } | "new";
 
 /** Admin › Users & roles: the IT manager adds people and picks which pages they can open. */
 export function UsersView() {
@@ -190,11 +179,11 @@ export function UsersView() {
 
 const STATUS = { active: "Active", invited: "New", deactivated: "Deactivated" } as const;
 
-/** Every role side by side, each with the pages it opens. The IT manager's is the only one that can't change. */
+/** Every role side by side, each with the pages it opens. The four built-in ones can't change. */
 function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[]; onEdit: (e: RoleEdit) => void }) {
   return (
     <div className="mt-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-      {usable(roles).map((r) => {
+      {roles.map((r) => {
         const Icon = iconOf(r);
         const it = isItRole(r);
         const people = users.filter((u) => u.role === r.key && u.status !== "deactivated").length;
@@ -231,6 +220,8 @@ function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[];
             <div className="mt-4">
               {it ? (
                 <p className="text-xs text-stone">Always everything, so someone can add people and fix any mistake.</p>
+              ) : r.builtIn ? (
+                <p className="text-xs text-stone">Built in, so it can&apos;t be changed. For different pages, make a new role.</p>
               ) : (
                 <Button className="h-9 w-full text-sm" onClick={() => onEdit({ role: r })}>
                   Change pages
@@ -240,17 +231,6 @@ function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[];
           </section>
         );
       })}
-      {missing(roles).map((m) => (
-        <section key={m.name} className="flex flex-col justify-between gap-4 rounded-2xl border border-dashed border-[#d0d5dd] bg-white p-4">
-          <div>
-            <h2 className="text-[16px] font-semibold">{m.name}</h2>
-            <p className="mt-1 text-sm text-stone">Not set up yet. Opens {PAGE_ACCESS.filter((a) => m.pages.includes(a.key)).map((a) => a.label).join(", ")}.</p>
-          </div>
-          <Button variant="primary" className="h-9 w-full text-sm" onClick={() => onEdit({ setUp: m })}>
-            Set up {m.name}
-          </Button>
-        </section>
-      ))}
       <button
         type="button"
         onClick={() => onEdit("new")}
@@ -264,7 +244,7 @@ function RoleCards({ roles, users, onEdit }: { roles: Role[]; users: TeamUser[];
   );
 }
 
-/** Names a role and ticks the pages it opens: a new one, one of the starting ones, or a change to an existing one. */
+/** Names a role and ticks the pages it opens: a new one, or a change to an existing one. */
 function RoleDialog({
   edit,
   roles,
@@ -278,14 +258,13 @@ function RoleDialog({
   onClose: () => void;
   onSaved: (done: string) => void;
 }) {
-  const role = typeof edit === "object" && "role" in edit ? edit.role : null;
-  const setUp = typeof edit === "object" && "setUp" in edit ? edit.setUp : null;
-  const [name, setName] = useState(role?.name ?? setUp?.name ?? "");
-  const [pages, setPages] = useState(role ? pagesOf(role.permissions).map((a) => a.key) : (setUp?.pages ?? []));
+  const role = edit === "new" ? null : edit.role;
+  const [name, setName] = useState(role?.name ?? "");
+  const [pages, setPages] = useState(role ? pagesOf(role.permissions).map((a) => a.key) : []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const people = role ? users.filter((u) => u.role === role.key && u.status !== "deactivated").length : 0;
-  const clash = usable(roles).some((r) => r.key !== role?.key && roleLabel(r).trim().toLowerCase() === name.trim().toLowerCase());
+  const clash = roles.some((r) => r.key !== role?.key && roleLabel(r).trim().toLowerCase() === name.trim().toLowerCase());
 
   async function run(step: () => Promise<void>, done: string) {
     setBusy(true);
@@ -302,12 +281,12 @@ function RoleDialog({
   const input = { name: name.trim(), permissions: permissionsOf(pages) };
   const save = () =>
     role
-      ? run(() => changeRole(role, input, users), `${input.name} changed. It applies at once.`)
+      ? run(() => saveRole(role.key, input), `${input.name} changed. It applies at once.`)
       : run(() => saveRole(null, input), `${input.name} added. Give it to someone from People.`);
 
   return (
     <Dialog
-      title={role ? `What ${role.name} can open` : setUp ? `Set up ${setUp.name}` : "New role"}
+      title={role ? `What ${role.name} can open` : "New role"}
       onClose={onClose}
       footer={
         <>
@@ -326,7 +305,7 @@ function RoleDialog({
             Cancel
           </Button>
           <Button variant="primary" disabled={busy || !input.name || clash || !pages.length} onClick={save}>
-            {role ? "Save" : setUp ? "Set up" : "Add role"}
+            {role ? "Save" : "Add role"}
           </Button>
         </>
       }
@@ -352,7 +331,7 @@ function RoleDialog({
 }
 
 function MyAccount({ roles }: { roles: Role[] }) {
-  const { user } = useAdminAuth();
+  const { user, passwordChanged } = useAdminAuth();
   const [toast, showToast] = useToast();
   const [changing, setChanging] = useState(false);
   if (!user) return null;
@@ -383,7 +362,7 @@ function MyAccount({ roles }: { roles: Role[] }) {
           </Button>
         </div>
       </InfoCard>
-      {changing && <ChangePasswordDialog onClose={() => setChanging(false)} onDone={() => (setChanging(false), showToast("Password changed. Use it next time you sign in."))} />}
+      {changing && <ChangePasswordDialog onClose={() => setChanging(false)} onDone={passwordChanged} />}
       {toast}
     </div>
   );
@@ -391,13 +370,11 @@ function MyAccount({ roles }: { roles: Role[] }) {
 
 /** The roles as cards to pick from, each with what it opens. */
 function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string; onChange: (key: string) => void }) {
-  const current = roles.find((r) => r.key === value);
   return (
     <fieldset className="mt-4">
       <legend className="text-sm font-medium">Role</legend>
-      {current && isOldRole(current) && <p className="mt-1 text-xs text-stone">They&apos;re on an old role ({current.name}). Pick one of these.</p>}
       <div className="mt-1.5 grid gap-2">
-        {usable(roles).map((r) => {
+        {roles.map((r) => {
           const Icon = iconOf(r);
           const chosen = r.key === value;
           return (
@@ -491,7 +468,7 @@ function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const emailOk = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const valid = name.trim().length > 1 && !!role && /^[a-z0-9_.-]{2,40}$/.test(username) && emailOk;
+  const valid = name.trim().length > 1 && !!role && /^[a-z][a-z0-9_.-]{1,39}$/.test(username) && emailOk;
 
   function pickRole(key: string) {
     setRole(key);
@@ -572,7 +549,7 @@ function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: 
   );
 }
 
-/** My account › Change password: current, new and confirm. */
+/** My account › Change password: current, new and confirm. It signs them out everywhere. */
 function ChangePasswordDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -609,6 +586,7 @@ function ChangePasswordDialog({ onClose, onDone }: { onClose: () => void; onDone
         </>
       }
     >
+      <p className="text-sm text-stone">You&apos;ll be signed out everywhere, and sign in again with the new password.</p>
       <Field label="Current password">
         <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} autoFocus />
       </Field>

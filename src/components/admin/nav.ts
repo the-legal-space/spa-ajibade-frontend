@@ -2,7 +2,6 @@ import {
   Award,
   Briefcase,
   Building2,
-  Calendar,
   FileText,
   Heart,
   History,
@@ -30,7 +29,7 @@ export type AdminNavItem = {
   /** Built and reachable. Items still to come show in the sidebar but can't be opened yet. */
   ready?: boolean;
   /** Which inbox count to show as a badge. */
-  badge?: "bookings" | "messages";
+  badge?: "messages";
   /** Hidden from people who hold none of these (show and hide by permission, never by role). */
   needs?: Permission[];
 };
@@ -90,7 +89,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         href: "/admin/insights/",
         icon: Newspaper,
         ready: true,
-        needs: ["write_insights", "approve_insights"],
+        needs: ["edit_pages"],
       },
       {
         label: "Careers",
@@ -104,14 +103,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     label: "More pages",
     items: [
-      {
-        label: "Discuss a Mandate",
-        href: "/admin/discuss/",
-        icon: Calendar,
-        ready: true,
-        // Bookings sit with messages on the server ("Bookings and messages"), so the COO can open it too.
-        needs: ["edit_pages", "bookings_messages"],
-      },
       {
         label: "Responsible Business",
         href: "/admin/responsible-business/",

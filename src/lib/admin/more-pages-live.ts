@@ -102,17 +102,6 @@ function applyLegalSections(doc: LiveDoc, sections: Section[]): LiveDoc {
   return next;
 }
 
-export type LegalApproval = {
-  approverName: string;
-  requestedByName: string;
-  note: string | null;
-  requestedAt: string;
-};
-
-/** The change waiting for someone's approval, if there is one. */
-export const approvalOf = (page: SitePage) =>
-  ((page.raw as LiveDoc | undefined)?.approval as LegalApproval | null) ?? null;
-
 const NOINDEX: FieldDef = {
   key: "noindex",
   label: "Hide from search engines",
@@ -186,33 +175,6 @@ export async function listLegalSections(id: string) {
     id: section.id ?? "",
     name: `${i + 1}. ${section.heading}`,
   }));
-}
-
-export async function listApprovers(id: string) {
-  const { data } = await adminJson<{ data: { id: string; name: string }[] }>(
-    `/admin/legal/${legalKey(id)}/approvers`,
-  );
-  return data;
-}
-
-/** Asks someone who can publish to approve the page. Publishing it is the approval. */
-export async function askApproval(
-  id: string,
-  approverId: string,
-  note: string,
-) {
-  await adminJson(`/admin/legal/${legalKey(id)}/approval`, {
-    method: "POST",
-    body: JSON.stringify({ approverId, note: note.trim() || null }),
-  });
-}
-
-/** Turns the request down and tells whoever sent it. The changes stay as a draft. */
-export async function sendBackApproval(id: string, note: string) {
-  await adminJson(`/admin/legal/${legalKey(id)}/approval/send-back`, {
-    method: "POST",
-    body: JSON.stringify({ note: note.trim() || null }),
-  });
 }
 
 // --- Custom pages ------------------------------------------------------------------------------------------

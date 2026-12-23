@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, Eye, EyeOff, Loader2 } from "lucide-react";
-import { AdminApiError, changePassword, forgotPassword, type LoginChallenge } from "@/lib/admin/api";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AdminApiError, changePassword, checkAuthLink, forgotPassword, resetPassword, type LoginChallenge } from "@/lib/admin/api";
 import { useAdminAuth } from "@/components/admin/auth";
 import { PASSWORD_RULE, SIGN_IN_ROLES, passwordProblem } from "@/lib/admin/passwords";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,11 @@ const PANELS = {
     eyebrow: "Two-step verification",
     title: "A second check keeps the firm's website safe.",
     body: "Accounts with two-step on confirm sign-in with a code from an authenticator app, so a password alone cannot change the live site.",
+  },
+  reset: {
+    eyebrow: "Account recovery",
+    title: "Choose a new password.",
+    body: "The old password stops working once you save, and every device that was signed in is signed out.",
   },
   firstPassword: {
     eyebrow: "First sign-in",
@@ -222,10 +228,10 @@ function CodeBoxes({ value, onChange }: { value: string; onChange: (v: string) =
 /**
  * Sign-in: pick your role from the list (or type a username under "Someone else"), then your password. A first
  * sign-in with a one-time password goes on to "Choose your own password". Asks for a two-step code only when the
- * API sends a challenge; a first sign-in may have to set two-step up.
+ * API sends a challenge.
  */
 export function LoginScreen() {
-  const { login, verify, finish } = useAdminAuth();
+  const { login, verify, notice } = useAdminAuth();
   const [role, setRole] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -234,8 +240,6 @@ export function LoginScreen() {
   const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
   const [code, setCode] = useState("");
   const [useBackup, setUseBackup] = useState(false);
-  const [trust, setTrust] = useState(false);
-  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -271,12 +275,10 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      const codes = await verify({
+      await verify({
         challengeToken: challenge.challengeToken,
         ...(useBackup ? { backupCode: code.trim() } : { code }),
-        trustDevice: trust,
       });
-      if (codes) setBackupCodes(codes);
     } catch (err) {
       const msg = errorFor(err, "code");
       if (/Start again/.test(msg)) {
@@ -293,43 +295,13 @@ export function LoginScreen() {
 
   if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />;
 
-  if (backupCodes)
-    return (
-      <Shell panel="twoStep" error={error}>
-        <Heading title="Save your backup codes" sub="If you lose your phone, each code signs you in once. They won't be shown again, so copy them somewhere safe now." />
-        <ul className="mt-6 grid grid-cols-2 gap-2 rounded-xl border border-[#e4e7ec] bg-white p-4 font-mono text-sm">
-          {backupCodes.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
-        <button type="button" onClick={() => navigator.clipboard?.writeText(backupCodes.join("\n"))} className={cn(linkClass, "mt-3")}>
-          Copy codes
-        </button>
-        <button type="button" onClick={finish} className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-action text-[15px] font-medium text-white hover:bg-action-hover">
-          I&apos;ve saved them
-        </button>
-      </Shell>
-    );
-
   if (challenge) {
-    const setup = challenge.step === "two_factor_setup" ? challenge.setup : null;
     return (
       <Shell panel="twoStep" error={error} onSubmit={submitCode}>
-        {setup ? (
-          <>
-            <Heading title="Set up two-step sign-in" sub="Add this account to an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), then enter the 6-digit code it shows." />
-            <a href={setup.otpauthUrl} className={cn(linkClass, "mt-4 block")}>
-              Open in my authenticator app (on this phone)
-            </a>
-            <p className="mt-3 text-xs text-stone">Or type this key into the app:</p>
-            <p className="mt-1 break-all rounded-lg border border-[#e4e7ec] bg-white px-3 py-2 font-mono text-sm">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
-          </>
-        ) : (
-          <Heading
-            title="Enter your code"
-            sub={useBackup ? "Enter one of your backup codes. Each one works once." : "Open your authenticator app and enter the 6-digit code for SPA Ajibade Admin."}
-          />
-        )}
+        <Heading
+          title="Enter your code"
+          sub={useBackup ? "Enter one of your backup codes. Each one works once." : "Open your authenticator app and enter the 6-digit code for SPA Ajibade Admin."}
+        />
         <div className="mt-6">
           {useBackup ? (
             <>
@@ -345,19 +317,11 @@ export function LoginScreen() {
             </>
           )}
         </div>
-        <label className="mt-4 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="size-4 accent-[#526d80]" />
-          Trust this device for 30 days
-        </label>
-        <SubmitButton busy={busy}>{setup ? "Turn on and continue" : "Verify and continue"}</SubmitButton>
+        <SubmitButton busy={busy}>Verify and continue</SubmitButton>
         <div className="mt-4 flex justify-between">
-          {!setup ? (
-            <button type="button" className={linkClass} onClick={() => (setUseBackup(!useBackup), setCode(""))}>
-              {useBackup ? "Use the authenticator code" : "Use a backup code"}
-            </button>
-          ) : (
-            <span />
-          )}
+          <button type="button" className={linkClass} onClick={() => (setUseBackup(!useBackup), setCode(""))}>
+            {useBackup ? "Use the authenticator code" : "Use a backup code"}
+          </button>
           <button type="button" className={linkClass} onClick={startOver}>
             Sign in as someone else
           </button>
@@ -369,6 +333,11 @@ export function LoginScreen() {
   return (
     <Shell panel="signIn" error={error} onSubmit={submitPassword}>
       <Heading title="Welcome back" sub="Choose your role and enter your password." />
+      {notice && (
+        <p role="status" className="mt-5 rounded-lg bg-[#e4f4ea] px-3 py-2 text-sm text-ink">
+          {notice}
+        </p>
+      )}
 
       <label className={cn(label, "mt-8")} htmlFor="admin-role">
         Your role
@@ -497,7 +466,7 @@ export function FirstPasswordScreen() {
     <Shell panel="firstPassword" error={error} onSubmit={save}>
       <Heading
         title="Choose your own password"
-        sub={`Welcome${user?.name ? `, ${user.name}` : ""}. You signed in with a one-time password, so pick a new one that only you know.`}
+        sub={`Welcome${user?.name ? `, ${user.name}` : ""}. You signed in with a one-time password, so pick a new one that only you know. You'll then sign in with it.`}
       />
       {!remembered && (
         <>
@@ -510,16 +479,111 @@ export function FirstPasswordScreen() {
       <label className={cn(label, remembered ? "mt-8" : "mt-5")} htmlFor="admin-new">
         New password
       </label>
-      <PasswordInput id="admin-new" value={next} onChange={setNext} autoComplete="new-password" autoFocus={!!remembered} placeholder="At least 10 characters" />
+      <PasswordInput id="admin-new" value={next} onChange={setNext} autoComplete="new-password" autoFocus={!!remembered} placeholder={PASSWORD_RULE.replace(".", "")} />
       <p className="mt-1.5 text-xs text-stone">{PASSWORD_RULE}</p>
       <label className={cn(label, "mt-5")} htmlFor="admin-confirm">
         Confirm new password
       </label>
       <PasswordInput id="admin-confirm" value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" />
-      <SubmitButton busy={busy}>Save and open the admin</SubmitButton>
+      <SubmitButton busy={busy}>Save password</SubmitButton>
       <button type="button" onClick={() => void logout()} className="mt-4 w-full text-center text-sm text-stone hover:text-ink">
         Sign out instead
       </button>
     </Shell>
   );
 }
+
+/** Where the emailed reset link lands (?token=): checks the link still works, then takes a new password. */
+export function ResetPasswordScreen() {
+  const { passwordChanged } = useAdminAuth();
+  const router = useRouter();
+  const token = useSearchParams().get("token") ?? "";
+  const [account, setAccount] = useState<{ name: string; email: string | null } | null>(null);
+  const [expired, setExpired] = useState(!token);
+  const [attempt, setAttempt] = useState(0);
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let current = true;
+    setError(null);
+    checkAuthLink(token).then(
+      (found) => {
+        if (current) setAccount(found);
+      },
+      (err) => {
+        if (!current) return;
+        if (isDeadLink(err)) setExpired(true);
+        else setError(errorFor(err, "password"));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [token, attempt]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const problem = passwordProblem(next, confirm);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      await resetPassword(token, next);
+      passwordChanged();
+      router.replace("/admin/");
+    } catch (err) {
+      if (isDeadLink(err)) setExpired(true);
+      else setError(err instanceof AdminApiError && err.status === 400 ? (err.details[0]?.message ?? err.message) : errorFor(err, "password"));
+      setBusy(false);
+    }
+  }
+
+  if (expired)
+    return (
+      <Shell panel="reset">
+        <Heading
+          title="This link no longer works"
+          sub="Reset links work once, for 30 minutes. Go to sign in and choose “Forgot password?” for a new one, or ask the IT manager for a one-time password."
+        />
+        <Link href="/admin/" className="mt-6 flex h-11 w-full items-center justify-center rounded-lg bg-action text-[15px] font-medium text-white hover:bg-action-hover">
+          Go to sign in
+        </Link>
+      </Shell>
+    );
+
+  if (!account)
+    return (
+      <Shell panel="reset" error={error}>
+        <Heading title="Choose a new password" sub={error ? undefined : "Checking your link…"} />
+        {error && (
+          <button type="button" onClick={() => setAttempt(attempt + 1)} className={cn(linkClass, "mt-4")}>
+            Try again
+          </button>
+        )}
+      </Shell>
+    );
+
+  return (
+    <Shell panel="reset" error={error} onSubmit={save}>
+      <Heading title="Choose a new password" sub={`For ${account.email ?? account.name}. You'll then sign in with it.`} />
+      <label className={cn(label, "mt-8")} htmlFor="admin-reset-new">
+        New password
+      </label>
+      <PasswordInput id="admin-reset-new" value={next} onChange={setNext} autoComplete="new-password" autoFocus />
+      <p className="mt-1.5 text-xs text-stone">{PASSWORD_RULE}</p>
+      <label className={cn(label, "mt-5")} htmlFor="admin-reset-confirm">
+        Confirm new password
+      </label>
+      <PasswordInput id="admin-reset-confirm" value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Type it again" />
+      <SubmitButton busy={busy}>Save password</SubmitButton>
+    </Shell>
+  );
+}
+
+/** The server names `token` when a reset link has expired or been used. */
+const isDeadLink = (err: unknown) =>
+  err instanceof AdminApiError && err.status === 400 && err.details.some((d) => d.path.includes("token"));

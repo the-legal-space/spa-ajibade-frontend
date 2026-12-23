@@ -1,15 +1,9 @@
 "use client";
 
 import { useTrailTitle } from "@/components/admin/trail";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Check,
-  ExternalLink,
-  History,
-  MessageSquare,
-  Trash2,
-} from "lucide-react";
+import { ExternalLink, History, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AdminApiError, can } from "@/lib/admin/api";
 import {
@@ -23,7 +17,6 @@ import {
   POST_TYPES,
   SEO_FIELDS,
   TYPE_FIELDS,
-  addComment,
   authorText,
   cancelSchedule,
   deletePost,
@@ -32,7 +25,6 @@ import {
   listCategories,
   listNames,
   publishPost,
-  resolveComment,
   savePost,
   stageOf,
   suggestSummary,
@@ -48,8 +40,6 @@ import { MediaRow } from "@/components/admin/media-picker";
 import { useLeaveGuard } from "@/components/admin/page-dialogs";
 import {
   GoLiveDialog,
-  SendBackDialog,
-  SubmitDialog,
   UnpublishDialog,
 } from "@/components/admin/post-dialogs";
 import { RichText } from "@/components/admin/rich-text";
@@ -66,7 +56,7 @@ import {
   useToast,
 } from "@/components/admin/ui";
 
-type DialogName = "submit" | "sendback" | "golive" | "unpublish" | "history";
+type DialogName = "golive" | "unpublish" | "history";
 
 const textOf = (html: string | null) =>
   (html ?? "")
@@ -82,11 +72,6 @@ function issuesIn(post: Post) {
   if (post.title.length > 110) {
     issues.push("The title is long for a card (over 110 characters).");
   }
-  const open = post.review?.comments.filter((c) => !c.resolvedAt).length;
-  if (open)
-    issues.push(
-      `${open} ${open === 1 ? "comment is" : "comments are"} still open.`,
-    );
   return issues;
 }
 
@@ -170,7 +155,7 @@ const pdfName = (url: string) =>
     // Read as words: "THE-ROLE-OF.pdf" becomes "THE ROLE OF.pdf".
     .replace(/[-_]+/g, " ");
 
-/** One post: the text on the left, its settings on the right, and the review steps at the top. */
+/** One post: the text on the left, its settings on the right, and publishing at the top. */
 export function PostEditor() {
   const id = useSearchParams().get("id") ?? "";
   const router = useRouter();
@@ -214,10 +199,7 @@ export function PostEditor() {
   }
 
   const stage = stageOf(saved);
-  const review = saved.review;
-  const approver = can(user, "approve_insights");
-  // Once the reviewer opens a post, only they can change it until they approve it or send it back.
-  const locked = stage === "review" && !!review?.openedAt && !approver;
+  const canPublish = can(user, "publish_pages");
   const allRefs = { ...names, ...refs };
   const set = (patch: Partial<Post>) =>
     setPost((current) => ({ ...current!, ...patch }));
@@ -263,22 +245,18 @@ export function PostEditor() {
     }
   }
 
-  /** Someone saved first, or the reviewer has it. Their version is loaded with this person's changes kept on top. */
+  /** Someone saved first. Their version is loaded with this person's changes kept on top. */
   async function catchUp() {
     const latest = await getPost(id);
     if (!latest) return;
-    const opened =
-      latest.review?.state === "in_review" && latest.review.openedAt;
     setSaved(latest);
     setPost(mergeChanges(saved!, post!, latest));
     setProblem(
-      opened && !approver
-        ? `${latest.review!.reviewer.name} is reading this now, so it can't change until they send it back. Copy anything you don't want to lose.`
-        : "Someone else saved this post while you were writing. Your changes are now on top of theirs. Check it, then save again.",
+      "Someone else saved this post while you were writing. Your changes are now on top of theirs. Check it, then save again.",
     );
   }
 
-  /** Saves first, so what's reviewed or published is what's on screen. */
+  /** Saves first, so what's published is what's on screen. */
   async function open(next: DialogName) {
     if (dirty && !(await save())) return;
     setDialog(next);
@@ -323,7 +301,6 @@ export function PostEditor() {
   // Some articles link to their PDF inside a paragraph, which stays in the text.
   const linksToPdf = !pdf && /href="[^"]+\.pdf/i.test(intro);
   const hasChanges = dirty || !!saved.draftState?.hasDraft;
-  const canPublish = approver && stage !== "review";
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -332,7 +309,7 @@ export function PostEditor() {
           {dirty ? "Unsaved changes" : "Saved"}
         </span>
         <span className="ml-auto flex flex-wrap gap-2">
-          {dirty && !locked && (
+          {dirty && (
             <Button disabled={busy} onClick={save}>
               Save draft
             </Button>
@@ -350,29 +327,6 @@ export function PostEditor() {
               Cancel the schedule
             </Button>
           )}
-          {stage === "review" && approver && (
-            <>
-              <Button disabled={busy} onClick={() => open("sendback")}>
-                Ask for changes
-              </Button>
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => open("golive")}
-              >
-                Approve
-              </Button>
-            </>
-          )}
-          {!approver && stage !== "review" && (stage !== "live" || hasChanges) && (
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => open("submit")}
-            >
-              Send for review
-            </Button>
-          )}
           {canPublish && (stage !== "live" || hasChanges) && (
             <Button
               variant="primary"
@@ -385,7 +339,7 @@ export function PostEditor() {
         </span>
       </div>
 
-      <StageNote post={saved} locked={locked} />
+      <StageNote post={saved} />
       {problem && (
         <p
           role="alert"
@@ -395,13 +349,7 @@ export function PostEditor() {
         </p>
       )}
 
-      <fieldset
-        disabled={locked}
-        className={cn(
-          "grid gap-6 lg:grid-cols-[1fr_340px]",
-          locked && "pointer-events-none opacity-70",
-        )}
-      >
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <article className="min-w-0 rounded-2xl border border-[#eceef2] bg-white p-6">
           <Cover url={allRefs[post.coverImage ?? ""]?.url} />
           <p className="mt-5 text-xs font-medium text-stone">
@@ -467,22 +415,6 @@ export function PostEditor() {
         </article>
 
         <aside className="min-w-0 space-y-5">
-          {review && (
-            <Comments
-              post={saved}
-              busy={busy}
-              onAdd={(quote, text) =>
-                run(() => addComment(id, quote, text), "Comment added.")
-              }
-              onResolve={(commentId, resolved) =>
-                run(
-                  () => resolveComment(id, commentId, resolved),
-                  resolved ? "Marked as done." : "Opened again.",
-                )
-              }
-              unsaved={dirty}
-            />
-          )}
           <Card title="Post">
             <SelectRow
               label="Type"
@@ -607,7 +539,7 @@ export function PostEditor() {
             post={saved}
             hasDraft={!!saved.draftState?.hasDraft}
             busy={busy}
-            canUnpublish={approver}
+            canUnpublish={canPublish}
             onHistory={() => setDialog("history")}
             onUnpublish={() => setDialog("unpublish")}
             onDiscard={() =>
@@ -619,27 +551,12 @@ export function PostEditor() {
             onDelete={remove}
           />
         </aside>
-      </fieldset>
+      </div>
 
-      {dialog === "submit" && (
-        <SubmitDialog
-          post={saved}
-          onClose={() => setDialog(null)}
-          onDone={finish}
-        />
-      )}
-      {dialog === "sendback" && (
-        <SendBackDialog
-          post={saved}
-          onClose={() => setDialog(null)}
-          onDone={finish}
-        />
-      )}
       {dialog === "golive" && (
         <GoLiveDialog
           post={saved}
           issues={issuesIn(saved)}
-          approving={stage === "review"}
           onPublish={(at) => publishPost(id, at)}
           onClose={() => setDialog(null)}
           onDone={finish}
@@ -668,24 +585,12 @@ export function PostEditor() {
   );
 }
 
-/** One line at the top saying where the post stands and whose turn it is. */
-function StageNote({ post, locked }: { post: Post; locked: boolean }) {
+/** One line at the top saying where the post stands. */
+function StageNote({ post }: { post: Post }) {
   const stage = stageOf(post);
-  const review = post.review;
   let title = "";
   let text = "";
-  if (stage === "review" && review) {
-    title = locked
-      ? `${review.reviewer.name} has it.`
-      : `Waiting for ${review.reviewer.name}.`;
-    text = locked
-      ? "They've opened it to review, so it can't be changed until they approve it or send it back."
-      : `Sent by ${review.submittedBy.name}, ${fmtDayTime(review.submittedAt)}.`;
-    if (review.note) text += ` “${review.note}”`;
-  } else if (stage === "sentback" && review) {
-    title = `${review.reviewer.name} asked for changes.`;
-    text = review.message ? `“${review.message}”` : "See the comments.";
-  } else if (stage === "scheduled") {
+  if (stage === "scheduled") {
     title = `Goes live ${fmtDayTime(post.draftState.scheduledFor!)}.`;
     text = "Lagos time. You can still change it until then.";
   } else if (stage === "live" && post.draftState?.hasDraft) {
@@ -743,103 +648,6 @@ function SelectRow({
         ))}
       </select>
     </label>
-  );
-}
-
-function Comments({
-  post,
-  busy,
-  unsaved,
-  onAdd,
-  onResolve,
-}: {
-  post: Post;
-  busy: boolean;
-  unsaved: boolean;
-  onAdd: (quote: string, text: string) => Promise<boolean>;
-  onResolve: (commentId: string, resolved: boolean) => void;
-}) {
-  const [text, setText] = useState("");
-  const [quote, setQuote] = useState("");
-  const inReview = post.review?.state === "in_review";
-  const comments = post.review?.comments ?? [];
-  const open = comments.filter((c) => !c.resolvedAt).length;
-  const box = useRef<HTMLDivElement>(null);
-
-  // Remember what was highlighted in the text before the comment box takes over.
-  function readSelection() {
-    const picked = window.getSelection()?.toString().trim() ?? "";
-    if (picked && !box.current?.contains(window.getSelection()!.anchorNode)) {
-      setQuote(picked.slice(0, 2000));
-    }
-  }
-
-  async function add() {
-    if (await onAdd(quote || post.title, text.trim())) {
-      setText("");
-      setQuote("");
-    }
-  }
-
-  if (!inReview && !comments.length) return null;
-  return (
-    <Card title={open ? `Comments (${open} open)` : "Comments"}>
-      {comments.map((comment) => (
-        <div
-          key={comment.id}
-          className={cn(
-            "px-4 py-3 text-sm",
-            comment.resolvedAt && "opacity-50",
-          )}
-        >
-          <p className="font-medium">{comment.author.name}</p>
-          <p className="mt-1 line-clamp-3 border-l-2 border-amber-300 pl-2 text-xs text-stone">
-            “{comment.quote}”
-          </p>
-          <p className="mt-1">{comment.body}</p>
-          <button
-            type="button"
-            disabled={busy || unsaved}
-            title={unsaved ? "Save your changes first" : undefined}
-            onClick={() => onResolve(comment.id, !comment.resolvedAt)}
-            className="mt-1 flex items-center gap-1 text-xs font-medium underline hover:opacity-70 disabled:opacity-50"
-          >
-            <Check className="size-3" aria-hidden />
-            {comment.resolvedAt ? "Open again" : "Done"}
-          </button>
-        </div>
-      ))}
-      {inReview && (
-        <div ref={box} className="px-4 py-3" onMouseEnter={readSelection}>
-          {quote ? (
-            <p className="mb-2 line-clamp-3 border-l-2 border-amber-300 pl-2 text-xs text-stone">
-              “{quote}”
-            </p>
-          ) : (
-            <p className="mb-2 text-xs text-stone">
-              Highlight words in the text to comment on them.
-            </p>
-          )}
-          <textarea
-            rows={2}
-            value={text}
-            maxLength={2000}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Add a comment"
-            aria-label="Comment"
-            className={textareaClass}
-          />
-          <Button
-            className="mt-2 h-9 text-sm"
-            disabled={busy || unsaved || !text.trim()}
-            title={unsaved ? "Save your changes first" : undefined}
-            onClick={add}
-          >
-            <MessageSquare className="size-4" aria-hidden /> Comment
-          </Button>
-        </div>
-      )}
-    </Card>
   );
 }
 

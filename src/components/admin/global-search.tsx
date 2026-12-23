@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { searchAdmin, type SearchHit } from "@/lib/admin/content";
 import { errorText } from "@/components/admin/ui";
 
-/** The magnifier in the top bar, and ⌘K / Ctrl+K: one search across people, bookings, messages, chats, blocks and settings. */
+/** The magnifier in the top bar, and ⌘K / Ctrl+K: one search across people, messages, chats, blocks and settings. */
 export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -78,7 +78,7 @@ function SearchPanel({ onClose }: { onClose: () => void }) {
               }
               if (e.key === "Enter" && hits[active]) go(hits[active]);
             }}
-            placeholder="Search people, bookings, messages, settings"
+            placeholder="Search people, messages, settings"
             className="h-14 flex-1 bg-transparent text-[16px] outline-none"
             aria-label="Search the admin"
           />

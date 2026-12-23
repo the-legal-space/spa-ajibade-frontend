@@ -72,8 +72,6 @@ import {
 } from "@/lib/admin/sections";
 import { useAdminAuth } from "@/components/admin/auth";
 import {
-  ApprovalNote,
-  AskApprovalDialog,
   PageActions,
 } from "@/components/admin/page-actions";
 import {
@@ -108,8 +106,7 @@ type DialogName =
   | "settings"
   | "history"
   | "preview"
-  | "add"
-  | "approval";
+  | "add";
 
 /** The icon in the page header, matching the sidebar. */
 function pageIcon(page: SitePage): LucideIcon {
@@ -230,7 +227,6 @@ export function PageEditor({
   }
 
   const canPublish = can(user, "publish_pages");
-  const needsApproval = page.kind === "legal" && !canPublish && !DEMO;
   const hasChanges = dirty || !!page.hasDraft || page.status === "draft";
   const savedSection = (section: Section) =>
     page.sections.find((s) => s.id === section.id) ?? null;
@@ -442,10 +438,6 @@ export function PageEditor({
     );
   }
 
-  async function askForApproval() {
-    if (!dirty || (await save(sections))) setDialog("approval");
-  }
-
   const outline = variant === "outline";
   const mainActions = (
           <>
@@ -479,15 +471,6 @@ export function PageEditor({
                 disabled={busy || !hasChanges}
               >
                 Publish
-              </Button>
-            )}
-            {needsApproval && (
-              <Button
-                variant="primary"
-                onClick={askForApproval}
-                disabled={busy || !hasChanges}
-              >
-                Send for approval
               </Button>
             )}
             <PageActions page={page} onDone={finish} />
@@ -533,7 +516,6 @@ export function PageEditor({
       )}
       {afterHeader}
 
-      <ApprovalNote page={page} canPublish={canPublish} onDone={finish} />
       {problem && (
         <p
           role="alert"
@@ -639,13 +621,6 @@ export function PageEditor({
       )}
       {dialog === "add" && (
         <AddSectionDialog onClose={() => setDialog(null)} onPick={add} />
-      )}
-      {dialog === "approval" && (
-        <AskApprovalDialog
-          page={page}
-          onClose={() => setDialog(null)}
-          onDone={finish}
-        />
       )}
       {dialog === "publish" && (
         <PublishDialog

@@ -1,14 +1,9 @@
-import { DEMO, daysAgo, demoId, weekAt } from "@/lib/admin/demo";
+import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { livePage, livePosts, liveRecognitions, publicData } from "@/lib/admin/demo-live";
 import {
-  getLiveBooking,
   getLiveMessage,
-  listLiveBookings,
-  listLiveFreeLawyers,
-  listLiveFreeSlots,
   listLiveMessages,
   liveInboxCounts,
-  updateLiveBooking,
   updateLiveMessage,
 } from "@/lib/admin/inbox-live";
 import {
@@ -24,7 +19,7 @@ import {
 } from "@/lib/admin/media-live";
 
 /**
- * Data for the admin screens that the API doesn't serve yet (bookings, messages, media, users), shaped after
+ * Data for the admin screens that the API doesn't serve yet (messages, media, users), shaped after
  * the admin design. In demo mode it comes from the sample data below; otherwise each call fails with
  * NotConnectedError until the screen is wired to the admin API document. Swap the bodies of these functions
  * for API calls then; the screens don't change.
@@ -44,159 +39,6 @@ export async function demo<T>(what: string, fn: () => T): Promise<T> {
 
 export const OFFICES = ["Lagos", "Abuja", "Ibadan"] as const;
 export type Office = (typeof OFFICES)[number];
-
-export type Lawyer = { id: string; name: string; initials: string; office: Office };
-// Signed in, this list is replaced with the bookable lawyers from the API when bookings load.
-export const LAWYERS: Lawyer[] = [
-  { id: "l-onyido", name: "Dr. John Onyido", initials: "JO", office: "Lagos" },
-  { id: "l-ajibade", name: "Dr. Babatunde Ajibade, SAN", initials: "BA", office: "Lagos" },
-  { id: "l-mayomi", name: "Kolawole Mayomi", initials: "KM", office: "Abuja" },
-  { id: "l-olalere", name: "Peter Olalere", initials: "PO", office: "Ibadan" },
-];
-export const lawyerById = (id: string) => LAWYERS.find((l) => l.id === id);
-
-// --- Bookings (Discuss a Mandate) -------------------------------------------------------------------------
-
-export const BOOKING_STATUSES = ["new", "on_hold", "confirmed", "met", "engaged", "declined", "cancelled"] as const;
-export type BookingStatus = (typeof BOOKING_STATUSES)[number];
-export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
-  new: "New",
-  on_hold: "On hold",
-  confirmed: "Confirmed",
-  met: "Met",
-  engaged: "Engaged",
-  declined: "Declined",
-  cancelled: "Cancelled",
-};
-
-export type Booking = {
-  id: string;
-  clientName: string;
-  company: string | null;
-  email: string;
-  phone: string;
-  brief: string;
-  lawyerId: string;
-  office: Office;
-  start: string;
-  minutes: number;
-  where: string;
-  status: BookingStatus;
-  conflict: { state: "not_run" | "clear" | "flagged"; at: string | null; note?: string };
-  source: string;
-  notes: { text: string; by: string; at: string }[];
-  history: { at: string; text: string }[];
-};
-
-/** The booked lawyer's free times over the next four weeks, for rescheduling. */
-export function listFreeSlots(b: Booking): Promise<string[]> {
-  if (!DEMO) return listLiveFreeSlots(b.id);
-  return demo("Free times", () => {
-    const slots: string[] = [];
-    for (let day = 1; day < 15; day++) {
-      const at = new Date();
-      at.setDate(at.getDate() + day);
-      if (at.getDay() === 0 || at.getDay() === 6) continue;
-      for (const hour of [10, 12, 15]) {
-        at.setHours(hour, 0, 0, 0);
-        if (at.toISOString() !== b.start) slots.push(at.toISOString());
-      }
-    }
-    return slots;
-  });
-}
-
-/** Other lawyers free at a booking's time, for reassigning. */
-export function listFreeLawyers(b: Booking): Promise<Lawyer[]> {
-  if (!DEMO) return listLiveFreeLawyers(b.id);
-  return demo("Free lawyers", () => LAWYERS.filter((l) => l.id !== b.lawyerId));
-}
-
-/** Time the lawyer is busy (court, out of office), shown hatched in the calendar. */
-export type Block = { id: string; lawyerId: string; label: string; start: string; minutes: number };
-
-function booking(b: Omit<Booking, "notes" | "history" | "minutes" | "where" | "source"> & Partial<Booking>): Booking {
-  return {
-    minutes: 30,
-    where: "Microsoft Teams",
-    source: "/practice-areas/",
-    notes: [],
-    history: [{ at: b.conflict.at ?? daysAgo(2, 8, 14), text: "Booked through Discuss a Mandate" }],
-    ...b,
-  };
-}
-
-const bookings: Booking[] = [
-  booking({ id: "b1", clientName: "Chiamaka Obi", company: "Obi Foods Ltd", email: "chiamaka.obi@example.com", phone: "+234 803 000 0101", brief: "VAT on services we export to Ghana. We were assessed last month and want advice before we reply.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(1, 10), status: "new", conflict: { state: "clear", at: daysAgo(0, 8, 15) }, source: "/practice-areas/tax/", notes: [{ text: "Client previously wrote to us about VAT in 2025.", by: "BDM", at: daysAgo(0, 8, 30) }] }),
-  booking({ id: "b2", clientName: "Ibrahim Danladi", company: null, email: "i.danladi@example.com", phone: "+234 803 000 0102", brief: "Shareholder dispute in a family company. Two directors have stopped attending board meetings.", lawyerId: "l-mayomi", office: "Abuja", start: weekAt(0, 14), status: "confirmed", conflict: { state: "clear", at: daysAgo(3) } }),
-  booking({ id: "b3", clientName: "Folake Adeyemi", company: "Adeyemi Holdings", email: "folake@example.com", phone: "+234 803 000 0103", brief: "Acquiring a minority stake in a fintech. Need due diligence and the SPA reviewed.", lawyerId: "l-ajibade", office: "Lagos", start: weekAt(2, 11), status: "new", conflict: { state: "not_run", at: null } }),
-  booking({ id: "b4", clientName: "Kunle Ajayi", company: "Ajayi Pay", email: "kunle@example.com", phone: "+234 803 000 0104", brief: "CBN licence application for a payment service provider.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(3, 15), status: "confirmed", conflict: { state: "clear", at: daysAgo(4) } }),
-  booking({ id: "b5", clientName: "Halima Yusuf", company: "Yusuf Logistics", email: "halima@example.com", phone: "+234 803 000 0105", brief: "Employment contracts for 40 drivers moving to a new entity.", lawyerId: "l-mayomi", office: "Abuja", start: weekAt(4, 9, 30), status: "new", conflict: { state: "not_run", at: null } }),
-  booking({ id: "b6", clientName: "Ngozi Eze", company: null, email: "ngozi.eze@example.com", phone: "+234 803 000 0106", brief: "Probate for my late father's estate.", lawyerId: "l-olalere", office: "Ibadan", start: weekAt(-3, 12), status: "met", conflict: { state: "clear", at: daysAgo(8) } }),
-  booking({ id: "b7", clientName: "Seun Oladipo", company: "Oladipo Tech", email: "seun@example.com", phone: "+234 803 000 0107", brief: "Data protection compliance audit before our Series A.", lawyerId: "l-onyido", office: "Lagos", start: weekAt(-4, 10), status: "engaged", conflict: { state: "clear", at: daysAgo(9) } }),
-  booking({ id: "b8", clientName: "Bola Martins", company: "Martins Estates", email: "bola@example.com", phone: "+234 803 000 0108", brief: "Dispute with a contractor over a stalled building project.", lawyerId: "l-ajibade", office: "Lagos", start: weekAt(-2, 16), status: "declined", conflict: { state: "flagged", at: daysAgo(6), note: "The firm acts for the contractor." } }),
-];
-
-const blocks: Block[] = [
-  { id: "k1", lawyerId: "l-onyido", label: "Court · Onyido", start: weekAt(0, 9), minutes: 60 },
-  { id: "k2", lawyerId: "l-ajibade", label: "Court · Ajibade", start: weekAt(1, 15), minutes: 60 },
-  { id: "k3", lawyerId: "l-mayomi", label: "Out · Mayomi", start: weekAt(2, 14), minutes: 90 },
-  { id: "k4", lawyerId: "l-onyido", label: "Partners meeting", start: weekAt(3, 10), minutes: 60 },
-];
-
-export function listBookings() {
-  if (!DEMO) return listLiveBookings();
-  return demo("Bookings", () => ({ bookings, blocks }));
-}
-
-export function getBooking(id: string) {
-  if (!DEMO) return getLiveBooking(id);
-  return demo("Bookings", () => bookings.find((b) => b.id === id) ?? null);
-}
-
-export type BookingChange =
-  /** `reason` and `note` stay inside the firm; only `message` is emailed to the client. */
-  | { type: "status"; status: BookingStatus; reason?: string; note?: string; message?: string }
-  | { type: "reschedule"; start: string; message?: string }
-  | { type: "reassign"; lawyerId: string; tellClient: boolean }
-  | { type: "conflict" }
-  | { type: "note"; text: string };
-
-const STATUS_HISTORY: Partial<Record<BookingStatus, string>> = {
-  new: "Reopened",
-  on_hold: "Put on hold",
-  confirmed: "Confirmed, and the client was emailed",
-  met: "Marked as met",
-  engaged: "Moved to Engaged",
-  declined: "Declined, with a message to the client",
-  cancelled: "Cancelled, and the client was told",
-};
-
-export function updateBooking(id: string, change: BookingChange) {
-  if (!DEMO) return updateLiveBooking(id, change);
-  return demo("Bookings", () => {
-    const b = bookings.find((x) => x.id === id);
-    if (!b) throw new Error("That booking no longer exists.");
-    const now = new Date().toISOString();
-    if (change.type === "status") {
-      b.status = change.status;
-      const why = change.reason ?? change.note;
-      b.history.push({ at: now, text: `${STATUS_HISTORY[change.status] ?? BOOKING_STATUS_LABEL[change.status]}${why ? `: ${why}` : ""}` });
-    } else if (change.type === "reschedule") {
-      b.start = change.start;
-      b.history.push({ at: now, text: `Moved to ${new Date(change.start).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, and the client was told` });
-    } else if (change.type === "reassign") {
-      b.lawyerId = change.lawyerId;
-      b.history.push({ at: now, text: `Reassigned to ${lawyerById(change.lawyerId)?.name}` });
-    } else if (change.type === "conflict") {
-      b.conflict = { state: "clear", at: now };
-      b.history.push({ at: now, text: "Conflict check run: clear" });
-    } else {
-      b.notes.push({ text: change.text, by: "You", at: now });
-    }
-    return b;
-  });
-}
 
 // --- Messages ("Message the firm") ------------------------------------------------------------------------
 
@@ -270,11 +112,10 @@ export function updateMessage(id: string, change: MessageChange) {
   });
 }
 
-/** Sidebar badges: new bookings and new messages. */
+/** Sidebar badge: new messages. */
 export function inboxCounts() {
   if (!DEMO) return liveInboxCounts();
   return demo("Inbox", () => ({
-    bookings: bookings.filter((b) => b.status === "new").length,
     messages: messages.filter((m) => m.status === "new").length,
   }));
 }

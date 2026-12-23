@@ -26,19 +26,11 @@ type ApiNotice = {
 let demoNotices: Notice[] = [
   {
     id: "n1",
-    title: "New booking BKG-7KQ2MD",
+    title: "New message MSG-7KQ2MD",
     detail: "Lagos office",
-    href: "/admin/discuss/",
+    href: "/admin/messages/",
     read: false,
     at: daysAgo(0, 8, 14),
-  },
-  {
-    id: "n2",
-    title: "A post is waiting for your review",
-    detail: "Transfer pricing after the Tax Act",
-    href: "/admin/insights/",
-    read: false,
-    at: daysAgo(1, 15, 2),
   },
   {
     id: "n3",

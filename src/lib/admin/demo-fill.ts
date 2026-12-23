@@ -693,7 +693,7 @@ async function sharedBlockItems(slug: string): Promise<Item[] | null> {
     }));
   }
 
-  // Blocks with their own screens (booking settings) keep the outline.
+  // Other blocks keep the outline.
   return null;
 }
 
