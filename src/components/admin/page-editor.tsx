@@ -226,7 +226,10 @@ export function PageEditor({
     );
   }
 
-  const canPublish = can(user, "publish_pages");
+  // HR looks after the Careers page, but no other page.
+  const canPublish =
+    can(user, "publish_pages") ||
+    (id === "careers-landing" && can(user, "careers"));
   const hasChanges = dirty || !!page.hasDraft || page.status === "draft";
   const savedSection = (section: Section) =>
     page.sections.find((s) => s.id === section.id) ?? null;

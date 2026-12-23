@@ -21,14 +21,15 @@ export type TeamUser = {
   username: string;
   /** The role's key. */
   role: string;
+  /** What they can do: their role's permissions, or their own when the IT manager picked them. */
+  permissions: Permission[];
+  permissionsCustomised: boolean;
   /** The Our People profile they can edit. */
   person: string | null;
   lastActiveAt: string | null;
   status: "active" | "invited" | "deactivated";
   twoStep: boolean;
 };
-
-export type Activity = { id: string; text: string; at: string };
 
 /** What each permission means, in the order of the design's grid. */
 export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
@@ -122,6 +123,18 @@ export const pagesOf = (permissions: Permission[]) =>
 export const permissionsOf = (pageKeys: string[]) =>
   PAGE_ACCESS.filter((a) => pageKeys.includes(a.key)).flatMap((a) => a.permissions);
 
+/**
+ * What to save when someone's pages are picked for them alone. Editing their own profile isn't one of the pages,
+ * so it stays as their role has it.
+ */
+export function personalPermissions(role: Role | undefined, pageKeys: string[]) {
+  const permissions = permissionsOf(pageKeys);
+  if (role?.permissions.includes("edit_own_profile")) {
+    permissions.push("edit_own_profile");
+  }
+  return permissions;
+}
+
 // --- Sample data -------------------------------------------------------------------------------------------
 
 const role = (key: string, name: string, permissions: Permission[], builtIn = true): Role => ({
@@ -166,6 +179,8 @@ const demoUser = (
   username,
   email: `${username}@spaajibade.com`,
   role: roleKey,
+  permissions: [],
+  permissionsCustomised: false,
   person: null,
   lastActiveAt: daysAgo(daysSince),
   status: "active",
@@ -181,7 +196,14 @@ let demoUsers: TeamUser[] = [
 
 function changeDemoUser(id: string, patch: Partial<TeamUser>) {
   demoUsers = demoUsers.map((u) => (u.id === id ? { ...u, ...patch } : u));
-  return demoUsers.find((u) => u.id === id)!;
+  return withDemoPermissions(demoUsers.find((u) => u.id === id)!);
+}
+
+/** Someone without their own picks has whatever their role has now. */
+function withDemoPermissions(user: TeamUser): TeamUser {
+  if (user.permissionsCustomised) return user;
+  const own = demoRoles.find((r) => r.key === user.role);
+  return { ...user, permissions: own?.permissions ?? [] };
 }
 
 // --- Users -------------------------------------------------------------------------------------------------
@@ -192,6 +214,8 @@ type ApiUser = {
   name: string;
   email: string | null;
   role: string;
+  permissions: Permission[];
+  permissionsCustomised: boolean;
   person: string | null;
   status: TeamUser["status"];
   twoFactorEnabled: boolean;
@@ -204,6 +228,8 @@ const toUser = (u: ApiUser): TeamUser => ({
   email: u.email,
   username: u.username,
   role: u.role,
+  permissions: u.permissions,
+  permissionsCustomised: u.permissionsCustomised,
   person: u.person,
   lastActiveAt: u.lastLoginAt,
   status: u.status,
@@ -219,7 +245,7 @@ async function sendUser(path: string, method: string, body?: unknown) {
 }
 
 export async function listUsers(): Promise<TeamUser[]> {
-  if (DEMO) return demoDelay().then(() => demoUsers);
+  if (DEMO) return demoDelay().then(() => demoUsers.map(withDemoPermissions));
   const all: ApiUser[] = [];
   for (let page = 1; ; page++) {
     const { data, meta } = await adminJson<Page<ApiUser>>("/admin/users", {
@@ -256,6 +282,8 @@ export async function addUser(input: {
   email: string | null;
   role: string;
   temporaryPassword: string;
+  /** Only when their pages differ from their role's. */
+  permissions?: Permission[];
 }): Promise<TeamUser> {
   if (!DEMO) return sendUser("", "POST", { ...input, person: null });
   if (demoUsers.some((u) => u.username.toLowerCase() === input.username.toLowerCase())) {
@@ -270,13 +298,15 @@ export async function addUser(input: {
     username: input.username,
     email: input.email,
     role: input.role,
+    permissions: input.permissions ?? [],
+    permissionsCustomised: !!input.permissions,
     person: null,
     lastActiveAt: null,
     status: "invited",
     twoStep: false,
   };
   demoUsers = [...demoUsers, added];
-  return added;
+  return withDemoPermissions(added);
 }
 
 /** Replaces their password with a new one-time password; their next sign-in asks them to choose their own. */
@@ -288,11 +318,19 @@ export async function setTemporaryPassword(id: string, temporaryPassword: string
     });
 }
 
+/** Changes their name, or what they alone can open. `permissions: null` goes back to their role's pages. */
 export async function saveUserDetails(
   id: string,
-  patch: { name: string; person: string | null },
+  patch: { name?: string; permissions?: Permission[] | null },
 ) {
-  return DEMO ? changeDemoUser(id, patch) : sendUser(`/${id}`, "PATCH", patch);
+  if (!DEMO) return sendUser(`/${id}`, "PATCH", patch);
+  const { permissions, ...rest } = patch;
+  if (permissions === undefined) return changeDemoUser(id, rest);
+  return changeDemoUser(id, {
+    ...rest,
+    permissions: permissions ?? [],
+    permissionsCustomised: permissions !== null,
+  });
 }
 
 export async function changeUserRole(
@@ -351,71 +389,6 @@ export async function reactivateUser(id: string) {
     : sendUser(`/${id}/reactivate`, "POST");
 }
 
-const VERBS: Record<string, string> = {
-  publish: "Published",
-  create: "Added",
-  update: "Changed",
-  delete: "Deleted",
-  restore: "Restored",
-  upload: "Uploaded",
-  login: "Signed in",
-  logout: "Signed out",
-  invite: "Invited",
-  deactivate: "Deactivated",
-  reactivate: "Reactivated",
-  export: "Exported",
-  view: "Opened",
-};
-
-/** "pages.publish" on "Page" as "Published page". Unknown actions read as their own words. */
-function describe(
-  action: string,
-  entity: string,
-  meta: Record<string, unknown>,
-) {
-  const words = action.split(/[._]/);
-  const verb = VERBS[words.at(-1) ?? ""];
-  const what = entity.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-  const name = [meta.title, meta.label, meta.reference, meta.key].find(
-    (v) => typeof v === "string",
-  );
-  const done = verb
-    ? /^Signed/.test(verb)
-      ? verb
-      : `${verb} ${what}`
-    : `${words.join(" ")} (${what})`;
-  const text = name ? `${done}: ${String(name)}` : done;
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-export async function listActivity(id: string, pageSize = 20): Promise<Activity[]> {
-  if (DEMO) {
-    return [
-      { id: "x1", text: "Published page: home", at: daysAgo(0, 9, 40) },
-      {
-        id: "x2",
-        text: "Uploaded media: luncheon-2025-hall.jpg",
-        at: daysAgo(1, 14),
-      },
-      { id: "x3", text: "Signed in", at: daysAgo(1, 9) },
-    ];
-  }
-  const { data } = await adminJson<{
-    data: {
-      id: string;
-      action: string;
-      entity: string;
-      meta: Record<string, unknown>;
-      at: string;
-    }[];
-  }>(`/admin/users/${id}/activity`, { query: { pageSize }, fresh: true });
-  return data.map((a) => ({
-    id: a.id,
-    text: describe(a.action, a.entity, a.meta),
-    at: a.at,
-  }));
-}
-
 // --- Roles -------------------------------------------------------------------------------------------------
 
 type ApiRole = Omit<Role, "users"> & { userCount: number };
@@ -470,45 +443,135 @@ export async function deleteRole(key: string) {
 
 // --- Activity log ------------------------------------------------------------------------------------------
 
-/** One thing someone did, for the activity log. */
-export type LogEntry = Activity & { userId: string; who: string; role: string };
+export type ActivityChange = { field: string; before: unknown; after: unknown };
 
-const DEMO_LOG: [string, string, number, number, number][] = [
-  // [user id, what they did, days ago, hour, minute]
-  ["u2", "Published insight: Exemption from NDPC Registration Does Not Mean Exemption from Data Protection Compliance", 0, 10, 12],
-  ["u2", "Uploaded media: GAID-Framework-Exemption.pdf", 0, 10, 4],
-  ["u4", "Forwarded message: MSG-3TFH8W", 0, 9, 41],
-  ["u1", "Changed role: Events coordinator", 0, 9, 15],
-  ["u2", "Signed in", 0, 9, 2],
-  ["u3", "Published career: Trainee Associate", 1, 16, 30],
-  ["u4", "Exported subscribers", 1, 14, 5],
-  ["u2", "Changed insight: Content Distribution in the Digital Age", 1, 11, 48],
-  ["u1", "Changed shared block: Top bar", 2, 15, 20],
-  ["u3", "Deleted career: Trainee Associate (closed role)", 3, 12, 0],
-  ["u1", "Invited user: Chief Operating Officer", 4, 10, 30],
-  ["u2", "Deleted media: luncheon-2024-hall.jpg", 5, 13, 10],
+/** One thing someone did. The server writes it, and nothing can change or delete it. */
+export type Activity = {
+  id: string;
+  at: string;
+  /** Null when the site did it by itself, such as a scheduled publish, or the account is gone. */
+  actor: { id: string; username: string; name: string } | null;
+  action: string;
+  /** The kind of record, such as "Page", "Insight" or "User". */
+  entity: string;
+  entityId: string | null;
+  key: string | null;
+  summary: string;
+  /** For settings, users and roles: what each field was and is now. */
+  changes: ActivityChange[] | null;
+  /** For pages and content: which parts changed. */
+  changedFields: string[] | null;
+  /** The version a publish made. */
+  version: number | null;
+};
+
+export type ActivityQuery = {
+  actor?: string;
+  entity?: string;
+  /** Lagos days, such as "2026-12-01". Both ends are included. */
+  from?: string;
+  to?: string;
+  page: number;
+};
+export type ActivityPage = { entries: Activity[]; total: number; pages: number };
+
+const LOG_PAGE_SIZE = 50;
+const lagosTime = (day: string, time: string) =>
+  new Date(`${day}T${time}+01:00`).toISOString();
+
+/** What people did in the admin, newest first, a page at a time. */
+export async function listActivity(query: ActivityQuery): Promise<ActivityPage> {
+  const from = query.from ? lagosTime(query.from, "00:00:00.000") : undefined;
+  const to = query.to ? lagosTime(query.to, "23:59:59.999") : undefined;
+  if (DEMO) return demoActivity(query, from, to);
+  const { data, meta } = await adminJson<Page<Activity>>("/admin/activity", {
+    query: {
+      actor: query.actor || undefined,
+      entity: query.entity || undefined,
+      from,
+      to,
+      page: query.page,
+      pageSize: LOG_PAGE_SIZE,
+    },
+    fresh: true,
+  });
+  return { entries: data, total: meta.total, pages: meta.totalPages };
+}
+
+/** Every entry the filters match, for the download. Read one page after another to go easy on the server. */
+export async function listWholeActivity(query: Omit<ActivityQuery, "page">) {
+  const entries: Activity[] = [];
+  for (let page = 1; ; page++) {
+    const next = await listActivity({ ...query, page });
+    entries.push(...next.entries);
+    if (page >= next.pages) return entries;
+  }
+}
+
+const demoEntry = (
+  userId: string,
+  at: string,
+  entity: string,
+  action: string,
+  summary: string,
+  details: Partial<Activity> = {},
+): Activity => {
+  const user = demoUsers.find((u) => u.id === userId);
+  return {
+    id: `${userId}-${at}`,
+    at,
+    actor: user ? { id: user.id, username: user.username, name: user.name } : null,
+    action,
+    entity,
+    entityId: null,
+    key: null,
+    summary,
+    changes: null,
+    changedFields: null,
+    version: null,
+    ...details,
+  };
+};
+
+const DEMO_LOG: Activity[] = [
+  demoEntry("u2", daysAgo(0, 10, 12), "Page", "page.publish", "Published the Home page", {
+    key: "home",
+    changedFields: ["heroSlides", "practiceAreasSection"],
+    version: 7,
+  }),
+  demoEntry("u2", daysAgo(0, 10, 4), "Media", "media.upload", "Uploaded GAID-Framework-Exemption.pdf"),
+  demoEntry("u1", daysAgo(0, 9, 15), "User", "user.role.change", "Changed HR manager's role", {
+    changes: [{ field: "role", before: "coo", after: "hr" }],
+  }),
+  demoEntry("", daysAgo(0, 9, 0), "Insight", "insights.publish", "Published a scheduled post", {
+    changedFields: ["title", "body"],
+    version: 1,
+  }),
+  demoEntry("u3", daysAgo(1, 16, 30), "Job", "jobs.publish", "Published the role Trainee Associate"),
+  demoEntry("u4", daysAgo(1, 14, 5), "Subscriber", "newsletter.export", "Exported the subscribers"),
+  demoEntry("u1", daysAgo(2, 15, 20), "Settings", "settings.update", "Changed the site settings", {
+    changes: [
+      { field: "firmName", before: "SPA Ajibade & Co.", after: "S.P.A. Ajibade & Co." },
+      { field: "shareImage", before: null, after: "share-2026.jpg" },
+    ],
+  }),
+  demoEntry("u1", daysAgo(4, 10, 30), "User", "user.password.set", "Set a one-time password for Chief Operating Officer", {
+    changes: [{ field: "password", before: null, after: null }],
+  }),
 ];
 
-/**
- * Everything everyone did, newest first. The server records each action against the person who did it;
- * this gathers every account's record into one list. Nothing here can change or delete an entry.
- */
-export async function listAllActivity(users: TeamUser[], roles: Role[]): Promise<LogEntry[]> {
-  const roleOf = (u: TeamUser) => {
-    const r = roles.find((x) => x.key === u.role);
-    return r ? roleLabel(r) : "";
-  };
-  if (DEMO) {
-    await demoDelay();
-    return DEMO_LOG.flatMap(([userId, text, days, h, m], i) => {
-      const u = users.find((x) => x.id === userId);
-      return u ? [{ id: `log${i}`, userId, who: u.name, role: roleOf(u), text, at: daysAgo(days, h, m) }] : [];
-    });
-  }
-  const lists = await Promise.all(
-    users.map(async (u) =>
-      (await listActivity(u.id, 100)).map((a) => ({ ...a, userId: u.id, who: u.name, role: roleOf(u) })),
-    ),
+async function demoActivity(
+  query: ActivityQuery,
+  from?: string,
+  to?: string,
+): Promise<ActivityPage> {
+  await demoDelay();
+  const entries = DEMO_LOG.filter(
+    (entry) =>
+      (!query.actor || entry.actor?.id === query.actor) &&
+      (!query.entity || entry.entity === query.entity) &&
+      (!from || entry.at >= from) &&
+      (!to || entry.at <= to),
   );
-  return lists.flat().sort((a, b) => b.at.localeCompare(a.at));
+  return { entries, total: entries.length, pages: 1 };
 }

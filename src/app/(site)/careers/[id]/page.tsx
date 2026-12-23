@@ -12,7 +12,6 @@ import { DetailHero } from "@/components/sections/page-hero";
 import { ContactCallout } from "@/components/sections/contact-callout";
 import { getSite } from "@/lib/api/endpoints";
 import { Section } from "@/components/ui/primitives";
-import { ApplicationForm } from "@/components/forms/application-form";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -35,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function JobPage({ params }: Props) {
   const { id } = await params;
   const [job, site] = await Promise.all([load(id), getSite()]);
-  const applyLink = applyHref(job.apply);
+  const apply = howToApply(job.apply);
 
   return (
     <>
@@ -73,28 +72,17 @@ export default async function JobPage({ params }: Props) {
           </div>
           <div className="self-start rounded-[var(--radius-card)] bg-white p-6 md:p-8">
             <h2 className="font-serif text-2xl">Send your CV</h2>
-            {applyLink ? (
-              // The firm chose how to apply for this role (A8): by email to an address, or on another site.
-              <>
-                <p className="mt-1 text-sm text-stone">
-                  {job.apply?.by === "email" ? `Email your CV and a short cover note to ${job.apply.email}.` : "Applications for this role are taken on the firm's application form."}
-                </p>
-                <a
-                  href={applyLink}
-                  {...(job.apply?.by === "form" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                  className={buttonClass("dark", "mt-6")}
-                >
-                  {job.apply?.by === "email" ? "Apply by email" : "Apply for this role"}
-                </a>
-              </>
-            ) : (
-              <>
-                <p className="mt-1 text-sm text-stone">PDF or Word (.docx), up to 5 MB.</p>
-                <div className="mt-6">
-                  <ApplicationForm jobId={job.id} jobTitle={job.title} />
-                </div>
-              </>
-            )}
+            {/* The firm chooses how to apply for each role (A8): by email, or on another site. */}
+            <p className="mt-1 text-sm text-stone">
+              {apply.by === "form" ? "Applications for this role are taken on the firm's application form." : `Email your CV and a short cover note to ${apply.email}.`}
+            </p>
+            <a
+              href={apply.href}
+              {...(apply.by === "form" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              className={buttonClass("dark", "mt-6")}
+            >
+              {apply.by === "form" ? "Apply for this role" : "Apply by email"}
+            </a>
           </div>
         </div>
       </Section>
@@ -104,11 +92,15 @@ export default async function JobPage({ params }: Props) {
   );
 }
 
-/** mailto:{email}?subject={subject} for `by: "email"`, the form's URL for `by: "form"` (A8); null keeps the site's own form. */
-function applyHref(apply: Job["apply"]) {
-  if (apply?.by === "email" && apply.email) {
-    return `mailto:${apply.email}${apply.subject ? `?subject=${encodeURIComponent(apply.subject)}` : ""}`;
+/** Where applications go when a role has no address of its own. */
+const HR_EMAIL = "hr@spaajibade.com";
+
+/** The outside form for `by: "form"` (A8), else an email to the role's address with its subject filled in. */
+function howToApply(apply: Job["apply"]) {
+  if (apply?.by === "form" && apply.url && /^https?:\/\//i.test(apply.url)) {
+    return { by: "form" as const, href: apply.url };
   }
-  if (apply?.by === "form" && apply.url && /^https?:\/\//i.test(apply.url)) return apply.url;
-  return null;
+  const email = apply?.email || HR_EMAIL;
+  const subject = apply?.subject ? `?subject=${encodeURIComponent(apply.subject)}` : "";
+  return { by: "email" as const, email, href: `mailto:${email}${subject}` };
 }

@@ -2,7 +2,7 @@
 // The first page of all insights is built into the page; categories, practice areas, sorting, paging and
 // an attorney's publications (?author=, from "View all" on a profile) filter in the browser.
 import type { Metadata } from "next";
-import { getInsights, getPage } from "@/lib/api/endpoints";
+import { getInsights, getPage, getTopicFilters } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
 import { PageHero } from "@/components/sections/page-hero";
 import { PageEnd } from "@/components/sections/page-end";
@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function InsightsPage() {
-  const content = await getPage("insights");
+  const [content, topicFilters] = await Promise.all([getPage("insights"), getTopicFilters()]);
   const pageSize = content.listing?.pageSize ?? 15;
   const list = await getInsights({ sort: "newest", page: 1, pageSize });
   const featured = content.featured.filter((i) => i.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG);
@@ -34,6 +34,7 @@ export default async function InsightsPage() {
         title={content.listingSection.title}
         categoryFilters={content.categoryFilters}
         practiceAreaFilters={content.practiceAreaFilters}
+        topicFilters={topicFilters}
         initial={{ items, totalPages: list.meta?.totalPages ?? 1 }}
         pageSize={pageSize}
         filters={{ category: true, practiceArea: true, search: false, ...content.listing?.filters }}

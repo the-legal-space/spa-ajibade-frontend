@@ -224,6 +224,8 @@ type InsightsProps = {
   title: string;
   categoryFilters: FilterOption[];
   practiceAreaFilters: FilterOption[];
+  /** The topics in use; no menu shows when there are none. */
+  topicFilters: FilterOption[];
   /** First page of the default view (all categories, newest first), rendered into the page at build time. */
   initial: { items: Insight[]; totalPages: number };
   /** Page size and which filters show: the editor's choice (A7). */
@@ -243,22 +245,23 @@ function InsightsFromUrl(props: InsightsProps) {
   return <InsightsView {...props} params={useSearchParams()} />;
 }
 
-function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pageSize, filters, params }: InsightsProps & { params: Params }) {
+function InsightsView({ title, categoryFilters, practiceAreaFilters, topicFilters, initial, pageSize, filters, params }: InsightsProps & { params: Params }) {
   const requestedCategory = params?.get("category") ?? undefined;
   const category = categoryFilters.some((f) => f.value && f.value === requestedCategory) ? requestedCategory : undefined;
   const practiceArea = readSlug(params, "practiceArea");
+  const topic = readSlug(params, "topic");
   const sort = params?.get("sort") === "oldest" ? "oldest" : "newest";
   const pageParam = Number(params?.get("page"));
   const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
   const authorSlug = readSlug(params, "author");
   const q = (filters.search && !authorSlug && params?.get("q")?.trim().slice(0, 100)) || undefined;
-  const isDefault = !category && !practiceArea && sort === "newest" && page === 1 && !authorSlug && !q;
+  const isDefault = !category && !practiceArea && !topic && sort === "newest" && page === 1 && !authorSlug && !q;
   const { data, loading, failed } = useIndex(loadInsights, !isDefault);
 
   // An unknown author slug shows everything, as on the server-rendered site.
   const authorName = authorSlug && data ? data.authors[authorSlug] : undefined;
   const author = authorName ? { slug: authorSlug!, displayName: authorName } : null;
-  const current = { category, practiceArea, sort: sort === "newest" ? undefined : sort, author: author?.slug, q };
+  const current = { category, practiceArea, topic, sort: sort === "newest" ? undefined : sort, author: author?.slug, q };
 
   let items = initial.items;
   let totalPages = initial.totalPages;
@@ -268,6 +271,7 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
       (i) =>
         (!category || i.categories.includes(category as Insight["categories"][number])) &&
         (!practiceArea || i.practiceAreas.some((p) => p.slug === practiceArea)) &&
+        (!topic || i.topics?.some((t) => t.slug === topic)) &&
         (!q || matchesInsightSearch(i, q)),
     );
     if (sort === "oldest") all = [...all].reverse();
@@ -298,6 +302,17 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
           {filters.practiceArea ? (
             <FilterMenu options={practiceAreaFilters} param="practiceArea" base="/insights" current={current} label="Practice Area" />
           ) : null}
+          {topicFilters.length > 0 ? (
+            <FilterMenu
+              options={topicFilters}
+              param="topic"
+              base="/insights"
+              current={current}
+              label="Topic"
+              button="Topics"
+              all="All Topics"
+            />
+          ) : null}
         </div>
       </Reveal>
 
@@ -306,7 +321,7 @@ function InsightsView({ title, categoryFilters, practiceAreaFilters, initial, pa
           <LoadFailed />
         ) : items.length > 0 ? (
           <MotionList
-            key={showing ? `${category}|${practiceArea}|${sort}|${shownPage}|${author?.slug}|${q}` : "loading"}
+            key={showing ? `${category}|${practiceArea}|${topic}|${sort}|${shownPage}|${author?.slug}|${q}` : "loading"}
             className="mt-4 md:mt-10 grid min-w-0 gap-x-4 gap-y-4 md:gap-y-12 md:grid-cols-2 lg:grid-cols-3"
           >
             {items.map((i) => (

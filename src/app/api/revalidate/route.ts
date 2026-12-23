@@ -21,8 +21,7 @@ import { PageSchemas } from "@/lib/api/schemas";
  *
  * Tags used by the site: spa-content (everything), site, page:<key>, practice-areas, practice-area:<slug>,
  * people, person:<slug>, insights, insight:<slug>, offices, jobs, job:<id>, recognitions, recognition:<slug>,
- * stories, story:<slug>, custom-pages, custom-page:<slug>, legal, legal:<key>, redirects, bookings, insight-categories, faqs.
- * Never cached, so never tagged: /bookings/slots and POST /bookings.
+ * stories, story:<slug>, custom-pages, custom-page:<slug>, legal, legal:<key>, redirects, insight-categories, topics, faqs.
  */
 export async function POST(req: NextRequest) {
   const expected = process.env.REVALIDATE_SECRET;
@@ -71,6 +70,8 @@ const COLLECTIONS: Record<string, { list: string; item?: string }> = {
   post: { list: "insights", item: "insight" },
   posts: { list: "insights", item: "insight" },
   "insight-categories": { list: "insights" },
+  topic: { list: "insights" },
+  topics: { list: "insights" },
   office: { list: "offices" },
   offices: { list: "offices" },
   job: { list: "jobs", item: "job" },
@@ -93,8 +94,6 @@ const COLLECTIONS: Record<string, { list: string; item?: string }> = {
   probono: { list: "stories" },
   redirect: { list: "redirects" },
   redirects: { list: "redirects" },
-  booking: { list: "bookings" },
-  bookings: { list: "bookings" },
 };
 
 /** The site tags for a webhook body, or null to refresh everything. */

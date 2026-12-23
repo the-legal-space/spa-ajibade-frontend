@@ -5,6 +5,7 @@ import { DEMO } from "@/lib/admin/demo";
 import { liveFaqs, liveOffices, livePage, livePosts, liveRecognitions, liveStories } from "@/lib/admin/demo-live";
 import { listAreas, listPeople } from "@/lib/admin/directory";
 import type { PickSource } from "@/lib/admin/fields";
+import { listTopics } from "@/lib/admin/posts";
 
 export type PickOption = {
   id: string;
@@ -163,6 +164,10 @@ export async function listPickOptions(
   if (from === "areas") {
     const areas = await listAreas();
     return areas.map((a) => ({ id: a.id, name: a.title }));
+  }
+  if (from === "topics") {
+    const topics = await listTopics();
+    return topics.map((t) => ({ id: t.id, name: t.name }));
   }
   if (DEMO) {
     // The live list, even when it's empty; the samples only when the API can't be reached.

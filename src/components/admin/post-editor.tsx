@@ -479,6 +479,19 @@ export function PostEditor() {
               set({ practiceAreas: JSON.parse(change.value) })
             }
           />
+          <PickField
+            field={{
+              key: "topics",
+              label: "Topics",
+              type: "pick",
+              from: "topics",
+              hint: "Make new ones in the Topics tab of Insights & News.",
+              limit: 20,
+              value: JSON.stringify(post.topics ?? []),
+              refs: allRefs,
+            }}
+            onChange={(change) => set({ topics: JSON.parse(change.value) })}
+          />
           <Card title="Cover and summary">
             <MediaRow
               label="Cover picture"

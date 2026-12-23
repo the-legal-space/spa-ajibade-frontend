@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { getInsights, getPage, getPerson, searchInsights } from "@/lib/api/endpoints";
+import { getInsights, getPage, getPerson, getTopicFilters, searchInsights } from "@/lib/api/endpoints";
 import { pageMetadata } from "@/lib/seo";
 import { readPage, readString } from "@/lib/utils";
 import { PageHero } from "@/components/sections/page-hero";
@@ -29,13 +29,14 @@ export default async function InsightsPage({ searchParams }: Props) {
   // Categories are the firm's own (A7): any well-formed key goes to the API, and an unknown one lists nothing.
   const category = readString(sp.category)?.match(/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/)?.[0];
   const practiceArea = readString(sp.practiceArea)?.match(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)?.[0];
+  const topic = readString(sp.topic)?.match(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)?.[0];
   const sort = readString(sp.sort) === "oldest" ? "oldest" : "newest";
   const page = readPage(sp.page);
   const authorSlug = readString(sp.author)?.match(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)?.[0];
   // "View all" on a profile lands here filtered to that attorney; an unknown slug just shows everything.
   const author = authorSlug ? await getPerson(authorSlug).catch(() => null) : null;
 
-  const content = await getPage("insights");
+  const [content, topicFilters] = await Promise.all([getPage("insights"), getTopicFilters()]);
   // Page size and which filters show are the editor's choice (A7); the site's own until set.
   const listing = content.listing;
   const showCategories = listing?.filters.category ?? true;
@@ -44,9 +45,9 @@ export default async function InsightsPage({ searchParams }: Props) {
   const q = showSearch ? readString(sp.q)?.trim().slice(0, 100) || undefined : undefined;
   const pageSize = listing?.pageSize ?? 15;
   const list = q
-    ? await searchInsights(q, { category, practiceArea, sort, page, pageSize })
-    : await getInsights({ category, practiceArea, sort, page, pageSize, author: author?.slug });
-  const current = { category, practiceArea, sort: sort === "newest" ? undefined : sort, author: author?.slug, q };
+    ? await searchInsights(q, { category, practiceArea, topic, sort, page, pageSize })
+    : await getInsights({ category, practiceArea, topic, sort, page, pageSize, author: author?.slug });
+  const current = { category, practiceArea, topic, sort: sort === "newest" ? undefined : sort, author: author?.slug, q };
   const meta = list.meta ?? { page, totalPages: 1 };
   const featuredInsights = content.featured.filter(
     (insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG,
@@ -71,7 +72,7 @@ export default async function InsightsPage({ searchParams }: Props) {
         <Heading as="h1" reveal={false}>
           <span id="listing-heading">{author ? `Publications by ${author.displayName}` : content.listingSection.title}</span>
         </Heading>
-        {showCategories || showPracticeAreas || showSearch ? (
+        {showCategories || showPracticeAreas || showSearch || topicFilters.length > 0 ? (
           <Reveal className="relative z-[35] mt-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             {showCategories ? (
               <FilterTabs options={content.categoryFilters} param="category" base="/insights" current={current} label="Filter by category" />
@@ -91,13 +92,26 @@ export default async function InsightsPage({ searchParams }: Props) {
                   />
                 </Suspense>
               ) : null}
+              {topicFilters.length > 0 ? (
+                <Suspense fallback={null}>
+                  <FilterMenu
+                    options={topicFilters}
+                    param="topic"
+                    base="/insights"
+                    current={current}
+                    label="Topic"
+                    button="Topics"
+                    all="All Topics"
+                  />
+                </Suspense>
+              ) : null}
             </div>
           </Reveal>
         ) : null}
 
         <ListingResults>
         {listedInsights.length > 0 ? (
-          <MotionList key={`${category}|${practiceArea}|${sort}|${page}|${author?.slug}|${q}`} className="mt-4 md:mt-10 grid min-w-0 gap-x-4 gap-y-4 md:gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+          <MotionList key={`${category}|${practiceArea}|${topic}|${sort}|${page}|${author?.slug}|${q}`} className="mt-4 md:mt-10 grid min-w-0 gap-x-4 gap-y-4 md:gap-y-12 md:grid-cols-2 lg:grid-cols-3">
             {listedInsights.map((i) => (
               <MotionListItem key={i.id} className="min-w-0">
                 <InsightCard insight={i} />

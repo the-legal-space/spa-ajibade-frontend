@@ -35,6 +35,7 @@ export type FieldType =
 export type PickSource =
   | "people"
   | "areas"
+  | "topics"
   | "posts"
   | "awards"
   | "stories"

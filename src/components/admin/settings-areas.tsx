@@ -503,7 +503,7 @@ export function PrivacySettings() {
 
   const exportCopy = (data: PersonData) =>
     run(async () => {
-      downloadBlob(await exportPersonData(data), `personal-data-${lagosDay(new Date())}.json`);
+      downloadBlob(await exportPersonData(data), `personal-data-${lagosDay(new Date())}.csv`);
       showToast("Copy downloaded. Send it to them securely.");
       void requests.reload();
     });

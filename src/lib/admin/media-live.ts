@@ -163,10 +163,9 @@ type ApiReport = {
   }[];
 };
 
+/** The server only reports links into the firm's old website; it doesn't check other sites. */
 const REASONS: Record<string, string> = {
   old_wordpress: "From the old website",
-  not_found: "Page not found",
-  unreachable: "The site didn't answer",
 };
 
 export async function listLiveBrokenLinks() {
@@ -186,9 +185,10 @@ export async function listLiveBrokenLinks() {
 /** An old address on this site also gets a redirect, for links in old emails and on other sites. */
 export async function fixLiveBrokenLink(url: string, fix: LinkFix) {
   const redirect = url.startsWith("/") && !("remove" in fix);
+  const body = { url, ...fix, ...(redirect ? { redirect } : {}) };
   const { data } = await adminJson<{ data: { places: number } }>(
     "/admin/media/report/fix-link",
-    { method: "POST", body: JSON.stringify({ url, ...fix, redirect }) },
+    { method: "POST", body: JSON.stringify(body) },
   );
   clearAdminCache(); // the link changed on other screens too
   return data.places;

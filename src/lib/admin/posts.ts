@@ -1,4 +1,4 @@
-// Insights & News: posts and the category list.
+// Insights & News: posts, the category list and topics.
 //
 // Posts come from /admin/content/insights; unpublishing, duplicates and bulk changes from /admin/insights. In demo
 // mode the same records live in memory, so the screens behave the same either way.
@@ -181,6 +181,8 @@ export type Post = Editable & {
   type: PostType;
   categories: string[];
   practiceAreas: string[];
+  /** Topic ids, beside the practice areas. */
+  topics: string[];
   author: string | null;
   authorName: string | null;
   authorPhoto: string | null;
@@ -214,9 +216,10 @@ export function authorText(post: Post, names: Record<string, FieldRef>) {
 
 export type PostQuery = {
   q?: string;
-  /** "all", a stage, or "category:<key>". */
+  /** "all", a stage, "untagged" (no practice area and no topic), or "category:<key>". */
   filter: string;
   area?: string;
+  topic?: string;
   page: number;
 };
 export type PostPage = { posts: Post[]; total: number; pages: number };
@@ -229,6 +232,7 @@ const json = (body: unknown) => JSON.stringify(body);
 function apiFilter(filter: string): Record<string, string> {
   if (filter === "draft") return { status: "draft" };
   if (filter === "scheduled") return { scheduled: "true" };
+  if (filter === "untagged") return { untagged: "true" };
   if (filter.startsWith("category:")) return { category: filter.slice(9) };
   return {};
 }
@@ -240,6 +244,7 @@ export async function listPosts(query: PostQuery): Promise<PostPage> {
       ...apiFilter(query.filter),
       q: query.q?.trim() || undefined,
       practiceArea: query.area || undefined,
+      topic: query.topic || undefined,
       page: query.page,
       pageSize: PAGE_SIZE,
     },
@@ -251,7 +256,7 @@ export async function listPosts(query: PostQuery): Promise<PostPage> {
   };
 }
 
-/** How many posts are in each stage, for the filter chips. */
+/** How many posts each filter chip has. */
 export async function countPosts() {
   const count = async (filter: string) => {
     if (DEMO) return (await demoList({ filter, page: 1 })).total;
@@ -260,10 +265,13 @@ export async function countPosts() {
     });
     return meta.total;
   };
-  const [all, draft, scheduled] = await Promise.all(
-    ["all", "draft", "scheduled"].map(count),
-  );
-  return { all: all!, draft: draft!, scheduled: scheduled! };
+  const [all, draft, scheduled, untagged] = await Promise.all([
+    count("all"),
+    count("draft"),
+    count("scheduled"),
+    count("untagged"),
+  ]);
+  return { all, draft, scheduled, untagged };
 }
 
 /** Posts for the calendar: everything scheduled, the drafts, and the latest published ones. */
@@ -572,6 +580,79 @@ export async function deleteCategory(id: string) {
   await adminJson(`${CATEGORIES}/${id}`, { method: "DELETE" });
 }
 
+// --- Topics ------------------------------------------------------------------------------------------------
+
+export type Topic = {
+  id: string;
+  name: string;
+  slug: string;
+  postCount: number;
+};
+
+const TOPICS = "/admin/topics";
+
+const slugOf = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+let demoTopics: Topic[] = ["Data protection", "Energy transition", "Fintech"].map(
+  (name) => ({ id: slugOf(name), name, slug: slugOf(name), postCount: 0 }),
+);
+
+export async function listTopics(): Promise<Topic[]> {
+  if (DEMO) {
+    await loadLivePosts();
+    return demoTopics.map((topic) => ({
+      ...topic,
+      postCount: demoPosts.filter((p) => p.topics.includes(topic.id)).length,
+    }));
+  }
+  const { data } = await adminJson<{ data: Topic[] }>(TOPICS);
+  return data;
+}
+
+/** Adds a topic, or renames the one with this id. Live at once. */
+export async function saveTopic(id: string | null, name: string) {
+  if (DEMO) {
+    const isTaken = demoTopics.some(
+      (t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (isTaken) throw new Error("There's already a topic with that name.");
+    const slug = slugOf(name);
+    demoTopics = id
+      ? demoTopics.map((t) => (t.id === id ? { ...t, name, slug } : t))
+      : [...demoTopics, { id: demoId(), name, slug, postCount: 0 }];
+    return;
+  }
+  await adminJson(id ? `${TOPICS}/${id}` : TOPICS, {
+    method: id ? "PATCH" : "POST",
+    body: json({ name }),
+  });
+}
+
+export async function orderTopics(ids: string[]) {
+  if (DEMO) {
+    demoTopics = ids.map((id) => demoTopics.find((t) => t.id === id)!);
+    return;
+  }
+  await adminJson(`${TOPICS}/order`, { method: "PUT", body: json({ ids }) });
+}
+
+/** Deletes a topic and takes it off every post that has it. */
+export async function deleteTopic(id: string) {
+  if (DEMO) {
+    demoTopics = demoTopics.filter((t) => t.id !== id);
+    for (const post of demoPosts) {
+      post.topics = post.topics.filter((topic) => topic !== id);
+    }
+    return;
+  }
+  await adminJson(`${TOPICS}/${id}`, { method: "DELETE" });
+  clearAdminCache();
+}
+
 // --- Guest authors -----------------------------------------------------------------------------------------
 
 export type GuestAuthor = {
@@ -679,6 +760,7 @@ function samplePost(values: Partial<Post>): Post {
     type: "article",
     categories: ["articles"],
     practiceAreas: [],
+    topics: [],
     author: "6abbcc2411fbbe763d07aea9",
     authorName: null,
     authorPhoto: null,
@@ -786,7 +868,11 @@ async function demoList(query: PostQuery): Promise<PostPage> {
   const posts = demoPosts.filter((post) => {
     if (!post.title.toLowerCase().includes(needle)) return false;
     if (query.area && !post.practiceAreas.includes(query.area)) return false;
+    if (query.topic && !post.topics.includes(query.topic)) return false;
     if (query.filter === "all") return true;
+    if (query.filter === "untagged") {
+      return !post.practiceAreas.length && !post.topics.length;
+    }
     if (query.filter.startsWith("category:")) {
       return post.categories.includes(query.filter.slice(9));
     }

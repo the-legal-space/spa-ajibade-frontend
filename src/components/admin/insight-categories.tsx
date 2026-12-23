@@ -80,24 +80,12 @@ export function CategoriesView() {
                   {category.description ? ` · ${category.description}` : ""}
                 </span>
               </button>
-              <button
-                type="button"
-                disabled={i === 0}
-                onClick={() => move(i, -1)}
-                aria-label={`Move ${category.name} up`}
-                className="rounded-md p-1 text-stone hover:bg-[#eaecf0] disabled:opacity-30"
-              >
-                <ArrowUp className="size-4" />
-              </button>
-              <button
-                type="button"
-                disabled={i === categories.length - 1}
-                onClick={() => move(i, 1)}
-                aria-label={`Move ${category.name} down`}
-                className="rounded-md p-1 text-stone hover:bg-[#eaecf0] disabled:opacity-30"
-              >
-                <ArrowDown className="size-4" />
-              </button>
+              <MoveButtons
+                name={category.name}
+                index={i}
+                count={categories.length}
+                onMove={(by) => move(i, by)}
+              />
             </li>
           ))}
         </ul>
@@ -115,6 +103,44 @@ export function CategoriesView() {
       )}
       {toast}
     </div>
+  );
+}
+
+/** Up and down arrows for one row of a list that can be put in order. */
+export function MoveButtons({
+  name,
+  index,
+  count,
+  onMove,
+}: {
+  name: string;
+  index: number;
+  count: number;
+  onMove: (by: number) => void;
+}) {
+  const style =
+    "rounded-md p-1 text-stone hover:bg-[#eaecf0] disabled:opacity-30";
+  return (
+    <>
+      <button
+        type="button"
+        disabled={index === 0}
+        onClick={() => onMove(-1)}
+        aria-label={`Move ${name} up`}
+        className={style}
+      >
+        <ArrowUp className="size-4" />
+      </button>
+      <button
+        type="button"
+        disabled={index === count - 1}
+        onClick={() => onMove(1)}
+        aria-label={`Move ${name} down`}
+        className={style}
+      >
+        <ArrowDown className="size-4" />
+      </button>
+    </>
   );
 }
 

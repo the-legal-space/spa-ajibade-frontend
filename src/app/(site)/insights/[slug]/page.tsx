@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { notFoundUnlessRedirected } from "@/lib/redirects";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, FileText } from "lucide-react";
 import { getInsight, getInsights, getPage, getSite } from "@/lib/api/endpoints";
 import { ApiNotFoundError } from "@/lib/api/client";
 import { cleanHtml } from "@/lib/sanitize";
@@ -14,6 +14,7 @@ import { PageEnd } from "@/components/sections/page-end";
 import { InsightCard } from "@/components/sections/cards";
 import { ScrollRail } from "@/components/home/scroll-rail";
 import { Chip, Heading } from "@/components/ui/primitives";
+import { buttonClass } from "@/components/ui/button";
 import { Media } from "@/components/ui/media";
 import { AuthorAvatar, authorView } from "@/components/ui/author";
 import { ReadingProgress } from "@/components/ui/reading-progress";
@@ -84,7 +85,9 @@ export default async function InsightPage({ params }: Props) {
   ]);
   const body = formatContactFooter(cleanHtml(i.body));
   const date = formatMonthYear(i.publishedAt);
-  const readMore = i.cta;
+  // The article's own PDF opens from under the title; any other link stays below the text.
+  const pdf = i.cta?.label.includes("(PDF)") ? i.cta : null;
+  const readMore = pdf ? null : i.cta;
   const relatedInsights = recentInsights.data
     .filter((insight) => insight.slug !== i.slug)
     // A mix that varies by article but is the same on every build (a random one changed every page on every
@@ -137,6 +140,15 @@ export default async function InsightPage({ params }: Props) {
                   {c}
                 </Chip>
               ))}
+              {i.topics.map((topic) => (
+                <Chip
+                  key={topic.slug}
+                  href={`/insights?topic=${topic.slug}#listing`}
+                  className="underline underline-offset-2"
+                >
+                  {topic.name}
+                </Chip>
+              ))}
             </div>
             {date && i.publishedAt ? (
               <time dateTime={i.publishedAt}>
@@ -148,6 +160,17 @@ export default async function InsightPage({ params }: Props) {
           <h1 className="mt-5 block w-full max-w-full break-words font-sans text-[1.5rem] font-normal leading-[1.08] text-ink md:text-[2.5rem] md:leading-[1.05]">
             {i.title}
           </h1>
+
+          {pdf ? (
+            <a
+              href={pdf.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClass("dark", "mt-6")}
+            >
+              <FileText className="size-4" aria-hidden /> {pdf.label}
+            </a>
+          ) : null}
 
           <div className="mt-8">
             {(i.format === "video" || i.type === "video") && i.videoUrl ? (
