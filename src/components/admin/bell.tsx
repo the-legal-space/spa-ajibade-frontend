@@ -143,7 +143,7 @@ export function NotificationBell() {
             ))}
             {notices && !notices.length && (
               <p className="px-4 py-6 text-center text-sm text-stone">
-                Nothing yet. New bookings, messages and reviews show here.
+                Nothing yet. New enquiries and messages show here.
               </p>
             )}
           </div>

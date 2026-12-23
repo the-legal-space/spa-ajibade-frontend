@@ -371,7 +371,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 export const inputClass = "h-11 w-full rounded-lg border border-[#d0d5dd] bg-white px-3 text-[15px] outline-none focus:border-cobalt/50";
 
-/** A short message at the bottom of the screen ("Booking confirmed. The client was emailed."). */
+/** A short message at the bottom of the screen ("Message forwarded."). */
 export function useToast() {
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {

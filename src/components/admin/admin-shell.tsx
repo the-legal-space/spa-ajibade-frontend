@@ -26,6 +26,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
 function Gate({ children }: { children: React.ReactNode }) {
   const auth = useAdminAuth();
+  const pathname = usePathname();
+  // The emailed reset link opens for anyone, signed in or not.
+  if (pathname.startsWith("/admin/reset-password")) return children;
   if (auth.status === "loading") {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#f5f7fa]" role="status" aria-label="Loading">
@@ -49,11 +52,11 @@ function Frame({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const here = findNav(pathname);
   const { title: pageTitle, back } = useTrail();
-  // Inside a section (one activity, one post, one booking), the section's name is the way back.
+  // Inside a section (one activity, one post), the section's name is the way back.
   const inside =
     !!here && pathname.replace(/\/+$/, "") !== here.item.href.replace(/\/+$/, "");
   const onOverview = pathname.replace(/\/+$/, "") === "/admin";
-  const [counts, setCounts] = useState<{ bookings: number; messages: number } | null>(null);
+  const [counts, setCounts] = useState<{ messages: number } | null>(null);
 
   const router = useRouter();
   const permissions = auth.user?.permissions;

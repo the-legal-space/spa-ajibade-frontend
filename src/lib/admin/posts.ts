@@ -1,7 +1,7 @@
-// Insights & News: posts, the review steps (submit, comment, send back, approve) and the category list.
+// Insights & News: posts and the category list.
 //
-// Posts come from /admin/content/insights, the review steps from /admin/insights/{id}/…. In demo mode the same
-// records live in memory, so the screens behave the same either way.
+// Posts come from /admin/content/insights; unpublishing, duplicates and bulk changes from /admin/insights. In demo
+// mode the same records live in memory, so the screens behave the same either way.
 
 import {
   adminJson,
@@ -164,24 +164,6 @@ const TYPE_PARTS: Record<string, [PostType, Record<string, unknown>]> = {
 
 // --- Records -----------------------------------------------------------------------------------------------
 
-export type ReviewComment = {
-  id: string;
-  author: { name: string };
-  quote: string;
-  body: string;
-  createdAt: string;
-  resolvedAt: string | null;
-};
-export type Review = {
-  state: "in_review" | "changes_requested" | "approved";
-  reviewer: { id: string; name: string };
-  submittedBy: { id: string; name: string };
-  submittedAt: string;
-  note: string | null;
-  message: string | null;
-  openedAt: string | null;
-  comments: ReviewComment[];
-};
 export type CoAuthor = {
   person: string | null;
   name: string | null;
@@ -205,17 +187,14 @@ export type Post = Editable & {
   coAuthors: CoAuthor[];
   coverImage: string | null;
   showOnHome: boolean;
-  review: Review | null;
   [key: string]: unknown;
 };
 
-export type PostStage = "live" | "draft" | "review" | "scheduled" | "sentback";
+export type PostStage = "live" | "draft" | "scheduled";
 
 /** Where a post stands, for its pill. */
 export function stageOf(post: Post): PostStage {
-  if (post.review?.state === "in_review") return "review";
   if (post.draftState?.scheduledFor) return "scheduled";
-  if (post.review?.state === "changes_requested") return "sentback";
   return post.status === "published" ? "live" : "draft";
 }
 
@@ -243,13 +222,12 @@ export type PostQuery = {
 export type PostPage = { posts: Post[]; total: number; pages: number };
 
 const INSIGHTS = "/admin/content/insights";
-const REVIEW = "/admin/insights";
+const ACTIONS = "/admin/insights";
 const PAGE_SIZE = 25;
 const json = (body: unknown) => JSON.stringify(body);
 
 function apiFilter(filter: string): Record<string, string> {
   if (filter === "draft") return { status: "draft" };
-  if (filter === "review") return { review: "in_review" };
   if (filter === "scheduled") return { scheduled: "true" };
   if (filter.startsWith("category:")) return { category: filter.slice(9) };
   return {};
@@ -282,10 +260,10 @@ export async function countPosts() {
     });
     return meta.total;
   };
-  const [all, draft, review, scheduled] = await Promise.all(
-    ["all", "draft", "review", "scheduled"].map(count),
+  const [all, draft, scheduled] = await Promise.all(
+    ["all", "draft", "scheduled"].map(count),
   );
-  return { all: all!, draft: draft!, review: review!, scheduled: scheduled! };
+  return { all: all!, draft: draft!, scheduled: scheduled! };
 }
 
 /** Posts for the calendar: everything scheduled, the drafts, and the latest published ones. */
@@ -378,7 +356,7 @@ export async function createPost(
   return data;
 }
 
-const NOT_WRITABLE = ["status", "order", "legacy", "review", "format"];
+const NOT_WRITABLE = ["status", "order", "legacy", "format"];
 
 /** Saves the post as a draft; a live post keeps showing the published version until it's published again. */
 export async function savePost(post: Post): Promise<Post> {
@@ -446,7 +424,7 @@ export async function unpublishPost(id: string, choice: UnpublishChoice) {
       post.status = "draft";
     });
   }
-  await adminJson(`${REVIEW}/${id}/unpublish`, {
+  await adminJson(`${ACTIONS}/${id}/unpublish`, {
     method: "POST",
     body: json(choice),
   });
@@ -458,115 +436,16 @@ export type Duplicate = {
   post: { id: string; title: string };
   publishedAt: string | null;
   similarTitle: boolean;
-  similarParagraphs: number;
 };
 
-/** Live posts this one may repeat, shown before it's sent for review or published. */
+/** Live posts this one may repeat, shown before it's published. */
 export async function findDuplicates(id: string): Promise<Duplicate[]> {
   if (DEMO) return [];
   const { data } = await adminJson<{ data: Duplicate[] }>(
-    `${REVIEW}/${id}/duplicates`,
+    `${ACTIONS}/${id}/duplicates`,
     { fresh: true },
   );
   return data;
-}
-
-// --- Review ------------------------------------------------------------------------------------------------
-
-export type Reviewer = { id: string; name: string };
-
-export async function listReviewers(): Promise<Reviewer[]> {
-  if (DEMO) {
-    const people = await listPeople();
-    return people.slice(0, 4).map(({ id, name }) => ({ id, name }));
-  }
-  const { data } = await adminJson<{ data: Reviewer[] }>(`${REVIEW}/reviewers`);
-  return data;
-}
-
-async function reviewStep(id: string, step: string, body: unknown) {
-  await adminJson(`${REVIEW}/${id}/${step}`, {
-    method: "POST",
-    body: json(body),
-  });
-  return getPost(id);
-}
-
-export async function submitForReview(
-  id: string,
-  reviewer: Reviewer,
-  note: string,
-) {
-  if (DEMO) {
-    return demoChange(id, (post) => {
-      post.review = {
-        state: "in_review",
-        reviewer,
-        submittedBy: { id: "me", name: "you" },
-        submittedAt: new Date().toISOString(),
-        note: note || null,
-        message: null,
-        openedAt: null,
-        comments: post.review?.comments ?? [],
-      };
-    });
-  }
-  return reviewStep(id, "submit", {
-    reviewer: reviewer.id,
-    note: note.trim() || null,
-  });
-}
-
-export async function addComment(id: string, quote: string, body: string) {
-  if (DEMO) {
-    return demoChange(id, (post) => {
-      post.review?.comments.push({
-        id: demoId(),
-        author: { name: "You" },
-        quote,
-        body,
-        createdAt: new Date().toISOString(),
-        resolvedAt: null,
-      });
-    });
-  }
-  return reviewStep(id, "comments", { quote, body });
-}
-
-export async function resolveComment(
-  id: string,
-  commentId: string,
-  resolved: boolean,
-) {
-  if (DEMO) {
-    return demoChange(id, (post) => {
-      const comment = post.review?.comments.find((c) => c.id === commentId);
-      if (comment) comment.resolvedAt = resolved ? daysAgo(0) : null;
-    });
-  }
-  await adminJson(`${REVIEW}/${id}/comments/${commentId}`, {
-    method: "PATCH",
-    body: json({ resolved }),
-  });
-  return getPost(id);
-}
-
-export async function sendBack(id: string, message: string) {
-  if (DEMO) {
-    return demoChange(id, (post) => {
-      if (!post.review) return;
-      post.review = { ...post.review, state: "changes_requested", message };
-    });
-  }
-  return reviewStep(id, "send-back", { message });
-}
-
-export async function approvePost(
-  id: string,
-  options: { at?: string; notifyAuthor: boolean; showOnHome: boolean },
-) {
-  if (DEMO) return demoPublish(id, options.at, options.showOnHome);
-  return reviewStep(id, "approve", { ...options, at: options.at ?? null });
 }
 
 // --- Many posts at once ------------------------------------------------------------------------------------
@@ -600,7 +479,7 @@ export async function changePosts(ids: string[], change: BulkChange) {
     return ids.length;
   }
   const { data } = await adminJson<{ data: { updated: number } }>(
-    `${REVIEW}/bulk`,
+    `${ACTIONS}/bulk`,
     { method: "POST", body: json({ ids, ...change }) },
   );
   clearAdminCache();
@@ -740,19 +619,16 @@ export async function addGuestAuthor(input: {
   return data;
 }
 
-/** They joined the firm: their posts are credited to the profile instead. Returns how many moved. */
+/** They joined the firm: links them to their profile. Their posts keep the byline they have. */
 export async function linkGuestAuthor(id: string, person: string) {
   if (DEMO) {
-    const guest = demoGuests.find((g) => g.id === id);
-    demoGuests = demoGuests.filter((g) => g.id !== id);
-    return guest?.posts ?? 0;
+    demoGuests = demoGuests.map((g) => (g.id === id ? { ...g, person } : g));
+    return;
   }
-  const { data } = await adminJson<{ data: { posts: number } }>(
-    `${GUESTS}/${id}/link`,
-    { method: "POST", body: json({ person, keepGuest: false }) },
-  );
-  clearAdminCache();
-  return data.posts;
+  await adminJson(`${GUESTS}/${id}/link`, {
+    method: "POST",
+    body: json({ person }),
+  });
 }
 
 /** People and practice areas by id, for names in the list. */
@@ -811,7 +687,6 @@ function samplePost(values: Partial<Post>): Post {
     gallery: [],
     showOnHome: false,
     seo: { title: null, description: null, ogImage: null },
-    review: null,
     ...values,
   } as Post;
   return withTypeParts(post);
@@ -824,25 +699,6 @@ let demoPosts: Post[] = [
     publishedAt: null,
     practiceAreas: ["6abbcc2311fbbe763d07aea3"],
     author: "6ac69e99b2127f8383cf1077",
-    review: {
-      state: "in_review",
-      reviewer: { id: "6abbcc2411fbbe763d07aeab", name: "Kolawole Mayomi" },
-      submittedBy: { id: "6ac69e99b2127f8383cf1077", name: "Faruq Anifowose" },
-      submittedAt: daysAgo(0, 8),
-      note: "Ready for a first look. I would like this out next week if possible.",
-      message: null,
-      openedAt: null,
-      comments: [
-        {
-          id: demoId(),
-          author: { name: "Dr. John Onyido" },
-          quote: "the key provisions, with section numbers",
-          body: "Add the date the new rules take effect.",
-          createdAt: daysAgo(0, 10, 12),
-          resolvedAt: null,
-        },
-      ],
-    },
   }),
   samplePost({
     title: "[Draft: Finance Act 2026 explained]",
@@ -873,8 +729,8 @@ let demoPosts: Post[] = [
 const liveType = (type: string): PostType => (type in POST_TYPES ? (type as PostType) : "article");
 
 /**
- * Demo mode: every post on the live site (published, newest first) after the sample drafts that show the
- * review and scheduling steps. Read once; the text of a post is read when it's opened.
+ * Demo mode: every post on the live site (published, newest first) after the sample drafts that show
+ * drafts and scheduling. Read once; the text of a post is read when it's opened.
  */
 let livePostsLoaded: Promise<void> | null = null;
 function loadLivePosts() {
@@ -953,10 +809,8 @@ async function demoChange(id: string, change: (post: Post) => void) {
   return structuredClone(withTypeParts(post));
 }
 
-function demoPublish(id: string, at?: string, showOnHome?: boolean) {
+function demoPublish(id: string, at?: string) {
   return demoChange(id, (post) => {
-    if (post.review) post.review = { ...post.review, state: "approved" };
-    if (showOnHome !== undefined) post.showOnHome = showOnHome;
     if (!at) {
       post.status = "published";
       post.publishedAt ??= new Date().toISOString();

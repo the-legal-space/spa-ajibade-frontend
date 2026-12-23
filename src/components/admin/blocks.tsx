@@ -7,7 +7,6 @@ import {
   ArrowDown,
   ArrowUp,
   Bell,
-  Calendar,
   ChevronRight,
   Globe,
   Layers,
@@ -83,7 +82,6 @@ const ICONS: Record<string, typeof Layers> = {
   "contact-directory": Mail,
   "system-pages": Layers,
   assistant: Sparkles,
-  booking: Calendar,
 };
 
 /** Library › Shared blocks: the pieces that show on many pages. One edit updates every page. */

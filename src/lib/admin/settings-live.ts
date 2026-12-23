@@ -12,7 +12,6 @@ import {
 } from "@/lib/admin/api";
 import type {
   General,
-  Integration,
   Notify,
   NotifyRoute,
   PersonData,
@@ -105,9 +104,8 @@ type Route = {
   channels: { email: boolean; bell: boolean; sms: boolean };
 };
 type Routing = {
-  bookingsByOffice: (Route & { office: string })[];
+  enquiriesByOffice: (Route & { office: string })[];
   messages: Route;
-  reviews: Route;
   unansweredAi: Route;
 };
 
@@ -149,9 +147,9 @@ export async function getLiveNotifications(): Promise<Notify[]> {
   return [
     ...offices.data.map((office) => ({
       id: office.id,
-      title: `New bookings, ${office.name}`,
+      title: `New enquiries, ${office.name}`,
       route: fromRoute(
-        routing.bookingsByOffice.find((b) => b.office === office.id) ??
+        routing.enquiriesByOffice.find((b) => b.office === office.id) ??
           noRoute(),
       ),
     })),
@@ -160,11 +158,6 @@ export async function getLiveNotifications(): Promise<Notify[]> {
       title: "New messages",
       route: fromRoute(routing.messages),
     },
-    {
-      id: "reviews",
-      title: "Posts sent for review",
-      route: fromRoute(routing.reviews),
-    },
   ];
 }
 
@@ -172,13 +165,11 @@ export async function saveLiveNotifications(list: Notify[]) {
   const routing = await getRouting();
   const routeOf = (id: string) => list.find((n) => n.id === id)?.route;
   const messages = routeOf("messages");
-  const reviews = routeOf("reviews");
   const body: Routing = {
-    bookingsByOffice: list
-      .filter((n) => n.id !== "messages" && n.id !== "reviews")
+    enquiriesByOffice: list
+      .filter((n) => n.id !== "messages")
       .map((n) => ({ office: n.id, ...toRoute(n.route) })),
     messages: messages ? toRoute(messages) : routing.messages,
-    reviews: reviews ? toRoute(reviews) : routing.reviews,
     unansweredAi: routing.unansweredAi,
   };
   await adminJson(NOTIFICATIONS, { method: "PUT", body: json(body) });
@@ -350,7 +341,6 @@ export async function saveLiveRetention(
 }
 
 type Counts = {
-  bookings: number;
   messages: number;
   enquiries: number;
   subscribers: number;
@@ -376,7 +366,6 @@ export async function listLivePrivacyRequests(): Promise<PrivacyRequest[]> {
 }
 
 type Found = {
-  bookings: { reference: string }[];
   messages: { reference: string; subject: string | null }[];
   enquiries: { reference: string }[];
   subscribers: { status: string }[];
@@ -391,11 +380,6 @@ export async function findLivePersonData(query: string): Promise<PersonData> {
     body: json({ query }),
   });
   const places = [
-    {
-      where: "Bookings",
-      detail: data.bookings.map((b) => b.reference).join(", "),
-      count: data.bookings.length,
-    },
     {
       where: "Messages",
       detail: data.messages.map((m) => m.subject ?? m.reference).join(", "),
@@ -431,32 +415,7 @@ export async function eraseLivePersonData(query: string) {
   clearAdminCache(); // the inbox and subscribers changed too
 }
 
-// --- Integrations and export -------------------------------------------------------------------------------
-
-const INTEGRATION_TEXT: Record<string, string> = {
-  cloudinary: "Stores and resizes pictures",
-  email_platform: "Sends newsletters to subscribers",
-  microsoft_365: "Puts bookings in lawyers' calendars and adds Teams links",
-  analytics: "Counts visits and popular pages",
-};
-
-export async function listLiveIntegrations(): Promise<Integration[]> {
-  const { data } = await adminJson<{
-    data: {
-      key: string;
-      name: string;
-      connected: boolean;
-      files: number | null;
-    }[];
-  }>("/admin/integrations");
-  return data.map((i) => ({
-    id: i.key,
-    name: i.name,
-    text: INTEGRATION_TEXT[i.key] ?? "",
-    connected: i.connected,
-    detail: i.files === null ? undefined : `${i.files} files`,
-  }));
-}
+// --- Export -------------------------------------------------------------------------------
 
 /** Every page, setting and collection as one file. No client or subscriber data is in it. */
 export async function exportLiveContent() {

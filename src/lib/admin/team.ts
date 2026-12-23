@@ -34,23 +34,13 @@ export type Activity = { id: string; text: string; at: string };
 export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   {
     key: "edit_pages",
-    label: "Edit pages",
-    hint: "Change website pages and shared blocks",
+    label: "Edit pages and posts",
+    hint: "Change website pages, shared blocks and Insights & News",
   },
   {
     key: "publish_pages",
-    label: "Publish pages",
-    hint: "Put page changes on the site",
-  },
-  {
-    key: "write_insights",
-    label: "Write posts",
-    hint: "Write their own Insights & News",
-  },
-  {
-    key: "approve_insights",
-    label: "Approve posts",
-    hint: "Edit, approve and publish anyone's posts",
+    label: "Publish pages and posts",
+    hint: "Put those changes on the site",
   },
   {
     key: "edit_own_profile",
@@ -64,8 +54,8 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   },
   {
     key: "bookings_messages",
-    label: "Bookings and messages",
-    hint: "Clients, messages and subscribers",
+    label: "Messages",
+    hint: "Messages, AI chats and subscribers",
   },
   { key: "careers", label: "Careers", hint: "Roles on the Careers page" },
   { key: "media_library", label: "Media", hint: "Upload and change files" },
@@ -78,10 +68,8 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
 
 // --- Roles -----------------------------------------------------------------------------------------------
 //
-// Only a few people sign in: the IT manager (everything), the BDM (insights and the inbox), the COO (careers,
-// messages and bookings) and HR (careers). The IT manager can change what any of them opens, and add a role for
-// anyone else. On the server the IT manager is the built-in "super_admin" role and HR starts as the built-in
-// "hr" role; every other role is a custom one, which the IT manager names and picks pages for.
+// Only a few people sign in: the IT manager (everything), Business development, the COO and HR. Those four are
+// built into the server and can't be changed. For anyone else the IT manager adds a role and picks its pages.
 
 /** The admin pages a role can open, as the IT manager picks them. Each is one or more server permissions. */
 export const PAGE_ACCESS: {
@@ -91,15 +79,9 @@ export const PAGE_ACCESS: {
   permissions: Permission[];
 }[] = [
   {
-    key: "insights",
-    label: "Insights & News",
-    hint: "Write, edit and publish posts",
-    permissions: ["write_insights", "approve_insights"],
-  },
-  {
     key: "inbox",
-    label: "Messages, Subscribers and bookings",
-    hint: "Also AI chats and Discuss a Mandate: the server keeps these together",
+    label: "Messages and Subscribers",
+    hint: "Also AI chats: the server keeps these together",
     permissions: ["bookings_messages"],
   },
   {
@@ -117,8 +99,8 @@ export const PAGE_ACCESS: {
   },
   {
     key: "website",
-    label: "Website pages",
-    hint: "Home, About Us, Practice Areas, Shared blocks and the rest",
+    label: "Website pages and Insights & News",
+    hint: "Every page, Shared blocks and posts: the server keeps these together",
     permissions: ["edit_pages", "publish_pages"],
   },
 ];
@@ -126,24 +108,11 @@ export const PAGE_ACCESS: {
 /** What only the IT manager can open. */
 export const IT_ONLY = "Users & roles and Site settings";
 
-/** The server's other built-in roles, from the first design. Nobody needs them, so they're hidden. */
-const OLD_ROLES = ["comms_editor", "reviewer", "author", "intake"];
-
 export const isItRole = (role: Pick<Role, "key">) => role.key === "super_admin";
-export const isOldRole = (role: Pick<Role, "key">) => OLD_ROLES.includes(role.key);
 
-/** What the screen calls a role: the server's "Super admin" is the IT manager. */
+/** What the screen calls a role. */
 export const roleLabel = (role: Pick<Role, "key" | "name">) =>
   isItRole(role) ? "IT manager" : role.name;
-
-/** The roles the firm starts with, offered to set up until they exist on the server. */
-export const SUGGESTED_ROLES: { name: string; pages: string[] }[] = [
-  { name: "BDM", pages: ["insights", "inbox", "media"] },
-  { name: "COO", pages: ["careers", "inbox"] },
-  { name: "HR", pages: ["careers"] },
-];
-
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The pages a role opens, from its permissions. */
 export const pagesOf = (permissions: Permission[]) =>
@@ -163,15 +132,25 @@ const role = (key: string, name: string, permissions: Permission[], builtIn = tr
   users: 0,
 });
 
+const STAFF_PERMISSIONS: Permission[] = [
+  "edit_pages",
+  "publish_pages",
+  "edit_own_profile",
+  "edit_any_profile",
+  "bookings_messages",
+  "careers",
+  "media_library",
+];
+
 let demoRoles: Role[] = [
   role(
     "super_admin",
-    "Super admin",
+    "IT manager",
     PERMISSIONS.map((p) => p.key),
   ),
-  role("bdm", "BDM", permissionsOf(["insights", "inbox", "media"]), false),
-  role("coo", "COO", permissionsOf(["careers", "inbox"]), false),
-  role("hr", "HR", ["careers"]),
+  role("business_dev", "Business development", STAFF_PERMISSIONS),
+  role("coo", "COO", STAFF_PERMISSIONS),
+  role("hr", "HR", ["edit_own_profile", "careers"]),
 ];
 
 const demoUser = (
@@ -195,7 +174,7 @@ const demoUser = (
 
 let demoUsers: TeamUser[] = [
   demoUser("u1", "IT manager", "admin", "super_admin", 0, true),
-  demoUser("u2", "Business development manager", "business_dev", "bdm", 1, true),
+  demoUser("u2", "Business development manager", "business_dev", "business_dev", 1, true),
   demoUser("u4", "Chief Operating Officer", "coo", "coo", 2, true),
   demoUser("u3", "HR manager", "hr", "hr", 4, true),
 ];
@@ -256,12 +235,15 @@ export async function listUsers(): Promise<TeamUser[]> {
  * The username a new person gets for their role: the one the sign-in screen's role card sends, so they can just
  * pick their role. Other roles get the role's name.
  */
-export function suggestedUsername(role: Pick<Role, "key" | "name"> | undefined) {
+export function suggestedUsername(role: Role | undefined) {
   if (!role) return "";
   if (isItRole(role)) return "admin";
-  const byName: Record<string, string> = { bdm: "business_dev", coo: "coo", hr: "hr" };
-  const name = role.name.trim().toLowerCase();
-  return byName[name] ?? name.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  if (role.builtIn) return role.key;
+  // A username starts with a letter.
+  return role.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[^a-z]+|_$/g, "");
 }
 
 /**
@@ -275,7 +257,7 @@ export async function addUser(input: {
   role: string;
   temporaryPassword: string;
 }): Promise<TeamUser> {
-  if (!DEMO) return sendUser("", "POST", { ...input, person: null, mustChangePassword: true });
+  if (!DEMO) return sendUser("", "POST", { ...input, person: null });
   if (demoUsers.some((u) => u.username.toLowerCase() === input.username.toLowerCase())) {
     throw new Error(`Someone already signs in as “${input.username}”. Pick another username.`);
   }
@@ -455,7 +437,7 @@ export async function listRoles(): Promise<Role[]> {
   return data.map(toRole);
 }
 
-/** Adds a custom role, or changes one. */
+/** Adds a custom role, or changes one. The server's built-in roles can't be changed. */
 export async function saveRole(
   key: string | null,
   input: { name: string; permissions: Permission[] },
@@ -478,23 +460,6 @@ export async function saveRole(
   });
 }
 
-/**
- * Changes what a role opens. The server's built-in roles (HR, at first) can't be changed, so for one of those
- * this makes a custom role with the same name and the new pages, and moves its people onto it.
- */
-export async function changeRole(
-  role: Role,
-  input: { name: string; permissions: Permission[] },
-  people: TeamUser[],
-) {
-  if (DEMO || !role.builtIn) return saveRole(role.key, input);
-  await saveRole(null, input);
-  const made = (await listRoles()).find((r) => !r.builtIn && sameName(r.name, input.name));
-  if (!made) throw new Error("The new role wasn't found. Reload and try again.");
-  for (const u of people.filter((p) => p.role === role.key))
-    await changeUserRole(u.id, made.key, "Role made changeable");
-}
-
 export async function deleteRole(key: string) {
   if (DEMO) {
     demoRoles = demoRoles.filter((r) => r.key !== key);
@@ -512,8 +477,8 @@ const DEMO_LOG: [string, string, number, number, number][] = [
   // [user id, what they did, days ago, hour, minute]
   ["u2", "Published insight: Exemption from NDPC Registration Does Not Mean Exemption from Data Protection Compliance", 0, 10, 12],
   ["u2", "Uploaded media: GAID-Framework-Exemption.pdf", 0, 10, 4],
-  ["u4", "Changed booking settings: Closed days", 0, 9, 41],
-  ["u1", "Changed role: BDM", 0, 9, 15],
+  ["u4", "Forwarded message: MSG-3TFH8W", 0, 9, 41],
+  ["u1", "Changed role: Events coordinator", 0, 9, 15],
   ["u2", "Signed in", 0, 9, 2],
   ["u3", "Published career: Trainee Associate", 1, 16, 30],
   ["u4", "Exported subscribers", 1, 14, 5],

@@ -1,4 +1,4 @@
-// Careers: the openings (/admin/content/jobs), the text shown when there are none, and job applications.
+// Careers: the openings (/admin/content/jobs), and the text shown when there are none.
 
 import {
   adminJson,
@@ -217,75 +217,6 @@ export async function saveNoOpenings(message: NoOpenings) {
   await publishDoc(CAREERS, { note: "No-openings message" });
 }
 
-// --- Applications ------------------------------------------------------------------------------------------
-
-export const APPLICATION_STATUSES: [ApplicationStatus, string][] = [
-  ["new", "New"],
-  ["shortlisted", "Shortlisted"],
-  ["rejected", "Not this time"],
-  ["hired", "Hired"],
-];
-export type ApplicationStatus = "new" | "shortlisted" | "rejected" | "hired";
-export type Application = {
-  id: string;
-  reference: string;
-  job: { title: string } | null;
-  fullName: string;
-  email: string;
-  phone: string | null;
-  coverNote: string | null;
-  /** The CV can be opened once it has passed the virus scan. */
-  cv: { originalName: string; scanStatus: string };
-  status: ApplicationStatus;
-  createdAt: string;
-};
-
-const APPLICATIONS = "/admin/applications";
-
-export async function listApplications(
-  status: ApplicationStatus | "all",
-  page: number,
-) {
-  if (DEMO) {
-    await demoDelay();
-    const list = demoApplications.filter(
-      (a) => status === "all" || a.status === status,
-    );
-    return { applications: list, total: list.length, pages: 1 };
-  }
-  const { data, meta } = await adminJson<Page<Application>>(APPLICATIONS, {
-    query: {
-      status: status === "all" ? undefined : status,
-      page,
-      pageSize: 25,
-    },
-  });
-  return { applications: data, total: meta.total, pages: meta.totalPages };
-}
-
-export async function moveApplication(id: string, status: ApplicationStatus) {
-  if (DEMO) {
-    demoApplications = demoApplications.map((a) =>
-      a.id === id ? { ...a, status } : a,
-    );
-    return;
-  }
-  await adminJson(`${APPLICATIONS}/${id}`, {
-    method: "PATCH",
-    body: json({ status }),
-  });
-}
-
-/** A link to the CV that works for five minutes. Each one asked for is logged with the person's name. */
-export async function getCvLink(id: string) {
-  if (DEMO) throw new Error("There's no CV on this sample application.");
-  const { data } = await adminJson<{ data: { url: string } }>(
-    `${APPLICATIONS}/${id}/cv`,
-    { fresh: true },
-  );
-  return data.url;
-}
-
 /** Demo mode: the roles the live site lists (none open today) and its "no openings" message. Read once. */
 let liveCareersLoaded: Promise<void> | null = null;
 function loadLiveCareers() {
@@ -333,33 +264,6 @@ let demoNoOpenings: NoOpenings = {
   body: "<p>Send your CV and we'll keep it on file.</p>",
   email: "careers@spaajibade.com",
 };
-let demoApplications: Application[] = [
-  {
-    id: "app-1",
-    reference: "APP-1001",
-    job: { title: "Associate, Tax" },
-    fullName: "Adaeze Okafor",
-    email: "adaeze@example.com",
-    phone: "0800 000 0000",
-    coverNote: "I have three years' experience in tax disputes.",
-    cv: { originalName: "adaeze-okafor-cv.pdf", scanStatus: "clean" },
-    status: "new",
-    createdAt: daysAgo(1),
-  },
-  {
-    id: "app-2",
-    reference: "APP-1000",
-    job: { title: "Trainee (NYSC)" },
-    fullName: "Tunde Bakare",
-    email: "tunde@example.com",
-    phone: null,
-    coverNote: null,
-    cv: { originalName: "tunde-bakare.pdf", scanStatus: "pending" },
-    status: "shortlisted",
-    createdAt: daysAgo(4),
-  },
-];
-
 async function demoSaveJob(
   job: Job | null,
   fields: Partial<Job>,

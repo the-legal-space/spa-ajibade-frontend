@@ -15,7 +15,6 @@ import {
   getGeneral,
   getNotifications,
   getPrivacy,
-  listIntegrations,
   listPrivacyRequests,
   listRedirects,
   listTrash,
@@ -45,7 +44,6 @@ import {
   Field,
   LoadState,
   PageHeader,
-  StatusPill,
   Table,
   downloadBlob,
   errorText,
@@ -155,7 +153,7 @@ const loadNotifications = async () => {
   return { list, users: users.filter((u) => u.status === "active") };
 };
 
-/** Who is told about new bookings (per office), messages and posts sent for review. */
+/** Who is told about new enquiries (per office) and messages. */
 export function NotificationSettings() {
   const { data, setData, error, loading, reload } = useAsync(loadNotifications, []);
   const [list, setList] = useState<Notify[] | null>(null);
@@ -172,7 +170,7 @@ export function NotificationSettings() {
     setBusy(true);
     try {
       setData({ ...data, list: await saveNotifications(list) });
-      showToast("Saved. It applies from the next booking, message or post.");
+      showToast("Saved. It applies from the next enquiry or message.");
     } catch (err) {
       showToast(errorText(err));
     } finally {
@@ -184,7 +182,7 @@ export function NotificationSettings() {
     <div>
       <SettingsHeader
         title="Notifications"
-        meta="Who is told about new bookings and messages"
+        meta="Who is told about new enquiries and messages"
         actions={
           <Button variant="primary" disabled={!dirty || busy} onClick={save}>
             {busy ? "Saving…" : "Save"}
@@ -194,13 +192,12 @@ export function NotificationSettings() {
       <LoadState loading={loading} error={error} onRetry={reload} label="notifications" />
       {list && data && (
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
-          {/* "Posts sent for review" is kept as the server has it but not shown: posts aren't reviewed in the admin. */}
-          {list.filter((n) => n.id !== "reviews").map((n) => (
+          {list.map((n) => (
             <RouteCard key={n.id} item={n} users={data.users} onChange={(route) => change(n.id, route)} onAdd={() => setAdding(n)} />
           ))}
         </div>
       )}
-      <p className="mt-4 text-sm text-stone">Bookings go to the office the client picked. People with an account choose what they hear about in My account.</p>
+      <p className="mt-4 text-sm text-stone">Enquiries go to the office the client picked. People with an account choose what they hear about in My account.</p>
       {adding && data && (
         <AddPersonDialog
           title={adding.title}
@@ -436,31 +433,6 @@ export function LegalSettings() {
   );
 }
 
-/** Which outside services are connected. They're set up on the server, so this only shows them. */
-export function IntegrationSettings() {
-  const { data, error, loading, reload } = useAsync(listIntegrations, []);
-  const list = data ?? [];
-  return (
-    <div>
-      <SettingsHeader title="Integrations" meta={data ? `${list.filter((i) => i.connected).length} of ${list.length} connected` : undefined} />
-      <LoadState loading={loading} error={error} onRetry={reload} label="integrations" />
-      {data && (
-        <Card className="mt-4" note="These are connected by the website team, not from here.">
-          {list.map((i) => (
-            <div key={i.id} className="flex items-center justify-between gap-4 px-4 py-4">
-              <span className="min-w-0">
-                <span className="block font-semibold">{i.name}</span>
-                <span className="block text-sm text-stone">{[i.text, i.detail].filter(Boolean).join(" · ")}</span>
-              </span>
-              <StatusPill tone={i.connected ? "green" : "outline"}>{i.connected ? "Connected" : "Not connected"}</StatusPill>
-            </div>
-          ))}
-        </Card>
-      )}
-    </div>
-  );
-}
-
 /** A copy of everything the admin edits, as one file. */
 export function ExportSettings() {
   const [busy, setBusy] = useState(false);
@@ -646,7 +618,7 @@ export function PrivacySettings() {
           }
         >
           <p className="text-[15px]">
-            This clears them from {result.places.map((p) => p.where.toLowerCase()).join(", ")}. Past bookings stay in the calendar as “Erased client”. It can&apos;t be undone, and it skips Trash.
+            This clears them from {result.places.map((p) => p.where.toLowerCase()).join(", ")}. It can&apos;t be undone, and it skips Trash.
           </p>
           <p className="mt-2 text-sm text-stone">Export a copy first if they asked for one.</p>
         </Dialog>
@@ -665,14 +637,14 @@ const KEEP_FOR: [number, string][] = [
   [2555, "7 years"],
 ];
 
-/** How long bookings and messages are kept. A shorter time deletes older ones tonight, so it asks first. */
+/** How long messages are kept. A shorter time deletes older ones tonight, so it asks first. */
 function Retention({ overview, onSaved }: { overview: PrivacyOverview; onSaved: (next: PrivacyOverview) => void }) {
   const [keep, setKeep] = useState(overview.retention);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const now = overview.retention;
-  const dirty = keep.messagesDays !== now.messagesDays || keep.bookingsNotEngagedDays !== now.bookingsNotEngagedDays;
-  const shorter = keep.messagesDays < now.messagesDays || keep.bookingsNotEngagedDays < now.bookingsNotEngagedDays;
+  const dirty = keep.messagesDays !== now.messagesDays;
+  const shorter = keep.messagesDays < now.messagesDays;
 
   async function save() {
     setConfirm(false);
@@ -701,7 +673,6 @@ function Retention({ overview, onSaved }: { overview: PrivacyOverview; onSaved: 
   return (
     <>
       <Card title="How long things are kept" note="Older ones are deleted by themselves every day.">
-        {row("bookingsNotEngagedDays", "Bookings that didn't become clients")}
         {row("messagesDays", "Messages")}
         <p className="flex justify-between gap-4 px-4 py-3 text-[15px]">
           Trash <span className="text-stone">30 days</span>
@@ -718,9 +689,9 @@ function Retention({ overview, onSaved }: { overview: PrivacyOverview; onSaved: 
         )}
       </Card>
       {error && <p className="text-sm text-danger">{error}</p>}
-      <Card title={`Consent, last ${overview.consents.days} days`} note="Each booking and sign-up keeps the wording the person agreed to.">
+      <Card title={`Consent, last ${overview.consents.days} days`} note="Each enquiry and sign-up keeps the wording the person agreed to.">
         <p className="flex justify-between gap-4 px-4 py-3 text-[15px]">
-          Bookings <span className="text-stone">{overview.consents.bookings}</span>
+          Enquiries <span className="text-stone">{overview.consents.enquiries}</span>
         </p>
         <p className="flex justify-between gap-4 px-4 py-3 text-[15px]">
           Newsletter sign-ups <span className="text-stone">{overview.consents.subscribers}</span>

@@ -575,8 +575,6 @@ export type Leaver = {
   leftAt: string | null;
 };
 export type LeaveChoice = {
-  posts: "keep_name" | "reassign" | "firm";
-  reassignTo?: string;
   removeKeyContact: boolean;
   removeFromHome: boolean;
   redirect: boolean;

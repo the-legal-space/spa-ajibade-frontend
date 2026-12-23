@@ -15,18 +15,14 @@ import { DEMO, daysAgo, demoDelay } from "@/lib/admin/demo";
 /** Built-in roles, plus any custom role made in Users & roles. Show and hide by permission, never by role. */
 export type UserRole =
   | "super_admin"
-  | "comms_editor"
-  | "reviewer"
-  | "author"
-  | "intake"
+  | "business_dev"
+  | "coo"
   | "hr"
   | (string & {});
 
 export type Permission =
   | "edit_pages"
   | "publish_pages"
-  | "write_insights"
-  | "approve_insights"
   | "edit_own_profile"
   | "edit_any_profile"
   | "bookings_messages"
@@ -75,12 +71,11 @@ export type Page<T> = { data: T[]; meta: PaginationMeta };
 
 type LoginResult = { accessToken: string; expiresIn: number; user: AdminUser };
 
-/** The second step of a sign-in: a code from the authenticator, or (first sign-in) setting one up. */
+/** The second step of a sign-in: a code from the authenticator app. */
 export type LoginChallenge = {
-  step: "two_factor" | "two_factor_setup";
+  step: "two_factor";
   challengeToken: string;
   expiresIn: number;
-  setup: { secret: string; otpauthUrl: string } | null;
 };
 
 export class AdminApiError extends Error {
@@ -252,9 +247,9 @@ export async function adminJson<T>(
   const method = (rest.method ?? "GET").toUpperCase();
   if (method !== "GET" || path.startsWith("/admin/auth")) {
     const res = await adminFetch(path, rest);
-    // Deleting answers 204, with nothing to read.
-    if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+    // Some writes answer with nothing to read (204, or 202 for "Forgot password?").
+    const text = await res.text();
+    return (text ? JSON.parse(text) : undefined) as T;
   }
   const key = url(path, rest.query);
   const hit = cache.get(key);
@@ -277,11 +272,10 @@ export async function adminJson<T>(
 }
 
 /**
- * Step one of signing in. The original accounts (admin, editor, hr, business_dev) use their username; invited
- * people use their email. Returns the user, or a challenge when the account needs a two-step code (or has to set
- * two-step up). A trusted device skips the challenge.
+ * Step one of signing in, with a username or an email. Returns the user, or a challenge when the account needs
+ * a two-step code.
  */
-let demoChallenge: (LoginChallenge & { kind: "two_factor" | "two_factor_setup" }) | null = null;
+let demoChallenge: LoginChallenge | null = null;
 
 export async function login(
   identifier: string,
@@ -292,17 +286,12 @@ export async function login(
     await demoDelay();
     const id = identifier.trim().toLowerCase();
     if (!id || !password) throw new AdminApiError("That username or email and password don't match.", 401);
-    const wantsChallenge = id === "setup" || id === "2fa" || password === "2fa" || password === "setup";
-    if (wantsChallenge) {
-      const setup = id === "setup" || password === "setup";
+    if (id === "2fa" || password === "2fa") {
       demoChallenge = {
-        step: setup ? "two_factor_setup" : "two_factor",
+        step: "two_factor",
         challengeToken: "demo-challenge",
         expiresIn: 300,
-        setup: setup ? { secret: "JBSWY3DPEHPK3PXP", otpauthUrl: "otpauth://totp/SPA%20Ajibade:demo?secret=JBSWY3DPEHPK3PXP&issuer=SPA%20Ajibade" } : null,
-        kind: setup ? "two_factor_setup" : "two_factor",
       };
-      void keepSignedIn;
       return { challenge: demoChallenge };
     }
     // Demo: the preset first-time password ("welcome") leads to the "choose your own password" screen.
@@ -328,13 +317,12 @@ export async function login(
   return { user: normalizeUser((data as LoginResult).user) };
 }
 
-/** Step two: a 6-digit code (or a backup code). For a set-up challenge the answer carries 10 backup codes, shown once. */
+/** Step two: a 6-digit code, or a backup code. */
 export async function verifyLogin(input: {
   challengeToken: string;
   code?: string;
   backupCode?: string;
-  trustDevice?: boolean;
-}) {
+}): Promise<AdminUser> {
   if (DEMO) {
     await demoDelay();
     if (!demoChallenge || input.challengeToken !== demoChallenge.challengeToken) {
@@ -343,16 +331,12 @@ export async function verifyLogin(input: {
     const value = (input.code ?? input.backupCode ?? "").trim();
     if (value.length < 6) throw new AdminApiError("That code didn't work. Try the newest one from your authenticator app.", 401);
     demoSession = demoLogin();
-    const backupCodes = demoChallenge.kind === "two_factor_setup"
-      ? ["ABCDE-12345", "FGHIJ-67890", "KLMNO-24680", "PQRST-13579", "UVWXY-11223", "ZABCD-44556", "EFGHI-77889", "JKLMN-99001", "OPQRS-22334", "TUVWX-55667"]
-      : null;
     demoChallenge = null;
-    return { user: demoSession.user, backupCodes };
+    return demoSession.user;
   }
   const body: Record<string, unknown> = { challengeToken: input.challengeToken };
   if (input.code) body.code = input.code;
   if (input.backupCode) body.backupCode = input.backupCode;
-  if (input.trustDevice !== undefined) body.trustDevice = input.trustDevice;
   const res = await fetch(url("/admin/auth/login/verify"), {
     method: "POST",
     credentials: "include",
@@ -360,12 +344,10 @@ export async function verifyLogin(input: {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await toError(res);
-  const { data } = (await res.json()) as {
-    data: LoginResult & { backupCodes: string[] | null };
-  };
+  const { data } = (await res.json()) as { data: LoginResult };
   clearAdminCache();
   accessToken = data.accessToken;
-  return { user: normalizeUser(data.user), backupCodes: data.backupCodes };
+  return normalizeUser(data.user);
 }
 
 export async function logout() {
@@ -383,52 +365,41 @@ export async function logout() {
   }
 }
 
+/** Who a reset link is for. An expired or used link is refused with a 400 that names `token`. */
 export async function checkAuthLink(token: string) {
   if (DEMO) {
     await demoDelay();
-    return { valid: true, email: "demo@spaajibade.com", name: "Demo User" };
+    return { name: "Demo Admin", email: "demo@spaajibade.com" };
   }
-  const { data } = await adminJson<{ data: { valid: boolean; email?: string; name?: string } }>(
-    "/admin/auth/links/check",
-    { method: "POST", body: json({ token }) },
-  );
+  const { data } = await adminJson<{
+    data: { name: string; email: string | null };
+  }>("/admin/auth/links/check", { method: "POST", body: json({ token }) });
   return data;
 }
 
-export async function acceptInvitation(token: string, password: string) {
-  if (DEMO) {
-    await demoDelay();
-    return { ok: true };
-  }
-  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/invitations/accept", {
-    method: "POST",
-    body: json({ token, password }),
-  });
-  return data;
-}
-
+/** Emails a reset link, if the address is on an account. The answer never says whether it was. */
 export async function forgotPassword(email: string) {
-  if (DEMO) {
-    await demoDelay();
-    return { ok: true };
-  }
-  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password/forgot", {
+  if (DEMO) return demoDelay();
+  await adminJson("/admin/auth/password/forgot", {
     method: "POST",
     body: json({ email }),
   });
-  return data;
 }
 
+/** Sets a new password from the emailed link. It ends every session on the account. */
 export async function resetPassword(token: string, password: string) {
-  if (DEMO) {
-    await demoDelay();
-    return { ok: true };
-  }
-  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password/reset", {
+  if (DEMO) return demoDelay();
+  await adminJson("/admin/auth/password/reset", {
     method: "POST",
     body: json({ token, password }),
   });
-  return data;
+}
+
+/** Forgets this browser's sign-in, after the server has ended the session (a new password does). */
+export function forgetSession() {
+  accessToken = null;
+  demoSession = null;
+  clearAdminCache();
 }
 
 export async function getMe() {
@@ -455,18 +426,16 @@ export async function updateMe(patch: Partial<Pick<AdminUser, "name" | "email">>
   return normalizeUser(data);
 }
 
-export async function changePassword(currentPassword: string, newPassword: string) {
-  if (DEMO) {
-    await demoDelay();
-    if (!currentPassword || !newPassword) throw new AdminApiError("Password is required.", 400);
-    if (demoSession) demoSession.user.mustChangePassword = false;
-    return { ok: true };
-  }
-  const { data } = await adminJson<{ data: { ok: boolean } }>("/admin/auth/password", {
+/** Changes the signed-in person's password. It ends every session, so they sign in again with the new one. */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+) {
+  if (DEMO) return demoDelay();
+  await adminJson("/admin/auth/password", {
     method: "POST",
     body: json({ currentPassword, newPassword }),
   });
-  return data;
 }
 
 export async function setupTwoFactor(password: string) {
@@ -757,8 +726,6 @@ function demoLogin(mustChangePassword = false): LoginResult {
       permissions: [
         "edit_pages",
         "publish_pages",
-        "write_insights",
-        "approve_insights",
         "edit_own_profile",
         "edit_any_profile",
         "bookings_messages",

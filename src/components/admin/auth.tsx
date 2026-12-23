@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import {
   type AdminUser,
   type LoginChallenge,
+  forgetSession,
   login as apiLogin,
   logout as apiLogout,
   onSessionChange,
@@ -19,24 +20,24 @@ type AuthState =
 type AuthContextValue = AuthState & {
   /** Signs in, or returns the two-step challenge to answer with `verify`. */
   login: (identifier: string, password: string, keepSignedIn: boolean) => Promise<LoginChallenge | null>;
-  /** Answers the challenge; returns backup codes when two-step was just set up. */
-  verify: (input: { challengeToken: string; code?: string; backupCode?: string; trustDevice?: boolean }) => Promise<string[] | null>;
-  /** Opens the admin after the backup codes have been seen. */
-  finish: () => void;
+  /** Answers the challenge with a code from the authenticator app, or a backup code. */
+  verify: (input: { challengeToken: string; code?: string; backupCode?: string }) => Promise<void>;
   logout: () => Promise<void>;
-  /** After they choose their own password: the one-time password is spent and the admin opens. */
+  /** After a new password is saved: the server has ended every session, so this goes back to sign-in. */
   passwordChanged: () => void;
+  /** Shown on the sign-in screen, for example after a new password is saved. */
+  notice: string | null;
   /** The password typed at sign-in, kept in memory only until the first-time password change uses it. */
   takeSignInPassword: () => string | null;
 };
 
-let pendingUser: AdminUser | null = null;
 let signInPassword: string | null = null;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading", user: null });
+  const [notice, setNotice] = useState<string | null>(null);
 
   // On load, try the refresh cookie: if the browser still has a session, carry on without a login screen.
   useEffect(() => {
@@ -57,25 +58,14 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (identifier: string, password: string, keepSignedIn: boolean) => {
     const result = await apiLogin(identifier, password, keepSignedIn);
     signInPassword = password;
+    setNotice(null);
     if ("challenge" in result) return result.challenge;
     setState({ status: "signedIn", user: result.user });
     return null;
   }, []);
 
-  const verify = useCallback(async (input: { challengeToken: string; code?: string; backupCode?: string; trustDevice?: boolean }) => {
-    const { user, backupCodes } = await verifyLogin(input);
-    // Backup codes are shown once, before the admin opens; the caller finishes with `finish`.
-    if (backupCodes?.length) {
-      pendingUser = user;
-      return backupCodes;
-    }
-    setState({ status: "signedIn", user });
-    return null;
-  }, []);
-
-  const finish = useCallback(() => {
-    if (pendingUser) setState({ status: "signedIn", user: pendingUser });
-    pendingUser = null;
+  const verify = useCallback(async (input: { challengeToken: string; code?: string; backupCode?: string }) => {
+    setState({ status: "signedIn", user: await verifyLogin(input) });
   }, []);
 
   const logout = useCallback(async () => {
@@ -86,14 +76,16 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
   const passwordChanged = useCallback(() => {
     signInPassword = null;
-    setState((s) => (s.status === "signedIn" ? { status: "signedIn", user: { ...s.user, mustChangePassword: false } } : s));
+    forgetSession();
+    setNotice("Your new password is saved. Sign in with it to carry on.");
+    setState({ status: "signedOut", user: null });
   }, []);
 
   const takeSignInPassword = useCallback(() => signInPassword, []);
 
   const value = useMemo(
-    () => ({ ...state, login, verify, finish, logout, passwordChanged, takeSignInPassword }),
-    [state, login, verify, finish, logout, passwordChanged, takeSignInPassword],
+    () => ({ ...state, notice, login, verify, logout, passwordChanged, takeSignInPassword }),
+    [state, notice, login, verify, logout, passwordChanged, takeSignInPassword],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

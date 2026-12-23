@@ -275,7 +275,7 @@ let PAGES: SitePage[] = [
   legalPage("terms", "Terms of Use", "/terms/"),
   legalPage("privacy", "Privacy Policy", "/privacy/"),
   simplePage("faq", "FAQs", "/faq/", [sec("Hero", "“Frequently Asked Questions”", "hero", [f("headline", "Headline", "Frequently Asked Questions")]), sec("FAQs", "All 24 FAQs, grouped", "list", [], { shared: "faqs" })], "Answers to common questions."),
-  simplePage("discuss", "Discuss a Mandate", "/discuss/", [sec("Intro", "“Tell us about your matter”", "hero", [f("headline", "Headline", "Tell Us About Your Matter"), f("intro", "Intro", "Pick a lawyer and a time. We confirm by email.", "long")]), sec("Booking form", "From the Discuss a Mandate booking block", "list", [], { shared: "booking" })], "Book a meeting with a partner."),
+  simplePage("discuss", "Discuss a Mandate", "/discuss/", [sec("Intro", "“Tell us about your matter”", "hero", [f("headline", "Headline", "Tell Us About Your Matter"), f("intro", "Intro", "Pick a lawyer and a time. We confirm by email.", "long")]), sec("Booking form", "The form people fill in", "list", [], { automatic: true })], "Book a meeting with a partner."),
   simplePage("unsubscribe", "Unsubscribe", "/unsubscribe/", [sec("Message", "What people see after unsubscribing", "text", [f("text", "Text", "You've been unsubscribed. You won't get any more emails from us.", "long")])], "Newsletter unsubscribe."),
   simplePage("not-found", "Page not found", "/404", [sec("Message", "“We couldn't find that page”", "text", [f("headline", "Headline", "We couldn't find that page"), f("text", "Text", "Try the menu, or search the site.", "long")])], "Shown for a broken link."),
   ...PRACTICE_AREAS.map(([id, t, c, n]) => practicePage(id, t, c, n)),
