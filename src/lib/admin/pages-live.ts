@@ -341,8 +341,10 @@ export function kindOf(id: string): LiveKind {
   return fixedKind(id);
 }
 
-async function versionsOf(path: string): Promise<PageVersion[]> {
-  const list = await listVersions(path).catch(() => []);
+/** The published versions, or null when they could not be loaded. The page itself can still be edited. */
+async function versionsOf(path: string): Promise<PageVersion[] | null> {
+  const list = await listVersions(path).catch(() => null);
+  if (!list) return null;
   return list.map((v) => ({
     id: String(v.number),
     number: v.number,
@@ -353,10 +355,15 @@ async function versionsOf(path: string): Promise<PageVersion[]> {
   }));
 }
 
-function toSitePage(kind: LiveKind, doc: LiveDoc, versions: PageVersion[]) {
+function toSitePage(
+  kind: LiveKind,
+  doc: LiveDoc,
+  versions: PageVersion[] | null,
+) {
   const page = kind.toPage(doc);
-  page.versions = versions;
-  if (versions[0]) {
+  page.versions = versions ?? [];
+  page.versionsFailed = !versions;
+  if (versions?.[0]) {
     page.publishedBy = versions[0].by;
     page.publishedAt = versions[0].at;
   }

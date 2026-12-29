@@ -48,6 +48,8 @@ export type SitePage = {
   scheduledFor?: string;
   sections: Section[];
   versions: PageVersion[];
+  /** Live mode: the version history could not be loaded, so an empty list does not mean "never published". */
+  versionsFailed?: boolean;
   description: string;
   /** Extra columns for list screens. */
   meta?: Record<string, string>;
