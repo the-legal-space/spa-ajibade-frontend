@@ -310,6 +310,17 @@ export function PostEditor() {
         <span className="text-sm text-stone">
           {dirty ? "Unsaved changes" : "Saved"}
         </span>
+        {saved.status === "published" && saved.slug && (
+          <a
+            href={`/insights/${saved.slug}/`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 text-sm text-stone underline-offset-2 hover:text-ink hover:underline"
+          >
+            <span className="truncate">spaajibade.com/insights/{saved.slug}/</span>
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+          </a>
+        )}
         <span className="ml-auto flex flex-wrap gap-2">
           {dirty && (
             <Button disabled={busy} onClick={save}>

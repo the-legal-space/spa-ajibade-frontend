@@ -5,6 +5,7 @@ import {
   type AdminUser,
   type LoginChallenge,
   forgetSession,
+  lastRefreshProblem,
   login as apiLogin,
   logout as apiLogout,
   onSessionChange,
@@ -44,6 +45,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     let alive = true;
     refreshSession().then((result) => {
       if (!alive) return;
+      if (!result && lastRefreshProblem() === "unreachable")
+        setNotice("The server isn't answering right now. Wait a minute, then sign in again.");
       setState(result ? { status: "signedIn", user: result.user } : { status: "signedOut", user: null });
     });
     const off = onSessionChange((user) => {

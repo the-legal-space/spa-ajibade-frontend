@@ -682,7 +682,7 @@ async function sharedBlockItems(slug: string): Promise<Item[] | null> {
     const faqs = await listFaqs();
     return faqs
       .filter((faq) => faq.live)
-      .map((faq) => ({ title: faq.question, text: faq.answer }));
+      .map((faq) => ({ title: faq.question, text: htmlToText(faq.answer).trim() }));
   }
 
   const block = await getSimpleBlock(slug);

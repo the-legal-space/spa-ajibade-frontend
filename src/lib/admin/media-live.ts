@@ -1,6 +1,7 @@
 // The media library against the real API (/admin/media). Files are uploaded as they are; the API checks their
 // type and size. The screens know folders by name.
 
+import { SITE_URL } from "@/lib/env";
 import {
   adminFetch,
   adminJson,
@@ -166,7 +167,8 @@ type ApiReport = {
 
 /** The server only reports links into the firm's old website; it doesn't check other sites. */
 const REASONS: Record<string, string> = {
-  old_wordpress: "From the old website",
+  old_wordpress: "Old WordPress file",
+  missing_page: "Page not found",
 };
 
 export async function listLiveBrokenLinks() {
@@ -184,8 +186,20 @@ export async function listLiveBrokenLinks() {
 }
 
 /** An old address on this site also gets a redirect, for links in old emails and on other sites. */
+function isOwnSiteLink(value: string) {
+  if (value.startsWith("/")) return true;
+  try {
+    const cleanHost = (host: string) => host.replace(/^www\./i, "").toLowerCase();
+    const host = cleanHost(new URL(value).hostname);
+    const configuredHost = cleanHost(new URL(SITE_URL).hostname);
+    return host === configuredHost || host === "spaajibade.com";
+  } catch {
+    return false;
+  }
+}
+
 export async function fixLiveBrokenLink(url: string, fix: LinkFix) {
-  const redirect = url.startsWith("/") && !("remove" in fix);
+  const redirect = isOwnSiteLink(url) && !("remove" in fix);
   const body = { url, ...fix, ...(redirect ? { redirect } : {}) };
   const { data } = await adminJson<{ data: { places: number } }>(
     "/admin/media/report/fix-link",

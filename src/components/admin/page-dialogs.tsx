@@ -320,11 +320,13 @@ export function HistoryDialog({
   current,
   onClose,
   onRestore,
+  onRetry,
 }: {
   page: SitePage;
   current: Section[];
   onClose: () => void;
   onRestore: (v: PageVersion) => void;
+  onRetry: () => void | Promise<void>;
 }) {
   const [pick, setPickRaw] = useState<PageVersion | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -419,10 +421,12 @@ export function HistoryDialog({
     >
       {!pick ? (
         page.versionsFailed ? (
-          <p className="text-sm text-danger">
-            The version history could not be loaded. Reload the page to try
-            again.
-          </p>
+          <div className="text-sm" role="alert">
+            <p className="text-danger">Couldn&apos;t load version history.</p>
+            <Button className="mt-3 h-9 text-sm" onClick={() => void onRetry()}>
+              Try again
+            </Button>
+          </div>
         ) : page.versions.length ? (
           <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
             {page.versions.map((v, i) => (
@@ -451,7 +455,12 @@ export function HistoryDialog({
           <p className="text-sm text-stone">No published versions yet.</p>
         )
       ) : loadErr ? (
-        <p className="text-sm text-danger">{loadErr}</p>
+        <div className="text-sm" role="alert">
+          <p className="text-danger">{loadErr}</p>
+          <Button className="mt-3 h-9 text-sm" onClick={() => pick && setPick(pick)}>
+            Try again
+          </Button>
+        </div>
       ) : diff.length === 0 ? (
         <p className="text-sm text-stone">
           This version is the same as what you have now.

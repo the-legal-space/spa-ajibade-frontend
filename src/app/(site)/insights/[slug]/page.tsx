@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { notFoundUnlessRedirected } from "@/lib/redirects";
 import { ArrowLeft, ArrowUpRight, FileText } from "lucide-react";
 import { getInsight, getInsights, getPage, getSite } from "@/lib/api/endpoints";
@@ -43,7 +43,7 @@ async function load(slug: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) notFound();
+  if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) await notFoundUnlessRedirected("/insights/" + slug);
   if (await isCategory(slug)) return {};
   const i = await load(slug);
   // The post's own head metadata when the editor set it (A7), else its title, excerpt and cover.
@@ -74,7 +74,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** Article page, following the "READ MORE" frame (white header, full-width cover, body, author). */
 export default async function InsightPage({ params }: Props) {
   const { slug } = await params;
-  if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) notFound();
+  if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) await notFoundUnlessRedirected("/insights/" + slug);
   // The listing filtered to that category, which the menu and the filter tabs also open.
   if (await isCategory(slug)) redirect(`/insights?category=${slug}#listing`);
 

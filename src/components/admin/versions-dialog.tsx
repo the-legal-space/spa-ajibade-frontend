@@ -45,18 +45,20 @@ export function VersionsDialog({
 
   return (
     <Dialog title="Version history" onClose={onClose} wide>
-      <LoadState
-        loading={loading}
-        error={error}
-        onRetry={reload}
-        label="versions"
-      />
-      {data && !data.length && (
-        <p className="text-sm text-stone">
-          Nothing here yet. Each time it&apos;s published, that version is kept.
-        </p>
-      )}
-      {!!data?.length && (
+      {error || (!DEMO && !loading && data?.length === 0) ? (
+        <div className="mt-6 rounded-2xl border border-[#eceef2] bg-white p-5 text-sm" role="alert">
+          <p className="text-danger">Couldn&apos;t load version history.</p>
+          <Button className="mt-2 h-9 text-sm" onClick={() => void reload()}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <>
+          <LoadState loading={loading} error={null} onRetry={reload} label="version history" />
+          {DEMO && data && !data.length && (
+            <p className="text-sm text-stone">Version history is not available in sample data.</p>
+          )}
+          {!!data?.length && (
         <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
           {data.map((version, i) => (
             <li
@@ -94,7 +96,9 @@ export function VersionsDialog({
               )}
             </li>
           ))}
-        </ul>
+          </ul>
+          )}
+        </>
       )}
       {problem && <p className="mt-3 text-sm text-danger">{problem}</p>}
     </Dialog>

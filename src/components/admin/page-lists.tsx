@@ -417,9 +417,17 @@ export function PeopleView() {
                   href={editHref(page)}
                   cells={[
                     <span key="name" className="flex items-center gap-3">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#526d80] text-xs font-semibold text-white">
-                        {initials(page.title)}
-                      </span>
+                      {page.meta?.photo ? (
+                        <img
+                          src={page.meta.photo}
+                          alt=""
+                          className="size-8 shrink-0 rounded-full bg-[#eceef2] object-cover object-top"
+                        />
+                      ) : (
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#526d80] text-xs font-semibold text-white">
+                          {initials(page.title)}
+                        </span>
+                      )}
                       {page.title}
                     </span>,
                     page.meta?.group,
@@ -594,7 +602,8 @@ export function PageListView({
                 href={editHref(page)}
                 cells={[
                   page.title,
-                  page.meta?.sections ?? page.sections.length,
+                  // A page kept as one block of text has no count; a dash is truer than 0.
+                  Number(page.meta?.sections ?? page.sections.length) || "—",
                   fmtAgo(page.publishedAt),
                   <span key="address" className="text-sm text-stone">
                     spaajibade.com{page.path}

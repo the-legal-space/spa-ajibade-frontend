@@ -29,11 +29,11 @@ const GROUPS: [string, LinkTarget["group"]][] = [
 
 const DEMO_TARGETS: LinkTarget[] = [
   { group: "Pages", title: "Home", path: "/" },
-  { group: "Pages", title: "About Us", path: "/about-us" },
-  { group: "Pages", title: "Our People", path: "/our-people" },
+  { group: "Pages", title: "About Us", path: "/about" },
+  { group: "Pages", title: "Our People", path: "/people" },
   { group: "Pages", title: "Insights & News", path: "/insights" },
   { group: "Pages", title: "Careers", path: "/careers" },
-  { group: "Sections", title: "About Us: Our story", path: "/about-us#story" },
+  { group: "Sections", title: "About Us: Our story", path: "/about#story" },
   {
     group: "Practice areas",
     title: "Tax",
@@ -42,7 +42,7 @@ const DEMO_TARGETS: LinkTarget[] = [
   {
     group: "People",
     title: "Dr. John Onyido",
-    path: "/our-people/john-onyido",
+    path: "/people/john-onyido",
   },
 ];
 

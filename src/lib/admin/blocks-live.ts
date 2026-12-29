@@ -261,6 +261,15 @@ type ApiAnnouncement = {
   dismissible: boolean;
 } | null;
 
+/** A UTC time from the API as the local "YYYY-MM-DDTHH:MM" a date input shows, so saving it back changes nothing. */
+function toLocalInput(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export async function getLiveAnnouncement(
   fallback: Announcement,
 ): Promise<Announcement> {
@@ -271,9 +280,9 @@ export async function getLiveAnnouncement(
     linkLabel: a.link?.label ?? "",
     linkTo: a.link?.href ?? "",
     enabled: a.show,
-    // The editor's date inputs take "YYYY-MM-DDTHH:MM".
-    starts: a.startsAt?.slice(0, 16) ?? "",
-    ends: a.endsAt?.slice(0, 16) ?? "",
+    // The editor's date inputs take local time as "YYYY-MM-DDTHH:MM"; the API keeps UTC.
+    starts: toLocalInput(a.startsAt),
+    ends: toLocalInput(a.endsAt),
     colour: a.colour,
     dismissible: a.dismissible,
   };
