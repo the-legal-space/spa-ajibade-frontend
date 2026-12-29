@@ -93,32 +93,37 @@ export function FilterTabs({
   );
 }
 
-/** Compact practice-area dropdown used beside the Insights category tabs. */
+/** Compact dropdown used beside the Insights category tabs, for practice areas and topics. */
 export function FilterMenu({
   options,
   param,
   base,
   current,
   label,
+  button = "Sort By",
+  all = "All Practice Areas",
 }: {
   options: FilterOption[];
   param: string;
   base: string;
   current: Record<string, string | undefined>;
   label: string;
+  /** What the closed menu says, and its choice for no filter. */
+  button?: string;
+  all?: string;
 }) {
   const active = current[param] ?? "";
 
   return (
     <details className="group relative z-20 max-md:w-full shrink-0 self-end lg:self-auto">
       <summary className="flex h-[42px] min-w-[120px] cursor-pointer list-none items-center justify-between gap-0 rounded-[4px] border border-mist-300 bg-white px-4 text-[13px] text-ink shadow-xs marker:hidden hover:border-ink max-md:w-full max-md:justify-center">
-        Sort By
+        {button}
         <ChevronDown className="size-4 text-stone transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="absolute right-0 top-[calc(100%+4px)] w-[min(300px,calc(100vw-40px))] overflow-hidden rounded-xl border border-mist-200 bg-white shadow-lg">
         <p className="px-4 pb-2 pt-3 text-[11px] font-semibold text-ink">{label}</p>
         <ul className="max-h-[320px] overflow-y-auto pb-2">
-          {[{ value: "", label: "All Practice Areas" }, ...options].map((option) => (
+          {[{ value: "", label: all }, ...options].map((option) => (
             <li key={option.value || "all"}>
               <Link
                 href={withParams(base, current, { [param]: option.value || undefined, page: undefined })}

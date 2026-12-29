@@ -22,7 +22,6 @@ import {
   ROW_ARROW,
   SearchBox,
   Segmented,
-  StatusPill,
   Table,
   downloadBlob,
   errorText,
@@ -40,12 +39,6 @@ export function SubscribersView() {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<SubscriberFilter>("subscribed");
-  // "See who unsubscribed" (Other pages) opens this list on the ones who left.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("show") === "unsubscribed") {
-      setFilter("unsubscribed");
-    }
-  }, []);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Subscriber | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -75,7 +68,11 @@ export function SubscribersView() {
       <PageHeader
         title="Subscribers"
         chip={counts && <CountChip>{counts.subscribed.toLocaleString("en-GB")} subscribed</CountChip>}
-        meta="Newsletter sign-ups from the website"
+        meta={
+          counts
+            ? `Newsletter sign-ups from the website. ${counts.unsubscribed.toLocaleString("en-GB")} unsubscribed so far.`
+            : "Newsletter sign-ups from the website"
+        }
         actions={
           <Button variant="primary" disabled={!meta} onClick={() => setExporting(true)}>
             <FileDown className="size-4" aria-hidden /> Export
@@ -92,7 +89,6 @@ export function SubscribersView() {
           options={[
             { value: "subscribed", label: withCount("Subscribed", counts?.subscribed) },
             { value: "joined_this_month", label: withCount("Joined this month", counts?.joinedThisMonth) },
-            { value: "unsubscribed", label: withCount("Unsubscribed", counts?.unsubscribed) },
           ]}
         />
       </div>
@@ -102,7 +98,7 @@ export function SubscribersView() {
       <LoadState loading={loading && !data} error={error} onRetry={reload} label="subscribers" />
       {data && !error && (
         <div className="mt-5">
-          <Table head={["Email", "Joined", "Signed up on", "Status"]}>
+          <Table head={["Email", "Joined", "Signed up on"]}>
             {rows.map((s) => (
               <tr
                 key={s.id}
@@ -116,9 +112,6 @@ export function SubscribersView() {
                 </td>
                 <td className="whitespace-nowrap px-4 py-4 text-stone">{fmtDate(s.subscribedAt)}</td>
                 <td className="max-w-[160px] truncate px-4 py-4 text-stone">{pageName(s.signedUpOn)}</td>
-                <td className="px-4 py-4">
-                  <SubscriberStatus subscriber={s} />
-                </td>
                 <td className="pr-3">
                   <span className={ROW_ARROW}>
                     <ChevronRight className="size-4" aria-hidden />
@@ -126,7 +119,7 @@ export function SubscribersView() {
                 </td>
               </tr>
             ))}
-            {!rows.length && <EmptyRow colSpan={4}>{q ? `No one matches “${q}”.` : "Nobody here yet."}</EmptyRow>}
+            {!rows.length && <EmptyRow colSpan={3}>{q ? `No one matches “${q}”.` : "Nobody here yet."}</EmptyRow>}
           </Table>
         </div>
       )}
@@ -183,14 +176,6 @@ function pageName(path: string | null) {
   return path === "/" ? "Home" : path;
 }
 
-function SubscriberStatus({ subscriber }: { subscriber: Subscriber }) {
-  return subscriber.status === "subscribed" ? (
-    <StatusPill tone="dot">Subscribed</StatusPill>
-  ) : (
-    <StatusPill tone="outline">Unsubscribed</StatusPill>
-  );
-}
-
 /** Which addresses to download. The usual choice, people who joined since last time, comes first. */
 function ExportDialog({
   counts,
@@ -198,7 +183,7 @@ function ExportDialog({
   onClose,
   onDone,
 }: {
-  counts: { subscribed: number; unsubscribed: number; joinedSinceLastExport: number };
+  counts: { subscribed: number; joinedSinceLastExport: number };
   lastExportAt: string | null;
   onClose: () => void;
   onDone: () => void;
@@ -208,7 +193,6 @@ function ExportDialog({
   const [error, setError] = useState<string | null>(null);
   const choices: { value: ExportWho; label: string; count: number }[] = [
     { value: "subscribed", label: "Everyone subscribed", count: counts.subscribed },
-    { value: "everyone", label: "Everyone, with the ones who left", count: counts.subscribed + counts.unsubscribed },
   ];
   if (lastExportAt) {
     choices.unshift({
@@ -285,10 +269,8 @@ function SubscriberDialog({ subscriber, onClose, onRemoved }: { subscriber: Subs
       <InfoCard
         title="Details"
         rows={[
-          ["Status", <SubscriberStatus key="s" subscriber={subscriber} />],
           ["Joined", fmtDate(subscriber.subscribedAt)],
           ["Signed up on", pageName(subscriber.signedUpOn)],
-          ...(subscriber.unsubscribedAt ? ([["Left", fmtDate(subscriber.unsubscribedAt)]] as [string, string][]) : []),
           ["Consent", consent.given ? `Given ${fmtDate(consent.at)}, wording ${consent.textVersion}` : "Not recorded"],
         ]}
       />

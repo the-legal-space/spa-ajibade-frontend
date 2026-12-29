@@ -910,8 +910,11 @@ export function exportPersonData(data: PersonData) {
   if (!DEMO) return exportLivePersonData(data.query);
   return demo("Exporting a copy", () => {
     logPrivacyRequest("Copy exported");
-    return new Blob([JSON.stringify(data, null, 2)], {
-      type: "application/json",
+    const rows = data.places.map(
+      ({ where, detail, count }) => `"${where}","${detail}",${count}`,
+    );
+    return new Blob([["source,detail,records", ...rows].join("\n")], {
+      type: "text/csv",
     });
   });
 }

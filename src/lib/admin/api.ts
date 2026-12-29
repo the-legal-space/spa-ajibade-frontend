@@ -462,53 +462,6 @@ export async function enableTwoFactor(code: string) {
   return Array.isArray(data) ? data : data.backupCodes;
 }
 
-export async function regenerateBackupCodes() {
-  if (DEMO) {
-    await demoDelay();
-    return ["ABCDE-12345", "FGHIJ-67890", "KLMNO-24680", "PQRST-13579", "UVWXY-11223", "ZABCD-44556", "EFGHI-77889", "JKLMN-99001", "OPQRS-22334", "TUVWX-55667"];
-  }
-  const { data } = await adminJson<{ data: { backupCodes: string[] } | string[] }>("/admin/auth/two-factor/backup-codes", {
-    method: "POST",
-  });
-  return Array.isArray(data) ? data : data.backupCodes;
-}
-
-export type NotificationPreferences = {
-  new_booking: boolean;
-  review_requested: boolean;
-  comment_mention: boolean;
-  upload_failed: boolean;
-};
-
-const DEMO_NOTIFICATION_PREFS: NotificationPreferences = {
-  new_booking: true,
-  review_requested: true,
-  comment_mention: true,
-  upload_failed: true,
-};
-
-export async function getNotificationPreferences() {
-  if (DEMO) {
-    await demoDelay();
-    return { ...DEMO_NOTIFICATION_PREFS };
-  }
-  const { data } = await adminJson<{ data: NotificationPreferences }>("/admin/me/notification-preferences");
-  return data;
-}
-
-export async function saveNotificationPreferences(prefs: NotificationPreferences) {
-  if (DEMO) {
-    await demoDelay();
-    Object.assign(DEMO_NOTIFICATION_PREFS, prefs);
-    return { ...DEMO_NOTIFICATION_PREFS };
-  }
-  const { data } = await adminJson<{ data: NotificationPreferences }>("/admin/me/notification-preferences", {
-    method: "PUT",
-    body: json(prefs),
-  });
-  return data;
-}
-
 // --- Editing: revisions, drafts, publishing and versions (same for every editable thing) --------------------
 
 /** Every admin read carries these; send `revision` back as If-Match on save. */
@@ -620,10 +573,8 @@ export type Subscriber = {
   subscribedAt: string;
   unsubscribedAt: string | null;
 };
-export type SubscriberFilter =
-  | "subscribed"
-  | "unsubscribed"
-  | "joined_this_month";
+/** The list only holds people who are subscribed; the ones who left are just a number in `counts`. */
+export type SubscriberFilter = "subscribed" | "joined_this_month";
 export type SubscriberPage = Page<Subscriber> & {
   meta: {
     counts: {
@@ -635,7 +586,7 @@ export type SubscriberPage = Page<Subscriber> & {
     lastExportAt: string | null;
   };
 };
-export type ExportWho = "subscribed" | "since_last_export" | "everyone";
+export type ExportWho = "subscribed" | "since_last_export";
 
 const thisMonth = (s: Subscriber) =>
   s.subscribedAt.slice(0, 7) === new Date().toISOString().slice(0, 7);
@@ -655,10 +606,9 @@ export async function listSubscribers(query: {
   await demoDelay();
   const { q = "", filter, page, pageSize } = query;
   const found = demoSubscribers
+    .filter(isSubscribed)
     .filter((s) => s.email.includes(q.toLowerCase()))
-    .filter((s) =>
-      filter === "joined_this_month" ? thisMonth(s) : s.status === filter,
-    );
+    .filter((s) => filter === "subscribed" || thisMonth(s));
   return {
     data: found.slice((page - 1) * pageSize, page * pageSize),
     meta: {
@@ -669,7 +619,7 @@ export async function listSubscribers(query: {
       counts: {
         subscribed: demoSubscribers.filter(isSubscribed).length,
         unsubscribed: demoSubscribers.filter((s) => !isSubscribed(s)).length,
-        joinedThisMonth: demoSubscribers.filter(thisMonth).length,
+        joinedThisMonth: demoSubscribers.filter(isSubscribed).filter(thisMonth).length,
         joinedSinceLastExport: 3,
       },
       lastExportAt: daysAgo(9, 10),
@@ -680,9 +630,7 @@ export async function listSubscribers(query: {
 /** The list as a spreadsheet, for the email platform. The API logs each export. */
 export async function exportSubscribers(who: ExportWho): Promise<Blob> {
   if (DEMO) {
-    const list = [...demoSubscribers]
-      .reverse()
-      .filter((s) => who === "everyone" || isSubscribed(s));
+    const list = [...demoSubscribers].reverse().filter(isSubscribed);
     const rows = list.map(
       (s) => `${s.email},${s.subscribedAt},${s.signedUpOn ?? ""}`,
     );

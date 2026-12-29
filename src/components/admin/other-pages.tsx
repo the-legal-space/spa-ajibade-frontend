@@ -48,7 +48,7 @@ const BUILT_IN: Built[] = [
     what: "Where people stop the legal insights emails. It is one email box and a button.",
     found: "The Unsubscribe link in the footer and in every newsletter.",
     actions: [
-      { label: "See who unsubscribed", href: "/admin/subscribers/?show=unsubscribed" },
+      { label: "See subscribers", href: "/admin/subscribers/" },
       { label: "Page wording", href: SYSTEM_TEXTS },
     ],
   },

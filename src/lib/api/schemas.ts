@@ -234,6 +234,9 @@ export const GalleryItem = z.discriminatedUnion("type", [
 ]);
 export type GalleryItem = z.infer<typeof GalleryItem>;
 
+/** What a post is about, beside its practice areas. */
+export const TopicRef = z.object({ slug: z.string(), name: z.string() });
+
 export const InsightCard = z.object({
   id: z.string(),
   slug: z.string(),
@@ -246,6 +249,7 @@ export const InsightCard = z.object({
   categories: z.array(InsightCategory),
   categoryLabels: z.array(z.string()),
   practiceAreas: z.array(PracticeAreaRef),
+  topics: z.array(TopicRef).default([]),
   chips: z.array(z.string()),
   author: InsightAuthor,
   coverImage: NullableImage,
@@ -959,22 +963,3 @@ export type LegalPage = z.infer<typeof LegalPageSchema>;
 
 export const RedirectTarget = z.object({ to: z.string(), type: z.union([z.literal(301), z.literal(302)]) });
 export type RedirectTarget = z.infer<typeof RedirectTarget>;
-
-/* ---------- Bookings (A13) ---------- */
-
-export const BookableLawyer = z.object({
-  id: z.string(),
-  person: PersonSummaryBase,
-  office: OfficeRef.nullable(),
-  meetingModes: z.array(z.string()),
-});
-export type BookableLawyer = z.infer<typeof BookableLawyer>;
-
-export const BookingSlots = z.object({
-  lawyer: z.string(),
-  meetingMinutes: z.number(),
-  slots: z.array(z.object({ start: z.string(), end: z.string() })),
-});
-export type BookingSlots = z.infer<typeof BookingSlots>;
-
-export const BookingReceipt = z.object({ reference: z.string(), confirmationMessage: z.string().optional() });

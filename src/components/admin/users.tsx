@@ -16,6 +16,7 @@ import {
   listUsers,
   pagesOf,
   permissionsOf,
+  personalPermissions,
   reactivateUser,
   roleLabel,
   saveRole,
@@ -28,7 +29,7 @@ import {
   type TeamUser,
 } from "@/lib/admin/team";
 import { useAdminAuth } from "@/components/admin/auth";
-import { changePassword } from "@/lib/admin/api";
+import { changePassword, type Permission } from "@/lib/admin/api";
 import { PASSWORD_RULE, makeOneTimePassword, passwordProblem, signInCardFor } from "@/lib/admin/passwords";
 import { cn } from "@/lib/utils";
 import {
@@ -44,6 +45,7 @@ import {
   Segmented,
   StatusPill,
   Table,
+  ToggleRow,
   errorText,
   fmtAgo,
   fmtReceived,
@@ -61,15 +63,16 @@ function nameOf(roles: Role[], key: string) {
   return role ? roleLabel(role) : "…";
 }
 
-/** The pages a role opens, as short names. */
-function opensOf(roles: Role[], key: string) {
-  const r = roles.find((x) => x.key === key);
-  if (!r) return "";
-  if (isItRole(r)) return "Everything";
-  const pages = pagesOf(r.permissions);
+/** The pages a role or a person opens, as short names. */
+function opensOf(role: Pick<Role, "key" | "permissions">) {
+  if (isItRole(role)) return "Everything";
+  const pages = pagesOf(role.permissions);
   if (pages.length === PAGE_ACCESS.length) return `Everything except ${IT_ONLY}`;
   return pages.map((a) => a.label).join(", ") || "Nothing";
 }
+
+const pageKeysOf = (permissions: Permission[]) =>
+  pagesOf(permissions).map((page) => page.key);
 
 type RoleEdit = { role: Role } | "new";
 
@@ -137,7 +140,10 @@ export function UsersView() {
                   <span className="block max-w-[240px] truncate text-xs text-stone">{u.email ?? u.username}</span>
                 </td>
                 <td className="whitespace-nowrap px-4 py-4">{nameOf(roleList, u.role)}</td>
-                <td className="max-w-[280px] px-4 py-4 text-sm text-stone">{opensOf(roleList, u.role)}</td>
+                <td className="max-w-[280px] px-4 py-4 text-sm text-stone">
+                  {opensOf({ key: u.role, permissions: u.permissions })}
+                  {u.permissionsCustomised && <span className="block text-xs text-cobalt">Picked for them</span>}
+                </td>
                 <td className="whitespace-nowrap px-4 py-4 text-stone">{u.status === "invited" ? "Not signed in yet" : fmtAgo(u.lastActiveAt)}</td>
                 <td className="px-4 py-4">
                   <StatusPill tone={u.status === "active" ? "dot" : u.status === "invited" ? "new" : "outline"}>{STATUS[u.status]}</StatusPill>
@@ -389,15 +395,39 @@ function RolePicker({ roles, value, onChange }: { roles: Role[]; value: string; 
               <Icon className={cn("mt-0.5 size-4 shrink-0", chosen ? "text-cobalt" : "text-stone")} aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{roleLabel(r)}</span>
-                <span className="block text-xs text-stone">{opensOf(roles, r.key)}</span>
+                <span className="block text-xs text-stone">{opensOf(r)}</span>
               </span>
               {chosen && <Check className="size-4 shrink-0 text-cobalt" aria-hidden />}
             </label>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-stone">Need different pages? Make a new role in &ldquo;What each role can open&rdquo;.</p>
     </fieldset>
+  );
+}
+
+/** The pages one person opens: their role's, or ones ticked for them alone. `value` is null for the role's. */
+function PersonalPages({ role, value, onChange }: { role: Role | undefined; value: string[] | null; onChange: (pages: string[] | null) => void }) {
+  if (!role) return null;
+  if (isItRole(role)) return <p className="mt-3 text-xs text-stone">The IT manager always opens everything.</p>;
+  return (
+    <Card className="mt-4">
+      <ToggleRow
+        label="Pick pages for this person only"
+        hint={value ? "Ticked pages are all they can open. Changing their role won't change this." : `They open what ${roleLabel(role)} opens.`}
+        checked={value !== null}
+        onChange={(on) => onChange(on ? pageKeysOf(role.permissions) : null)}
+      />
+      {value &&
+        PAGE_ACCESS.map((a) => (
+          <CheckRow
+            key={a.key}
+            label={a.label}
+            checked={value.includes(a.key)}
+            onChange={(on) => onChange(on ? [...value, a.key] : value.filter((key) => key !== a.key))}
+          />
+        ))}
+    </Card>
   );
 }
 
@@ -460,6 +490,7 @@ function SignInDetails({ name, username, password }: { name: string; username: s
 function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: () => void; onAdded: (u: TeamUser) => void }) {
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
+  const [pages, setPages] = useState<string[] | null>(null);
   const [username, setUsername] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [email, setEmail] = useState("");
@@ -468,7 +499,9 @@ function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const emailOk = !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const valid = name.trim().length > 1 && !!role && /^[a-z][a-z0-9_.-]{1,39}$/.test(username) && emailOk;
+  const chosenRole = roles.find((r) => r.key === role);
+  const ownPages = chosenRole && !isItRole(chosenRole) ? pages : null;
+  const valid = name.trim().length > 1 && !!role && ownPages?.length !== 0 && /^[a-z][a-z0-9_.-]{1,39}$/.test(username) && emailOk;
 
   function pickRole(key: string) {
     setRole(key);
@@ -479,7 +512,8 @@ function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: 
     setBusy(true);
     setError(null);
     try {
-      setAdded(await addUser({ name: name.trim(), username, email: email.trim().toLowerCase() || null, role, temporaryPassword: password }));
+      const person = { name: name.trim(), username, email: email.trim().toLowerCase() || null, role, temporaryPassword: password };
+      setAdded(await addUser(ownPages ? { ...person, permissions: personalPermissions(chosenRole, ownPages) } : person));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -521,6 +555,7 @@ function AddPersonDialog({ roles, onClose, onAdded }: { roles: Role[]; onClose: 
         <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={inputClass} autoFocus />
       </Field>
       <RolePicker roles={roles} value={role} onChange={pickRole} />
+      <PersonalPages role={chosenRole} value={pages} onChange={setPages} />
       <Field
         label="Username"
         hint={
@@ -618,9 +653,11 @@ function UserDialog({
   showToast: (message: string) => void;
 }) {
   const me = useAdminAuth().user?.id === user.id;
-  const activity = useAsync(() => listActivity(user.id), [user.id]);
+  const activity = useAsync(() => listActivity({ actor: user.id, page: 1 }), [user.id]);
   const [name, setName] = useState(user.name);
   const [role, setRole] = useState(user.role);
+  const startPages = user.permissionsCustomised ? pageKeysOf(user.permissions) : null;
+  const [pages, setPages] = useState(startPages);
   const [note, setNote] = useState("");
   const [leaving, setLeaving] = useState(false);
   const [newPassword, setNewPassword] = useState<string | null>(null);
@@ -628,6 +665,10 @@ function UserDialog({
   const [error, setError] = useState<string | null>(null);
   const detailsChanged = name.trim() !== user.name;
   const roleChanged = role !== user.role;
+  const chosenRole = roles.find((r) => r.key === role);
+  const ownPages = chosenRole && !isItRole(chosenRole) ? pages : null;
+  const pagesText = (keys: string[] | null) => keys && [...keys].sort().join();
+  const pagesChanged = pagesText(ownPages) !== pagesText(startPages);
 
   async function run(step: () => Promise<void>) {
     setBusy(true);
@@ -644,8 +685,16 @@ function UserDialog({
   const save = () =>
     run(async () => {
       let saved = user;
-      if (detailsChanged) saved = await saveUserDetails(user.id, { name: name.trim(), person: user.person });
       if (roleChanged) saved = await changeUserRole(user.id, role, note);
+      // Their own pages are sent again with a new role, so the server's answer to one can't undo the other.
+      const sendPages = pagesChanged || (roleChanged && ownPages !== null);
+      const permissions = ownPages && personalPermissions(chosenRole, ownPages);
+      if (detailsChanged || sendPages) {
+        saved = await saveUserDetails(user.id, {
+          ...(detailsChanged ? { name: name.trim() } : {}),
+          ...(sendPages ? { permissions } : {}),
+        });
+      }
       onSaved(saved, roleChanged ? `${saved.name} is now ${nameOf(roles, role)}.` : "Saved.");
     });
 
@@ -659,7 +708,7 @@ function UserDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !name.trim() || (!detailsChanged && !roleChanged)} onClick={save}>
+          <Button variant="primary" disabled={busy || !name.trim() || ownPages?.length === 0 || (!detailsChanged && !roleChanged && !pagesChanged)} onClick={save}>
             Save
           </Button>
         </>
@@ -672,6 +721,7 @@ function UserDialog({
         <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} className={inputClass} />
       </Field>
       <RolePicker roles={roles} value={role} onChange={setRole} />
+      <PersonalPages role={chosenRole} value={pages} onChange={setPages} />
       {roleChanged && (
         <Field label="Why (optional)" hint="Kept in their activity.">
           <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} className={inputClass} />
@@ -754,12 +804,12 @@ function UserDialog({
         </Card>
       )}
 
-      {!!activity.data?.length && (
+      {!!activity.data?.entries.length && (
         <Card title="Lately" className="mt-5">
           <div className="max-h-44 divide-y divide-black/[0.06] overflow-y-auto">
-            {activity.data.map((a) => (
+            {activity.data.entries.slice(0, 20).map((a) => (
               <p key={a.id} className="flex justify-between gap-4 px-4 py-2 text-sm">
-                <span className="min-w-0 truncate">{a.text}</span>
+                <span className="min-w-0 truncate">{a.summary}</span>
                 <span className="shrink-0 text-stone">{fmtReceived(a.at)}</span>
               </p>
             ))}

@@ -17,6 +17,7 @@ import {
   listCategories,
   listNames,
   listPosts,
+  listTopics,
   publishPost,
   stageOf,
   type BulkChange,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/admin/posts";
 import { useAdminAuth } from "@/components/admin/auth";
 import { CategoriesView } from "@/components/admin/insight-categories";
+import { TopicsView } from "@/components/admin/insight-topics";
 import { LandingTabs } from "@/components/admin/page-lists";
 import { Pager } from "@/components/admin/pager";
 import {
@@ -62,7 +64,7 @@ export const STAGES: Record<
   scheduled: ["Scheduled", "new"],
 };
 
-type Tab = "all" | "calendar" | "categories";
+type Tab = "all" | "calendar" | "categories" | "topics";
 
 export function InsightsView() {
   const { user } = useAdminAuth();
@@ -89,6 +91,7 @@ export function InsightsView() {
         tabs={[
           { value: "all", label: "All posts" },
           { value: "categories", label: "Categories" },
+          { value: "topics", label: "Topics" },
         ]}
         value={tab}
         onChange={setTab}
@@ -98,6 +101,7 @@ export function InsightsView() {
         )}
         {tab === "calendar" && <ContentCalendar />}
         {tab === "categories" && <CategoriesView />}
+        {tab === "topics" && <TopicsView />}
       </LandingTabs>
       {picking && <NewPostDialog onClose={() => setPicking(false)} />}
     </div>
@@ -108,12 +112,13 @@ function PostList({
   counts,
   onChanged,
 }: {
-  counts: { draft: number; scheduled: number } | null;
+  counts: { draft: number; scheduled: number; untagged: number } | null;
   onChanged: () => void;
 }) {
   const { user } = useAdminAuth();
   const [filter, setFilter] = useState("all");
   const [area, setArea] = useState("");
+  const [topic, setTopic] = useState("");
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -122,6 +127,7 @@ function PostList({
   const names = useAsync(listNames, [], "names").data ?? {};
   const categories = useAsync(listCategories, [], "categories").data ?? [];
   const areas = useAsync(listAreas, [], "area-options").data ?? [];
+  const topics = useAsync(listTopics, [], "topics").data ?? [];
 
   // Search once they stop typing.
   useEffect(() => {
@@ -132,10 +138,10 @@ function PostList({
     return () => clearTimeout(timer);
   }, [typed]);
 
-  const isFirstView = filter === "all" && !area && !q && page === 1;
+  const isFirstView = filter === "all" && !area && !topic && !q && page === 1;
   const { data, error, loading, reload } = useAsync(
-    () => listPosts({ filter, area, q, page }),
-    [filter, area, q, page],
+    () => listPosts({ filter, area, topic, q, page }),
+    [filter, area, topic, q, page],
     isFirstView ? "posts" : undefined,
   );
 
@@ -174,6 +180,24 @@ function PostList({
             </option>
           ))}
         </select>
+        {topics.length > 0 && (
+          <select
+            value={topic}
+            onChange={(e) => {
+              setTopic(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Topic"
+            className="h-11 rounded-xl border border-[#e4e7ec] bg-white px-3 text-[15px] outline-none focus:border-cobalt/50"
+          >
+            <option value="">Every topic</option>
+            {topics.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="mt-4">
         <Chips
@@ -190,6 +214,9 @@ function PostList({
               value: `category:${c.key}`,
               label: c.name,
             })),
+            ...(counts?.untagged
+              ? [{ value: "untagged", label: withCount("No practice area or topic", counts.untagged) }]
+              : []),
           ]}
           value={filter}
           onChange={changeFilter}

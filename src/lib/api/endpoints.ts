@@ -9,7 +9,7 @@ import { BUILT_IN_STORIES, RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/cs
 import { withAwardOverrides } from "@/lib/award-overrides";
 import {
   InsightCard,
-  BookableLawyer,
+  TopicRef,
   CustomPage,
   InsightCategory,
   InsightDetail,
@@ -124,6 +124,7 @@ export const getInsights = cache(
   async (params: {
     category?: z.infer<typeof InsightCategory>;
     practiceArea?: string;
+    topic?: string;
     sort?: "newest" | "oldest";
     page?: number;
     pageSize?: number;
@@ -140,9 +141,9 @@ export const getInsights = cache(
 );
 
 /** Every insight matching the filters: the API caps pages at 50, so walk them all. */
-export const getAllInsights = cache(async (category?: z.infer<typeof InsightCategory>, practiceArea?: string, sort?: "newest" | "oldest") => {
+export const getAllInsights = cache(async (category?: z.infer<typeof InsightCategory>, practiceArea?: string, sort?: "newest" | "oldest", topic?: string) => {
   const fetchPage = (page: number) =>
-    apiList("/insights", InsightCard, { query: { category, practiceArea, sort, page, pageSize: 50 }, tags: ["insights"] });
+    apiList("/insights", InsightCard, { query: { category, practiceArea, topic, sort, page, pageSize: 50 }, tags: ["insights"] });
   const first = await fetchPage(1);
   const rest = await Promise.all(Array.from({ length: Math.max(0, (first.meta?.totalPages ?? 1) - 1) }, (_, i) => fetchPage(i + 2)));
   return [first, ...rest]
@@ -150,9 +151,20 @@ export const getAllInsights = cache(async (category?: z.infer<typeof InsightCate
     .filter((insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG);
 });
 
+/** The Insights page's topic filter: the topics at least one post has. Empty when there are none, or on any failure. */
+export const getTopicFilters = cache(async () => {
+  try {
+    const { data } = await apiList("/topics", TopicRef, { tags: ["insights"] });
+    return data.map((topic) => ({ value: topic.slug, label: topic.name }));
+  } catch (error) {
+    console.error("[api] Could not load topics", error);
+    return [];
+  }
+});
+
 /** The listing's search filter (A7). `GET /insights` has no search parameter, so the full list is searched here. */
-export async function searchInsights(q: string, params: { category?: string; practiceArea?: string; sort?: "newest" | "oldest"; page: number; pageSize: number }) {
-  const found = (await getAllInsights(params.category, params.practiceArea, params.sort)).filter((i) => matchesInsightSearch(i, q));
+export async function searchInsights(q: string, params: { category?: string; practiceArea?: string; topic?: string; sort?: "newest" | "oldest"; page: number; pageSize: number }) {
+  const found = (await getAllInsights(params.category, params.practiceArea, params.sort, params.topic)).filter((i) => matchesInsightSearch(i, q));
   return {
     data: found.slice((params.page - 1) * params.pageSize, params.page * params.pageSize),
     meta: { page: params.page, pageSize: params.pageSize, total: found.length, totalPages: Math.max(1, Math.ceil(found.length / params.pageSize)) },
@@ -167,12 +179,12 @@ export async function getProfilePublications(person: PersonDetail) {
   return (await getAllInsights()).filter((i) => wanted.has(i.slug));
 }
 
-async function byAuthor(params: { category?: z.infer<typeof InsightCategory>; practiceArea?: string; sort?: "newest" | "oldest"; page?: number; pageSize?: number; author: string }) {
+async function byAuthor(params: { category?: z.infer<typeof InsightCategory>; practiceArea?: string; topic?: string; sort?: "newest" | "oldest"; page?: number; pageSize?: number; author: string }) {
   // The API has no author filter yet: filter the full list here, then paginate the result.
   // Curated attorneys get their hand-picked list; everyone else gets the insights they are the main author of.
   const curated = CURATED_PUBLICATIONS[params.author];
   const wanted = curated ? new Set([...curated.profile, ...curated.more]) : null;
-  const mine = (await getAllInsights(params.category, params.practiceArea, params.sort)).filter((i) =>
+  const mine = (await getAllInsights(params.category, params.practiceArea, params.sort, params.topic)).filter((i) =>
     wanted ? wanted.has(i.slug) : i.author.type === "person" && i.author.person.slug === params.author,
   );
   const pageSize = params.pageSize ?? 9;
@@ -264,16 +276,6 @@ const lookupRedirect = cachedLookup(
   () => ["redirects"],
 );
 export const resolveRedirect = cache((path: string) => lookupRedirect(path).catch(() => null));
-
-/** Lawyers who can be booked through Discuss a Mandate (A13). Empty when none are set up, or on any failure. */
-export const getBookableLawyers = cache(() =>
-  apiList("/bookings/lawyers", BookableLawyer, { tags: ["bookings"] })
-    .then((r) => r.data)
-    .catch((error) => {
-      console.error("[api] Could not load bookable lawyers", error);
-      return [];
-    }),
-);
 
 function orNull(error: unknown): null {
   if (error instanceof ApiNotFoundError) return null;
