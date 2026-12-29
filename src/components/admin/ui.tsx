@@ -46,12 +46,21 @@ export function useAsync<T>(load: () => Promise<T>, deps: React.DependencyList, 
   return { data, setData, error, loading, reload };
 }
 
+const TECHNICAL = /unrecognized key|invalid_type|invalid_union|expected .+ received|ZodError|Cannot read prop|undefined is not|null is not/i;
+
 export function errorText(err: unknown) {
   if (err instanceof NotConnectedError) return err.message;
   if (err instanceof AdminApiError && err.status === 403) return "Your role can't open this.";
+  if (err instanceof AdminApiError && err.status === 429)
+    return "Too many requests in a short time. Wait a minute, then try again.";
+  if (err instanceof AdminApiError && err.status >= 500)
+    return "The server had a problem, so nothing was saved. Try again in a minute.";
   if (err instanceof AdminApiError) {
     // "Check the form" isn't enough to fix it: say which part and why.
     const [first] = err.details;
+    const text = first?.message || err.message;
+    // Messages meant for developers ("unrecognized key (systemPages)") help nobody here.
+    if (TECHNICAL.test(text)) return "The server didn't accept this, so nothing was saved. Tell the developers what you were changing.";
     if (first?.message) return first.path ? `${first.message} (${first.path})` : first.message;
     return err.message;
   }
@@ -154,7 +163,8 @@ export function Button({
         "inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-medium transition-colors disabled:opacity-50",
         variant === "primary" && "bg-action text-white hover:bg-action-hover",
         variant === "secondary" && "border border-[#e4e7ec] bg-white text-ink hover:border-[#c9d0da] hover:bg-[#f9fafb]",
-        variant === "ghost" && "text-stone hover:text-ink",
+        // A ghost button given its own colour (a quiet red Delete) keeps it: cn() doesn't drop the grey otherwise.
+        variant === "ghost" && !/\btext-danger\b/.test(className ?? "") && "text-stone hover:text-ink",
         variant === "danger" && "bg-danger text-white",
         className,
       )}
@@ -421,7 +431,10 @@ export function fmtReceived(iso: string) {
 /** "Today", "Yesterday", "3 days ago", "Last week", "2 weeks ago". */
 export function fmtAgo(iso: string | null) {
   if (!iso) return "Never";
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  const time = new Date(iso).getTime();
+  // No real date (missing, or the 1970 stand-in for one): say nothing rather than "2973 weeks ago".
+  if (!(time > 0)) return "—";
+  const days = Math.floor((Date.now() - time) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;

@@ -426,9 +426,12 @@ function toPage(kind: ContentKind, doc: LiveDoc): SitePage {
 
   if (isPerson) {
     const role = ROLES.find(([key]) => key === doc.role);
+    const photo = typeof doc.photo === "string" ? refs[doc.photo]?.url : undefined;
     page.meta = {
       group: role?.[2] ?? "Associates",
       title: String(doc.jobTitle || role?.[1] || ""),
+      // The list shows the portrait, not initials, when there is one.
+      ...(photo ? { photo } : {}),
     };
   } else {
     const posts = Number(doc.taggedPosts ?? 0);
@@ -470,9 +473,11 @@ export function contentKind(id: string): LiveKind {
 // --- Lists -------------------------------------------------------------------------------------------------
 
 export async function listLiveContent(kind: ContentKind) {
-  const [docs, areas] = await Promise.all([
+  const [docs, areas, people] = await Promise.all([
     listAll<LiveDoc>(API_PATH[kind]),
     kind === "person" ? listAreas() : [],
+    // The list of practice areas doesn't carry the key contacts' names, so they're looked up here.
+    kind === "practice-area" ? listAll<LiveDoc>(API_PATH.person).catch(() => []) : [],
   ]);
   return docs.map((doc) => {
     const page = toPage(kind, doc);
@@ -481,6 +486,12 @@ export async function listLiveContent(kind: ContentKind) {
         .map((id) => areas.find((area) => area.id === id)?.title)
         .filter(Boolean);
       page.meta = { ...page.meta, areas: names.join(", ") };
+    } else if (!page.meta?.contacts) {
+      const names = ((doc.keyContacts as string[]) ?? [])
+        .map((id) => people.find((person) => person.id === id))
+        .filter((person): person is LiveDoc => !!person)
+        .map(displayName);
+      page.meta = { ...page.meta, contacts: names.join(", ") };
     }
     return page;
   });

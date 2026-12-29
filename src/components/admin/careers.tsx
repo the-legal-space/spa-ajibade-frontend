@@ -332,6 +332,18 @@ function RoleDialog({
               Delete role
             </Button>
           )}
+          <Button variant="ghost" className={job ? undefined : "mr-auto"} onClick={onClose}>
+            Close
+          </Button>
+          {/* A role already on the website is changed with Save changes; a draft would take it down. */}
+          {!(job && status === "open") && (
+            <Button
+              disabled={busy}
+              onClick={() => save("draft", "Saved as a draft. It's not on the website.")}
+            >
+              Save draft
+            </Button>
+          )}
           <Button
             variant="primary"
             disabled={busy || datePassed}

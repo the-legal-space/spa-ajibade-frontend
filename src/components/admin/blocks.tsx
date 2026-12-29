@@ -932,6 +932,11 @@ export function AnnouncementEditor() {
   useEffect(() => setA(data ?? null), [data]);
   const dirty = JSON.stringify(a) !== JSON.stringify(data);
   const invalid = a && a.enabled && a.ends <= a.starts;
+  // The bar is on for visitors now. Saving a draft would switch it off, so that button is only for a bar that's off.
+  const live = !!data?.enabled;
+  const turningOff = live && !!a && !a.enabled;
+  const later = !!a?.starts && new Date(a.starts).getTime() > Date.now();
+  const verb = later ? "Schedule" : "Publish";
 
   async function save(next: Announcement, msg: string) {
     try {
@@ -955,25 +960,33 @@ export function AnnouncementEditor() {
                 Discard
               </Button>
             )}
-            <Button
-              disabled={!dirty || !a}
-              onClick={() =>
-                a &&
-                save(
-                  { ...a, enabled: false },
-                  "Draft saved. The bar stays off.",
-                )
-              }
-            >
-              Save draft
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!a?.enabled || !!invalid || !a.text.trim()}
-              onClick={() => setConfirm(true)}
-            >
-              Schedule
-            </Button>
+            {!live && (
+              <Button
+                disabled={!dirty || !a}
+                onClick={() =>
+                  a &&
+                  save(
+                    { ...a, enabled: false },
+                    "Draft saved. The bar stays off.",
+                  )
+                }
+              >
+                Save draft
+              </Button>
+            )}
+            {turningOff ? (
+              <Button variant="primary" onClick={() => setConfirm(true)}>
+                Turn off
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={!a?.enabled || !!invalid || !a.text.trim()}
+                onClick={() => setConfirm(true)}
+              >
+                {verb}
+              </Button>
+            )}
           </>
         }
       />
@@ -1110,20 +1123,36 @@ export function AnnouncementEditor() {
           </div>
         </div>
       )}
-      {confirm && a && (
+      {confirm && a && turningOff && (
         <ConfirmPublish
-          title="Schedule the announcement bar?"
-          text="It appears on every page at the start time and hides itself at the end."
+          title="Turn off the announcement bar?"
+          text="Visitors stop seeing it. The text and dates are kept for next time."
+          changes={[["Shows", "Off"]]}
+          action="Turn off"
+          onClose={() => setConfirm(false)}
+          onConfirm={() => save(a, "The bar is off. Visitors no longer see it.")}
+        />
+      )}
+      {confirm && a && !turningOff && (
+        <ConfirmPublish
+          title={`${verb} the announcement bar?`}
+          text={
+            later
+              ? "It appears on every page at the start time and hides itself at the end."
+              : "It appears on every page now and hides itself at the end."
+          }
           changes={[
             ["Shows", `${fmtWhen(a.starts)} → ${fmtWhen(a.ends)}`],
             ["Text", a.text],
           ]}
-          action="Schedule"
+          action={verb}
           onClose={() => setConfirm(false)}
           onConfirm={() =>
             save(
               a,
-              `Scheduled: shows from ${fmtWhen(a.starts)} and hides itself on ${fmtWhen(a.ends)}.`,
+              later
+                ? `Scheduled: shows from ${fmtWhen(a.starts)} and hides itself on ${fmtWhen(a.ends)}.`
+                : `The bar is live. It hides itself on ${fmtWhen(a.ends)}.`,
             )
           }
         />

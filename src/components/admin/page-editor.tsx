@@ -196,11 +196,14 @@ export function PageEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const [toast, showToast] = useToast();
   const [busy, setBusy] = useState(false);
+  // Just saved or published: nothing is unsaved while the page reloads, so leaving shouldn't warn.
+  const [settling, setSettling] = useState(false);
 
   useEffect(() => {
     if (!data) return;
     setPage(data);
     setSections(structuredClone(data.sections));
+    setSettling(false);
   }, [data]);
 
   const dirty = useMemo(
@@ -210,7 +213,7 @@ export function PageEditor({
   const listed = sections
     .map((section, index) => ({ section, index }))
     .filter(({ section }) => !page || !hiddenWhileEmpty(page.id, section));
-  useLeaveGuard(dirty);
+  useLeaveGuard(dirty && !settling);
   // The top bar's trail ends with this page, and its section is the way back.
   useTrailTitle(page?.title);
 
@@ -236,6 +239,7 @@ export function PageEditor({
   const editing = open && sections.find((s) => s.id === open.id);
 
   function finish(message: string) {
+    setSettling(true);
     setOpen(null);
     setDialog(null);
     setProblem(null);

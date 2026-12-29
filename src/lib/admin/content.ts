@@ -109,7 +109,7 @@ const CHATS: Chat[] = [
   {
     id: "c2",
     firstQuestion: "Where is your Abuja office?",
-    startedOn: "/our-people/",
+    startedOn: "/people/",
     at: daysAgo(0, 9, 2),
     result: "answered",
     handedOver: false,
@@ -588,16 +588,16 @@ const sub = (label: string, href: string): MenuItem => ({
 let MENU: MenuItem[] = [
   sub("Home", "/"),
   {
-    ...sub("About Us", "/about-us/"),
+    ...sub("About Us", "/about/"),
     children: [
-      sub("Who We Are", "/about-us/#"),
-      sub("Our Story", "/about-us/#"),
-      sub("Mission and Values", "/about-us/#"),
-      sub("Recognition", "/about-us/#"),
+      sub("Who We Are", "/about#"),
+      sub("Our Story", "/about#"),
+      sub("Mission and Values", "/about#"),
+      sub("Recognition", "/about#"),
     ],
   },
   sub("Practice Areas", "/practice-areas/"),
-  sub("Our People", "/our-people/"),
+  sub("Our People", "/people/"),
   {
     ...sub("Insights & News", "/insights/"),
     children: [
@@ -777,7 +777,7 @@ let REDIRECTS: Redirect[] = [
   {
     id: "r3",
     from: "/our-team/",
-    to: "/our-people/",
+    to: "/people/",
     hits: 1288,
     addedAt: daysAgo(60),
   },

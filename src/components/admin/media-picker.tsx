@@ -221,7 +221,8 @@ export function MediaRow({
       kind={kind}
       onClose={() => setPicking(false)}
       onPick={(file) => {
-        onChange({ id: file.id, name: file.name, url: file.url });
+        // A PDF has no picture, so its address is the file itself.
+        onChange({ id: file.id, name: file.name, url: file.kind === "pdf" ? (file.file ?? file.url) : file.url });
         setPicking(false);
       }}
     />

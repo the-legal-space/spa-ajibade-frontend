@@ -146,24 +146,53 @@ async function send(
   return fetch(url(path, query), { ...rest, headers, credentials: "include" });
 }
 
-/** Exchanges the refresh cookie for a new access token. Concurrent callers share one request. */
+/** Why the last refresh gave no session: the server said no, or it was busy or couldn't be reached. */
+let refreshProblem: "refused" | "unreachable" | null = null;
+export const lastRefreshProblem = () => refreshProblem;
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Exchanges the refresh cookie for a new access token. Concurrent callers share one request.
+ *
+ * A busy or waking server (429 Too Many Requests, a 5xx, or no answer within 15 seconds) gets two more tries
+ * before giving up, so a few quick reloads or a slow start don't sign anyone out. Only a real refusal ends
+ * the session.
+ */
 export function refreshSession(): Promise<LoginResult | null> {
   if (DEMO) return demoDelay().then(() => demoSession);
   refreshing ??= (async () => {
     try {
-      const res = await fetch(url("/admin/auth/refresh"), {
-        method: "POST",
-        credentials: "include",
-      });
-      if (!res.ok) {
-        accessToken = null;
-        return null;
+      for (let attempt = 0; ; attempt++) {
+        let res: Response | null = null;
+        try {
+          res = await fetch(url("/admin/auth/refresh"), {
+            method: "POST",
+            credentials: "include",
+            signal: AbortSignal.timeout(15_000),
+          });
+        } catch {
+          res = null;
+        }
+        if (res?.ok) {
+          const { data } = (await res.json()) as { data: LoginResult };
+          accessToken = data.accessToken;
+          refreshProblem = null;
+          return { ...data, user: normalizeUser(data.user) };
+        }
+        const busy = !res || res.status === 429 || res.status >= 500;
+        if (!busy) {
+          accessToken = null;
+          refreshProblem = "refused";
+          return null;
+        }
+        if (attempt >= 2) {
+          refreshProblem = "unreachable";
+          return null;
+        }
+        const retryAfter = Number(res?.headers.get("Retry-After"));
+        await pause(retryAfter > 0 ? Math.min(retryAfter * 1000, 10_000) : 2_000 * (attempt + 1));
       }
-      const { data } = (await res.json()) as { data: LoginResult };
-      accessToken = data.accessToken;
-      return { ...data, user: normalizeUser(data.user) };
-    } catch {
-      return null;
     } finally {
       refreshing = null;
     }
@@ -196,6 +225,8 @@ async function sendWithRefresh(
   let res = await send(path, init);
   if (res.status === 401) {
     const renewed = await refreshSession();
+    // The server was busy or down: report the error, but keep the session so the next try can still work.
+    if (!renewed && lastRefreshProblem() === "unreachable") throw await toError(res);
     if (!renewed) {
       clearAdminCache();
       listeners.forEach((fn) => fn(null));

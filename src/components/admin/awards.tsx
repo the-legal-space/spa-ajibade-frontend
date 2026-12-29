@@ -16,6 +16,7 @@ import {
   type AwardDoc,
 } from "@/lib/admin/awards";
 import {
+  fieldText,
   readFields,
   refsFrom,
   writeFields,
@@ -338,6 +339,16 @@ function AwardEditorDialog({
   const [fields, setFields] = useState<SectionField[]>(() =>
     readFields(AWARD_FIELDS, award, refsFrom(award._expanded)),
   );
+  // The fields as opened, so the publish box can list only what changed.
+  const [before] = useState<SectionField[]>(() =>
+    readFields(AWARD_FIELDS, award, refsFrom(award._expanded)),
+  );
+  const changes = fields
+    .filter((f) => {
+      const was = before.find((b) => b.key === f.key);
+      return !was || fieldText(was) !== fieldText(f);
+    })
+    .map((f): [string, string] => [f.label, fieldText(f).slice(0, 120) || "(empty)"]);
   const [publishing, setPublishing] = useState(false);
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -449,11 +460,12 @@ function AwardEditorDialog({
           <History className="size-4" aria-hidden /> Version history
         </Button>
         <Button
-          variant="danger"
+          variant="ghost"
+          className="text-danger hover:text-danger"
           disabled={busy || !canPublish}
           onClick={remove}
         >
-          <Trash2 className="size-4" aria-hidden /> Delete
+          <Trash2 className="size-4" aria-hidden /> Delete award
         </Button>
       </div>
       <div className="mt-5">
@@ -468,7 +480,7 @@ function AwardEditorDialog({
       {publishing && (
         <PublishDialog
           title={`Publish ${draft.title}?`}
-          changes={[]}
+          changes={changes}
           issues={validation ? [validation] : []}
           onClose={() => setPublishing(false)}
           onConfirm={publish}

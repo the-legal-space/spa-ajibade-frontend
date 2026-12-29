@@ -153,7 +153,7 @@ function aboutPage(): SitePage {
     id: "about",
     kind: "page",
     title: "About Us",
-    path: "/about-us/",
+    path: "/about/",
     status: "live",
     publishedAt: daysAgo(2),
     publishedBy: "BDM",
@@ -229,7 +229,7 @@ function personPage(id: string, name: string, group: PersonGroup, title: string,
     ...simplePage(
       id,
       name,
-      `/our-people/${id}/`,
+      `/people/${id}/`,
       [
         sec("Header", "Role label, name with post-nominals and portrait", "profile", [f("role", "Role label", title), f("name", "Name with post-nominals", name), f("group", "Group", group), f("portrait", "Portrait", PORTRAITS.has(id) ? `portrait-${id}.jpg · 1200 × 1500` : "", "image", { hint: "Portraits use the firm's backdrop, shoulders up, 4:5.", src: PORTRAITS.has(id) ? `/figma/people/${id}.jpg` : undefined }), f("home", "Show in Our People on Home", "no")]),
         sec("Practice and contact", "Practice areas, email and LinkedIn", "contacts", [f("areas", "Practice areas", areas), f("email", "Email", `${id.split("-")[0]}@spaajibade.com`), f("linkedin", "LinkedIn", "")]),
@@ -283,7 +283,7 @@ let PAGES: SitePage[] = [
   ...PRACTICE_AREAS.map(([id, t, c, n]) => practicePage(id, t, c, n)),
   ...PEOPLE.map(([id, n, g, t, a]) => personPage(id, n, g, t, a)),
   simplePage("practice-landing", "Practice Areas", "/practice-areas/", [sec("Hero", "“Our Practice Areas”", "hero", [f("headline", "Headline", "Our Practice Areas"), f("intro", "Intro", "Over twenty areas of law.", "long")]), sec("Areas grid", "9 areas, in this order", "grid", [], { automatic: true }), closing()], "All practice areas."),
-  simplePage("people-landing", "Our People", "/our-people/", [sec("Hero", "“The People Behind The Practice”", "hero", [f("headline", "Headline", "The People Behind The Practice")]), sec("People grid", "Grouped: Management, Partners, Associates, Consultants", "grid", [], { automatic: true }), closing()], "Our lawyers."),
+  simplePage("people-landing", "Our People", "/people/", [sec("Hero", "“The People Behind The Practice”", "hero", [f("headline", "Headline", "The People Behind The Practice")]), sec("People grid", "Grouped: Management, Partners, Associates, Consultants", "grid", [], { automatic: true }), closing()], "Our lawyers."),
   simplePage("insights-landing", "Insights & News", "/insights/", [sec("Hero", "“Insights & News”", "hero", [f("headline", "Headline", "Insights & News")]), sec("Featured", "The newest post, large", "split", [], { automatic: true }), sec("All posts", "Filterable list", "grid", [], { automatic: true }), sec("Newsletter signup", "From the Newsletter signup block", "cta", [], { shared: "newsletter" })], "Insights, news and events."),
   simplePage("careers-landing", "Careers", "/careers/", [sec("Hero", "“Build Your Career With Us”", "hero", [f("headline", "Headline", "Build Your Career With Us"), f("intro", "Intro", "We hire graduates, NYSC members and experienced lawyers.", "long")]), sec("Openings", "Open roles, from Openings", "list", [], { automatic: true }), sec("Life at the firm", "Photos and quotes", "grid", [f("quotes", "Quotes", "“I learned more in a year than in law school.”", "list")])], "Careers at the firm."),
 ];
