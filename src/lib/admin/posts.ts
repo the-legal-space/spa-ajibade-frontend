@@ -651,7 +651,13 @@ export function suggestSummary(post: Pick<Post, "title" | "body">) {
     .map((text) => text.replace(/\s+/g, " ").trim());
   const first = paragraphs.find((text) => text.length > 40) ?? "";
   if (first.length <= 200) return first;
-  return `${first.slice(0, 200).replace(/\s+\S*$/, "")}…`;
+  return `${first.slice(0, 200).replace(/\s+\S*$/, "")}.`;
+}
+
+const TEMPLATE_PLACEHOLDER = "[Opening paragraph:";
+
+export function hasTemplateBody(post: Pick<Post, "body">) {
+  return (post.body ?? "").includes(TEMPLATE_PLACEHOLDER);
 }
 
 // --- Demo records ------------------------------------------------------------------------------------------

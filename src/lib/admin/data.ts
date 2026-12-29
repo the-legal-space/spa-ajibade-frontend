@@ -263,10 +263,11 @@ export function addMediaFolder(name: string) {
 }
 
 /** Uploads one file. Its name becomes the alt text, to be improved in the library. */
-export function addMedia(file: File, folder: string | null) {
-  if (!DEMO) return addLiveMedia(file, folder);
+export function addMedia(file: File, folder: string | null, name?: string) {
+  if (!DEMO) return addLiveMedia(file, folder, name);
   return demo("Media", () => {
     const url = URL.createObjectURL(file);
+    const label = name?.trim() || fileTitle(file.name);
     const added: MediaItem = {
       id: demoId(),
       name: file.name,
@@ -275,7 +276,7 @@ export function addMedia(file: File, folder: string | null) {
       bytes: file.size,
       url: file.type.startsWith("image/") ? url : null,
       file: url,
-      alt: fileTitle(file.name),
+      alt: label,
       usedBy: [],
       uploadedAt: new Date().toISOString(),
     };
