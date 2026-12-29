@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import {
   addMedia,
   addMediaFolder,
+  fileTitle,
   fixBrokenLink,
   listBrokenLinks,
   listMedia,
@@ -43,6 +44,58 @@ type Tab = "library" | "unused" | "broken";
 type Filter = "all" | "image" | "pdf" | "video" | "noAlt" | "untagged";
 const KIND_LABEL = { image: "Image", pdf: "PDF", video: "Video" } as const;
 
+function UploadNamesDialog({
+  items,
+  folder,
+  busy,
+  onChange,
+  onClose,
+  onConfirm,
+}: {
+  items: { file: File; name: string }[];
+  folder: string | null;
+  busy: boolean;
+  onChange: (items: { file: File; name: string }[]) => void;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      title={`Upload ${items.length} ${items.length === 1 ? "file" : "files"}`}
+      onClose={busy ? () => undefined : onClose}
+      wide
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={busy || items.some((i) => !i.name.trim())} onClick={onConfirm}>
+            Upload
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-stone">
+        Set a clear name for each file. This is used as its alt/title{folder ? ` in “${folder}”` : ""}.
+      </p>
+      <ul className="mt-4 space-y-3">
+        {items.map((item, index) => (
+          <li key={`${item.file.name}-${index}`} className="rounded-xl border border-[#e4e7ec] p-3">
+            <p className="truncate text-xs text-stone" title={item.file.name}>File: {item.file.name}</p>
+            <label className="mt-2 block">
+              <span className="mb-1 block text-sm font-medium">Name / alt text</span>
+              <input
+                value={item.name}
+                onChange={(e) => onChange(items.map((it, i) => (i === index ? { ...it, name: e.target.value } : it)))}
+                className={inputClass}
+                placeholder="Describe this file"
+              />
+            </label>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}
+
 function matches(file: MediaItem, filter: Filter) {
   if (filter === "all") return true;
   if (filter === "noAlt") return file.kind !== "pdf" && !file.alt;
@@ -63,6 +116,7 @@ export function MediaView() {
   const [picked, setPicked] = useState<string[]>([]);
   const [addingFolder, setAddingFolder] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ file: File; name: string }[] | null>(null);
   const [failed, setFailed] = useState<{ name: string; message: string }[]>([]);
   const [toast, showToast] = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -76,27 +130,33 @@ export function MediaView() {
     .filter((f) => matches(f, filter))
     .filter((f) => !needle || [f.name, f.alt, ...(f.tags ?? [])].some((text) => text.toLowerCase().includes(needle)));
 
-  // One bad file doesn't stop the rest: what failed is listed with the reason.
-  async function upload(list: FileList | null) {
+  function choose(list: FileList | null) {
     if (!list?.length) return;
-    const chosen = Array.from(list);
+    setPending(Array.from(list).map((file) => ({ file, name: fileTitle(file.name) })));
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  // One bad file doesn't stop the rest: what failed is listed with the reason.
+  async function upload() {
+    if (!pending?.length) return;
+    const chosen = pending;
+    setPending(null);
     const added: MediaItem[] = [];
     const problems: typeof failed = [];
-    for (const [i, file] of chosen.entries()) {
-      setUploading(`Uploading ${i + 1} of ${chosen.length}…`);
+    for (const [i, item] of chosen.entries()) {
+      setUploading(`Uploading ${i + 1} of ${chosen.length}...`);
       try {
-        added.unshift(await addMedia(file, folder === "all" ? null : folder));
+        added.unshift(await addMedia(item.file, folder === "all" ? null : folder, item.name));
       } catch (err) {
-        problems.push({ name: file.name, message: errorText(err) });
+        problems.push({ name: item.file.name, message: errorText(err) });
       }
     }
     setUploading(null);
     setFailed(problems);
-    if (fileInput.current) fileInput.current.value = "";
     if (!added.length) return;
     setData([...added, ...files]);
     void folders.reload();
-    showToast(`Added ${added.length} ${added.length === 1 ? "file" : "files"}${folder === "all" ? "" : ` to ${folder}`}. Check the alt text on each picture.`);
+    showToast(`Added ${added.length} ${added.length === 1 ? "file" : "files"}${folder === "all" ? "" : ` to ${folder}`}.`);
   }
 
   async function trash(ids: string[]) {
@@ -125,7 +185,17 @@ export function MediaView() {
           </Button>
         }
       />
-      <input ref={fileInput} type="file" multiple accept="image/*,application/pdf,video/mp4" className="hidden" onChange={(e) => upload(e.target.files)} />
+      <input ref={fileInput} type="file" multiple accept="image/*,application/pdf,video/mp4" className="hidden" onChange={(e) => choose(e.target.files)} />
+      {pending && (
+        <UploadNamesDialog
+          items={pending}
+          folder={folder === "all" ? null : folder}
+          busy={!!uploading}
+          onChange={setPending}
+          onClose={() => setPending(null)}
+          onConfirm={upload}
+        />
+      )}
       {failed.length > 0 && (
         <div className="mt-5 rounded-xl border border-danger/20 bg-danger/5 p-4 text-sm" role="alert">
           <div className="flex justify-between gap-4">

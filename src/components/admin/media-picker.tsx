@@ -82,13 +82,21 @@ export function MediaPickDialog({
 
   async function upload(file: File | undefined) {
     if (!file) return;
+    const suggested = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+    const entered = window.prompt("Name for this file (used as alt text):", suggested);
+    if (entered === null) {
+      if (input.current) input.current.value = "";
+      return;
+    }
     setUploading(true);
     setProblem(null);
     try {
-      onPick(await addMedia(file, null));
+      onPick(await addMedia(file, null, entered));
     } catch (err) {
       setProblem(errorText(err));
       setUploading(false);
+    } finally {
+      if (input.current) input.current.value = "";
     }
   }
 

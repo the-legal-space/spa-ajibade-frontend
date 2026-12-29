@@ -88,14 +88,15 @@ type BulkResult = { media: ApiMedia | null; error: { message: string } | null };
  * Uploads one file. The bulk endpoint gives every picture in a batch the same alt text, so images and PDFs go
  * one at a time with their own; videos are only taken by the bulk one.
  */
-export async function addLiveMedia(file: File, folder: string | null) {
+export async function addLiveMedia(file: File, folder: string | null, name?: string) {
   const form = new FormData();
   const id = await folderId(folder);
   if (id) form.append("folder", id);
+  const label = name?.trim() || fileTitle(file.name);
 
   if (file.type.startsWith("video/")) {
     form.append("files", file);
-    form.append("alt", fileTitle(file.name));
+    form.append("alt", label);
     const { data } = await adminJson<{ data: BulkResult[] }>(
       "/admin/media/bulk",
       { method: "POST", body: form },
@@ -110,7 +111,7 @@ export async function addLiveMedia(file: File, folder: string | null) {
   const isPdf = file.type === "application/pdf";
   form.append("file", file);
   form.append("kind", isPdf ? "document" : "image");
-  form.append(isPdf ? "title" : "alt", fileTitle(file.name));
+  form.append(isPdf ? "title" : "alt", label);
   const { data } = await adminJson<{ data: ApiMedia }>("/admin/media", {
     method: "POST",
     body: form,

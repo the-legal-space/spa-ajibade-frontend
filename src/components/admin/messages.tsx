@@ -1,9 +1,10 @@
 "use client";
 
-import { useTrailTitle } from "@/components/admin/trail";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { CheckCircle2, CornerUpLeft, Forward, Mail, Phone, RotateCcw } from "lucide-react";
+import { ChevronLeft, CheckCircle2, CornerUpLeft, Forward, Inbox, Mail, Phone, RotateCcw } from "lucide-react";
+import { useTrailTitle } from "@/components/admin/trail";
 import { cn } from "@/lib/utils";
 import {
   MESSAGE_STATUS_LABEL,
@@ -18,18 +19,14 @@ import {
 } from "@/lib/admin/data";
 import {
   Button,
-  Chips,
   CountChip,
   CheckRow,
   Dialog,
-  EmptyRow,
   Field,
   LoadState,
   PageHeader,
-  RowLink,
   SearchBox,
   StatusPill,
-  Table,
   errorText,
   fmtReceived,
   textareaClass,
@@ -48,11 +45,39 @@ const initialsOf = (name: string) =>
     .filter((_, i, all) => i === 0 || i === all.length - 1)
     .join("")
     .toUpperCase();
-const messageHref = (m: FirmMessage) => `/admin/messages/view/?id=${encodeURIComponent(m.id)}`;
+/** Opens a message beside the list (on a phone, in place of the list). */
+const openHref = (m: FirmMessage) => `/admin/messages/?id=${encodeURIComponent(m.id)}`;
 
-/** Inbox › Messages: what people send through "Message the firm". */
+const FILTERS: { value: "all" | MessageStatus; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "new", label: "New" },
+  { value: "replied", label: "Replied" },
+  { value: "forwarded", label: "Forwarded" },
+  { value: "handled", label: "Handled" },
+];
+
+function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full bg-cobalt-50 font-semibold text-cobalt",
+        size === "lg" ? "size-11 text-sm" : "size-9 text-xs",
+      )}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+/**
+ * Inbox › Messages: what people send through "Message the firm". The list sits on the left and the open message
+ * on the right; on a phone the open message takes the whole screen, with a way back to the list. The old
+ * /admin/messages/view/?id= links (notifications, search) open the same screen.
+ */
 export function MessagesView() {
-  const { data, error, loading, reload } = useAsync(listMessages, [], "messages");
+  const openId = useSearchParams().get("id") ?? "";
+  const { data, setData, error, loading, reload } = useAsync(listMessages, [], "messages");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | MessageStatus>("all");
   const messages = data ?? [];
@@ -62,57 +87,113 @@ export function MessagesView() {
     .filter((m) => status === "all" || m.status === status)
     .filter((m) => !needle || [m.name, m.email, m.subject, m.body].some((v) => v.toLowerCase().includes(needle)));
 
+  // A reply, forward or "handled" on the open message updates its row too.
+  const changed = (updated: FirmMessage) => setData((list) => list && list.map((m) => (m.id === updated.id ? updated : m)));
+
   return (
     <div>
-      <PageHeader title="Messages" chip={data && <CountChip tone="blue">{fresh} new</CountChip>} meta="From “Message the firm” in the FAQs" />
-      <div className="mt-4">
-        <SearchBox value={q} onChange={setQ} placeholder="Search by name, email or message" />
-      </div>
-      <div className="mt-4">
-        <Chips
-          value={status}
-          onChange={setStatus}
-          options={[
-            { value: "all", label: "All" },
-            { value: "new", label: `New (${fresh})` },
-            { value: "replied", label: "Replied" },
-            { value: "forwarded", label: "Forwarded" },
-            { value: "handled", label: "Handled" },
-          ]}
+      <div className={cn(openId && "hidden lg:block")}>
+        <PageHeader
+          title="Messages"
+          chip={data && <CountChip tone="blue">{fresh} new</CountChip>}
+          meta="From “Message the firm” on the website. New messages go to the Lagos office."
         />
       </div>
-      <LoadState loading={loading} error={error} onRetry={reload} label="messages" />
-      {data && (
-        <div className="mt-4">
-          <Table head={["From", "Message", "Office", "Received", "Status"]}>
-            {rows.map((m) => (
-              <RowLink
-                key={m.id}
-                href={messageHref(m)}
-                cells={[
-                  m.name,
-                  <span key="m" className="block max-w-[320px]">
-                    <span className="font-semibold">{m.subject}</span>{" "}
-                    <span className="text-stone">{m.body}</span>
-                  </span>,
-                  <span key="o" className="text-stone">{m.office}</span>,
-                  <span key="r" className="whitespace-nowrap text-stone">{fmtReceived(m.receivedAt)}</span>,
-                  <Pill key="s" status={m.status} />,
-                ]}
-              />
-            ))}
-            {!rows.length && <EmptyRow colSpan={5}>No messages match.</EmptyRow>}
-          </Table>
-        </div>
-      )}
-      <p className="mt-4 text-center text-sm text-stone">Messages go to the Lagos office by default. Forward one to Abuja or Ibadan when it belongs there.</p>
+
+      <div className="mt-4 lg:grid lg:grid-cols-[400px_minmax(0,1fr)] lg:items-start lg:gap-4">
+        {/* The list */}
+        <section aria-label="Messages" className={cn("overflow-hidden rounded-2xl border border-[#eceef2] bg-white", openId && "hidden lg:block")}>
+          <div className="space-y-3 border-b border-[#f0f2f5] p-4">
+            <SearchBox value={q} onChange={setQ} placeholder="Search messages" />
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Show">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  aria-pressed={status === f.value}
+                  onClick={() => setStatus(f.value)}
+                  className={cn(
+                    "h-8 rounded-full px-2.5 text-[13px] font-medium transition-colors",
+                    status === f.value ? "bg-cobalt text-white" : "bg-[#f2f4f7] text-[#475467] hover:bg-[#e4e7ec] hover:text-ink",
+                  )}
+                >
+                  {f.label}
+                  {f.value === "new" && fresh > 0 && <span className="ml-1 opacity-80">{fresh}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <LoadState loading={loading} error={error} onRetry={reload} label="messages" />
+          {data && (
+            <ul className="divide-y divide-[#f0f2f5] lg:max-h-[calc(100dvh-280px)] lg:overflow-y-auto">
+              {rows.map((m) => {
+                const open = m.id === openId;
+                const unread = m.status === "new";
+                return (
+                  <li key={m.id}>
+                    <Link
+                      href={openHref(m)}
+                      scroll={false}
+                      aria-current={open ? "true" : undefined}
+                      className={cn(
+                        "relative flex gap-3 p-4 transition-colors",
+                        open ? "bg-cobalt-25" : "hover:bg-[#f9fafb]",
+                      )}
+                    >
+                      {open && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-cobalt" />}
+                      <Avatar name={m.name} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className={cn("truncate text-[14.5px]", unread ? "font-semibold" : "font-medium")}>{m.name}</span>
+                          <span className="shrink-0 text-xs text-stone">{fmtReceived(m.receivedAt)}</span>
+                        </span>
+                        <span className={cn("mt-0.5 block truncate text-[14px]", unread ? "font-semibold text-ink" : "text-[#344054]")}>{m.subject}</span>
+                        <span className="mt-0.5 block truncate text-[13px] text-stone">{m.body}</span>
+                        <span className="mt-2 flex items-center gap-2 text-xs text-stone">
+                          {unread ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-cobalt">
+                              <span aria-hidden className="size-2 rounded-full bg-cobalt" /> New
+                            </span>
+                          ) : (
+                            <Pill status={m.status} />
+                          )}
+                          <span>{m.office} office</span>
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+              {!rows.length && <li className="p-8 text-center text-sm text-stone">{messages.length ? "No messages match." : "No messages yet."}</li>}
+            </ul>
+          )}
+        </section>
+
+        {/* The open message */}
+        <section aria-label="Open message" className={cn("min-w-0 lg:sticky lg:top-[84px]", !openId && "hidden lg:block")}>
+          {openId ? (
+            <Reader key={openId} id={openId} onChange={changed} />
+          ) : (
+            <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#e4e7ec] bg-white p-4 text-center">
+              <span className="flex size-12 items-center justify-center rounded-xl bg-cobalt-50 text-cobalt">
+                <Inbox className="size-[22px]" strokeWidth={1.7} aria-hidden />
+              </span>
+              <p className="mt-3 text-[15px] font-medium">Choose a message to read it</p>
+              <p className="mt-1 text-sm text-stone">{fresh ? `${fresh} new message${fresh === 1 ? "" : "s"} waiting.` : "You're all caught up."}</p>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
 
-/** One message, with Reply, Forward to another office, and Mark handled. */
-export function MessageDetail() {
-  const id = useSearchParams().get("id") ?? "";
+/** The /admin/messages/view/?id= route, kept so older links still work. */
+export const MessageDetail = MessagesView;
+
+/** One message, with Reply, Forward to another office, and Mark as handled. */
+function Reader({ id, onChange }: { id: string; onChange: (m: FirmMessage) => void }) {
   const { data: message, setData, error, loading, reload } = useAsync(() => getMessage(id), [id]);
   useTrailTitle(message?.subject);
   const [dialog, setDialog] = useState<"reply" | "forward" | null>(null);
@@ -124,7 +205,9 @@ export function MessageDetail() {
   async function apply(change: MessageChange, done: string) {
     setBusy(true);
     try {
-      setData(await updateMessage(id, change));
+      const updated = await updateMessage(id, change);
+      setData(updated);
+      onChange(updated);
       setDialog(null);
       if (change.type === "reply") setReply(null);
       showToast(done);
@@ -135,110 +218,127 @@ export function MessageDetail() {
     }
   }
 
+  const back = (
+    <Link href="/admin/messages/" scroll={false} className="inline-flex items-center gap-1 text-sm text-stone hover:text-ink lg:hidden">
+      <ChevronLeft className="size-4" aria-hidden /> All messages
+    </Link>
+  );
+
   if (!message) {
     return (
-      <div>
+      <div className="rounded-2xl border border-[#eceef2] bg-white p-4">
+        {back}
         <LoadState loading={loading} error={error} onRetry={reload} label="the message" />
-        {!loading && !error && <p className="mt-6 text-sm text-stone">That message wasn&apos;t found.</p>}
+        {!loading && !error && <p className="py-6 text-center text-sm text-stone">That message wasn&apos;t found. It may have been removed.</p>}
       </div>
     );
   }
 
   const first = message.name.split(" ")[0];
+  const history = [
+    ...message.replies.map((r) => ({ at: r.at, reply: r, forward: null })),
+    ...message.forwards.map((f) => ({ at: f.at, reply: null, forward: f })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
   return (
-    <div>
-      <article className="overflow-hidden rounded-2xl border border-[#eceef2] bg-white">
-        <header className="px-4 py-5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-stone">
+    <article className="overflow-hidden rounded-2xl border border-[#eceef2] bg-white">
+      <header className="border-b border-[#f0f2f5] p-4">
+        {back}
+        <div className="flex items-start justify-between gap-4 max-lg:mt-3">
+          <h2 className="min-w-0 text-[22px] font-semibold leading-tight tracking-[-0.01em]">{message.subject}</h2>
+          <span className="mt-1 shrink-0">
             <Pill status={message.status} />
-            <span>{message.office} office</span>
-            <span className="ml-auto">{fmtReceived(message.receivedAt)}</span>
-          </div>
-          <h1 className="mt-3 text-[24px] font-semibold leading-tight tracking-[-0.01em]">{message.subject}</h1>
-          <div className="mt-5 flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-cobalt-50 text-sm font-semibold text-cobalt">
-              {initialsOf(message.name)}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold">{message.name}</p>
-              <p className="flex flex-wrap gap-x-3 text-sm text-stone">
-                <a href={`mailto:${message.email}`} className="inline-flex items-center gap-1.5 hover:text-cobalt">
-                  <Mail className="size-3.5" aria-hidden /> {message.email}
-                </a>
-                {message.phone && (
-                  <a href={`tel:${message.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1.5 hover:text-cobalt">
-                    <Phone className="size-3.5" aria-hidden /> {message.phone}
-                  </a>
-                )}
-              </p>
-            </div>
-          </div>
-        </header>
-
-        <div className="border-t border-[#f0f2f5] px-4 py-5">
-          <p className="whitespace-pre-line text-[16px] leading-7">{message.body}</p>
-          <p className="mt-5 text-xs text-[#98a2b3]">
-            Sent from spaajibade.com{message.source}
-            {message.reference && ` · ${message.reference}`}
-          </p>
+          </span>
         </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Avatar name={message.name} size="lg" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold">{message.name}</p>
+            <p className="flex flex-wrap gap-x-4 gap-y-0.5 break-all text-sm text-stone">
+              <a href={`mailto:${message.email}`} className="inline-flex items-center gap-1.5 hover:text-cobalt">
+                <Mail className="size-3.5" aria-hidden /> {message.email}
+              </a>
+              {message.phone && (
+                <a href={`tel:${message.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-1.5 hover:text-cobalt">
+                  <Phone className="size-3.5" aria-hidden /> {message.phone}
+                </a>
+              )}
+            </p>
+          </div>
+          <div className="flex w-full gap-1.5 text-sm text-stone sm:block sm:w-auto sm:text-right">
+            <p>{fmtReceived(message.receivedAt)}</p>
+            <p>
+              <span aria-hidden className="sm:hidden">· </span>
+              {message.office} office
+            </p>
+          </div>
+        </div>
+      </header>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-[#f0f2f5] bg-[#fafbfc] px-4 py-4">
-          <Button variant="primary" disabled={busy} onClick={() => setDialog("reply")}>
-            <CornerUpLeft className="size-4" aria-hidden /> Reply to {first}
-          </Button>
-          <Button disabled={busy} onClick={() => setDialog("forward")}>
-            <Forward className="size-4" aria-hidden /> Forward
-          </Button>
-          {message.status === "handled" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => apply({ type: "reopen" }, "Moved back to New.")}
-              className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-stone hover:text-ink"
-            >
-              <RotateCcw className="size-4" aria-hidden /> Reopen
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => apply({ type: "handled" }, "Marked as handled.")}
-              className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-stone hover:text-success"
-            >
-              <CheckCircle2 className="size-4" aria-hidden /> Mark as handled
-            </button>
-          )}
-        </footer>
-      </article>
+      <div className="p-4">
+        <p className="whitespace-pre-line text-[16px] leading-7">{message.body}</p>
+        <p className="mt-4 text-xs text-[#98a2b3]">
+          Sent from spaajibade.com{message.source}
+          {message.reference && ` · Ref. ${message.reference}`}
+        </p>
+      </div>
 
-      {(message.replies.length > 0 || message.forwards.length > 0) && (
-        <ol className="mt-6 space-y-3 border-l-2 border-[#eceef2] pl-5">
-          {[
-            ...message.replies.map((r) => ({ at: r.at, reply: r, forward: null })),
-            ...message.forwards.map((f) => ({ at: f.at, reply: null, forward: f })),
-          ]
-            .sort((a, b) => a.at.localeCompare(b.at))
-            .map(({ at, reply: r, forward: f }, i) => (
-              <li key={i} className="rounded-2xl border border-[#eceef2] bg-white px-4 py-4">
-                <div className="flex justify-between gap-4 text-sm">
-                  <span className="font-semibold">
-                    {r ? `${r.by} replied` : `${f!.by} forwarded it to the ${f!.office} office`}
-                  </span>
-                  <span className="shrink-0 text-stone">{fmtReceived(at)}</span>
+      {history.length > 0 && (
+        <div className="border-t border-[#f0f2f5] p-4">
+          <h3 className="text-xs font-medium uppercase tracking-[0.06em] text-[#98a2b3]">What&apos;s happened</h3>
+          <ol className="mt-3 space-y-3">
+            {history.map(({ at, reply: r, forward: f }, i) => (
+              <li key={i} className="flex gap-3">
+                <span aria-hidden className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-[#f2f4f7] text-[#475467]">
+                  {r ? <CornerUpLeft className="size-3.5" /> : <Forward className="size-3.5" />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap justify-between gap-x-4 text-sm">
+                    <span className="font-medium">{r ? `${r.by} replied` : `${f!.by} forwarded it to the ${f!.office} office`}</span>
+                    <span className="text-stone">{fmtReceived(at)}</span>
+                  </p>
+                  {r && <p className="mt-1.5 whitespace-pre-line rounded-xl bg-[#f9fafb] p-3 text-[15px] leading-6">{r.text}</p>}
+                  {f?.note && <p className="mt-1.5 rounded-xl bg-[#f9fafb] p-3 text-[15px] leading-6 text-[#344054]">{f.note}</p>}
+                  {f?.toldSender && <p className="mt-1 text-xs text-stone">{first} was told which office has it.</p>}
                 </div>
-                {r && <p className="mt-2 whitespace-pre-line text-[15px] leading-6">{r.text}</p>}
-                {f?.note && <p className="mt-2 text-[15px] text-stone">“{f.note}”</p>}
-                {f?.toldSender && <p className="mt-1 text-xs text-stone">{first} was told.</p>}
               </li>
             ))}
-        </ol>
+          </ol>
+        </div>
       )}
+
+      <footer className="flex flex-wrap items-center gap-2 border-t border-[#f0f2f5] bg-[#fafbfc] p-4">
+        <Button variant="primary" disabled={busy} onClick={() => setDialog("reply")}>
+          <CornerUpLeft className="size-4" aria-hidden /> Reply to {first}
+        </Button>
+        <Button disabled={busy} onClick={() => setDialog("forward")}>
+          <Forward className="size-4" aria-hidden /> Forward
+        </Button>
+        {message.status === "handled" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => apply({ type: "reopen" }, "Moved back to New.")}
+            className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-stone hover:text-ink"
+          >
+            <RotateCcw className="size-4" aria-hidden /> Reopen
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => apply({ type: "handled" }, "Marked as handled.")}
+            className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-stone hover:text-success"
+          >
+            <CheckCircle2 className="size-4" aria-hidden /> Mark as handled
+          </button>
+        )}
+      </footer>
 
       {dialog === "reply" && <ReplyDialog message={message} text={reply} onText={setReply} busy={busy} onClose={() => setDialog(null)} onSend={(text) => apply({ type: "reply", text }, `Reply sent to ${message.email}.`)} />}
       {dialog === "forward" && <ForwardDialog message={message} busy={busy} onClose={() => setDialog(null)} onSend={(forward) => apply({ type: "forward", ...forward }, `Forwarded to the ${forward.office} office.`)} />}
       {toast}
-    </div>
+    </article>
   );
 }
 

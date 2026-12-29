@@ -25,9 +25,10 @@ export function PageHero({
   /** Classes for the background photo, e.g. `object-top` to control the crop. */
   imageClassName?: string;
 }) {
-  // Keep legacy single-image fallbacks while preferring the API's image array.
+  // Prefer the CMS image array as saved; fall back to the legacy single image.
   const seen = new Set<string>();
-  const images = [hero.image, ...(hero.images ?? [])].filter((img): img is NonNullable<typeof img> => {
+  const source = hero.images?.length ? hero.images : hero.image ? [hero.image] : [];
+  const images = source.filter((img): img is NonNullable<typeof img> => {
     if (!img?.url || seen.has(img.url)) return false;
     seen.add(img.url);
     return true;

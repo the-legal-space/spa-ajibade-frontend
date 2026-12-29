@@ -328,6 +328,7 @@ export function HistoryDialog({
 }) {
   const [pick, setPickRaw] = useState<PageVersion | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [loadListErr, setLoadListErr] = useState<string | null>(null);
   const setPick = (v: PageVersion | null) => {
     setLoadErr(null);
     if (!v || DEMO || v.sections.length || v.number === undefined)
@@ -418,7 +419,9 @@ export function HistoryDialog({
       }
     >
       {!pick ? (
-        page.versions.length ? (
+        loadListErr ? (
+          <p className="text-sm text-danger">{loadListErr}</p>
+        ) : page.versions.length ? (
           <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">
             {page.versions.map((v, i) => (
               <li
@@ -430,12 +433,12 @@ export function HistoryDialog({
                     {fmtDayTime(v.at)}{" "}
                     {i === 0 && (
                       <span className="ml-1 text-xs font-normal text-stone">
-                        · live now
+                        - live now
                       </span>
                     )}
                   </span>
                   <span className="text-stone">
-                    {[v.by, v.note].filter(Boolean).join(" · ")}
+                    {[v.by, v.note].filter(Boolean).join(" - ")}
                   </span>
                 </span>
                 <Button onClick={() => setPick(v)}>Compare</Button>

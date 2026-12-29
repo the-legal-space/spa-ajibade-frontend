@@ -22,6 +22,7 @@ import {
   deletePost,
   discardPostChanges,
   getPost,
+  hasTemplateBody,
   listCategories,
   listNames,
   publishPost,
@@ -87,6 +88,7 @@ function problemIn(post: Post) {
   if (event?.startsAt && event.endsAt && event.endsAt < event.startsAt) {
     return "The event ends before it starts.";
   }
+  if (hasTemplateBody(post)) return "Replace the template placeholder text before publishing.";
   return null;
 }
 
