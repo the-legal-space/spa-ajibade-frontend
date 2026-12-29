@@ -339,7 +339,7 @@ export function listBrokenLinks(): Promise<{ checkedAt: string | null; links: Br
   if (!DEMO) return listLiveBrokenLinks();
   return import("@/lib/admin/demo-media-snapshot").then(({ DEAD_LINKS }) => {
     // The real "Download PDF" links on the live site that still point to the old website, which no longer has them.
-    brokenLinks ??= DEAD_LINKS.map(([url, titles]) => ({ url, reason: "On the old website, which no longer has it", places: titles.map((t) => `Insights: ${t}`) }));
+    brokenLinks ??= DEAD_LINKS.map(([url, titles]) => ({ url, reason: "Old WordPress file", places: titles.map((t) => `Insights: ${t}`) }));
     const links = brokenLinks;
     return demo("Broken links", () => ({ checkedAt: daysAgo(0, 2), links }));
   });

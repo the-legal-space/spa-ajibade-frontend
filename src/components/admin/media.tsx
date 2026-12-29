@@ -542,7 +542,7 @@ function BrokenLinks({ report, showToast }: { report: Report; showToast: (messag
   }
 
   const needle = q.trim().toLowerCase();
-  const links = (data?.links ?? []).filter((l) => !needle || [l.url, linkName(l.url), ...l.places].some((v) => v.toLowerCase().includes(needle)));
+  const links = (data?.links ?? []).filter((l) => !needle || [l.url, l.reason, linkName(l.url), ...l.places].some((v) => v.toLowerCase().includes(needle)));
 
   return (
     <div className="mt-5">
@@ -552,7 +552,7 @@ function BrokenLinks({ report, showToast }: { report: Report; showToast: (messag
           <div className="rounded-2xl border border-cobalt-100 bg-[#f3f7ff] px-4 py-4 text-[15px] leading-6">
             <p className="font-semibold">What this is</p>
             <p className="mt-1 text-[#344054]">
-              Links on the website that open a &ldquo;page not found&rdquo;. A visitor clicks them and gets nothing. Most are the &ldquo;Download PDF&rdquo; links at the end of older insights, which still point to the old website.
+              The overnight check finds links that need attention, including files on the old website and links to pages that no longer exist and have no redirect.
             </p>
             <p className="mt-2 text-sm text-stone">
               {data.checkedAt ? `The website is checked every night. Last checked ${fmtReceived(data.checkedAt)}.` : "The first check runs tonight."}
@@ -575,7 +575,10 @@ function BrokenLinks({ report, showToast }: { report: Report; showToast: (messag
                   <span className="block truncate text-[15px] font-medium" title={link.url}>
                     {linkName(link.url)}
                   </span>
-                  <span className="mt-0.5 block truncate text-sm text-stone" title={link.places.join("\n")}>
+                  <span className="mt-0.5 block truncate text-sm font-medium text-stone">
+                    {link.reason}
+                  </span>
+                  <span className="block truncate text-sm text-stone" title={link.places.join("\n")}>
                     In {link.places[0]?.replace(/^Insights: /, "")}
                     {link.places.length > 1 && ` and ${link.places.length - 1} more`}
                   </span>

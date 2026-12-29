@@ -666,6 +666,13 @@ export function PageEditor({
           page={page}
           current={sections}
           onClose={() => setDialog(null)}
+          onRetry={async () => {
+            try {
+              setPage(await getLivePage(id));
+            } catch {
+              setPage((current) => current ? { ...current, versionsFailed: true } : current);
+            }
+          }}
           onRestore={(version) => {
             if (DEMO) {
               setSections(structuredClone(version.sections));
