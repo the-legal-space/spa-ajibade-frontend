@@ -1,6 +1,6 @@
 import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
 import { getLivePage } from "@/lib/admin/pages-live";
-import { listLiveContent } from "@/lib/admin/content-live";
+import { groupsOf, listLiveContent } from "@/lib/admin/content-live";
 import { listLiveCustomPages, listLiveLegalPages } from "@/lib/admin/more-pages-live";
 import { demo } from "@/lib/admin/data";
 import type { FieldType, SectionField } from "@/lib/admin/fields";
@@ -313,12 +313,17 @@ async function loadPeople() {
     const group = groupForRole(role);
     const areas = person.practiceAreas.map((area) => area.title).join(", ") || "—";
 
+    // The same tabs as the website: the Managing Partner and the Partners are under Management too.
+    const inGroups = groupsOf(String((person as { role?: string }).role ?? ""));
+    const groups = (inGroups.length ? inGroups : [group]).join(", ");
     const existing = find(person.slug);
     if (existing) {
-      existing.meta = { ...existing.meta, group, title: role, areas };
+      existing.meta = { ...existing.meta, group, groups, title: role, areas };
       return existing;
     }
-    return personPage(person.slug, person.displayName, group, role, areas);
+    const page = personPage(person.slug, person.displayName, group, role, areas);
+    page.meta = { ...page.meta, groups };
+    return page;
   });
   const siteSlugs = new Set(people.map((person) => person.slug));
   const addedHere = PAGES.filter((page) => page.kind === "person" && !siteSlugs.has(page.id));

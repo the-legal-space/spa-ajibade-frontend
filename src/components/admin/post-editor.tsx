@@ -568,12 +568,16 @@ export function PostEditor() {
             canUnpublish={canPublish}
             onHistory={() => setDialog("history")}
             onUnpublish={() => setDialog("unpublish")}
-            onDiscard={() =>
-              run(
-                () => discardPostChanges(id),
-                "Back to the version that's live.",
-              )
-            }
+            onDiscard={() => {
+              const question =
+                "Throw away the changes that aren't live? The live post stays as it is.";
+              if (window.confirm(question)) {
+                run(
+                  () => discardPostChanges(id),
+                  "Back to the version that's live.",
+                );
+              }
+            }}
             onDelete={remove}
           />
         </aside>

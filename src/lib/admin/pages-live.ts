@@ -344,7 +344,7 @@ export function kindOf(id: string): LiveKind {
 /** The published versions, or null when they could not be loaded. The page itself can still be edited. */
 async function versionsOf(path: string): Promise<PageVersion[] | null> {
   const list = await listVersions(path).catch(() => null);
-  if (!list?.length) return null;
+  if (!list) return null;
   return list.map((v) => ({
     id: String(v.number),
     number: v.number,

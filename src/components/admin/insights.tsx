@@ -245,7 +245,7 @@ function PostList({
       {data && (
         <div className={cn("mt-4", loading && "opacity-60")}>
           <Table
-            head={["", "Title", "Type", "Practice area", "Date", "Status"]}
+            head={["", "Title", "Type", "Practice area", "Last edited", "Status"]}
           >
             {data.posts.map((post) => (
               <RowLink
@@ -276,7 +276,7 @@ function PostList({
                   </Link>,
                   POST_TYPES[post.type]?.[0] ?? "Article",
                   areaText(post, names),
-                  fmtDate(dateOf(post)),
+                  <PostDates key="dates" post={post} />,
                   <StagePill key="stage" post={post} />,
                 ]}
               />
@@ -290,6 +290,23 @@ function PostList({
       )}
       {toast}
     </>
+  );
+}
+
+/** The list is sorted by last edited, so that date comes first, with the publish date under it. */
+function PostDates({ post }: { post: Post }) {
+  const goesLive = post.draftState?.scheduledFor;
+  let second = "";
+  if (goesLive) {
+    second = `Goes live ${fmtDate(goesLive)}`;
+  } else if (post.publishedAt) {
+    second = `Published ${fmtDate(post.publishedAt)}`;
+  }
+  return (
+    <span className="whitespace-nowrap">
+      {fmtDate(post.updatedAt)}
+      {second && <span className="block text-xs text-stone">{second}</span>}
+    </span>
   );
 }
 

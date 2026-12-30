@@ -20,6 +20,7 @@ import { AdminApiError, can } from "@/lib/admin/api";
 import { cn } from "@/lib/utils";
 import { mergeChanges } from "@/lib/admin/merge";
 import { refsFrom } from "@/lib/admin/fields";
+import { BUILT_IN_STORIES } from "@/lib/mock/csr-stories";
 import {
   applyStorySection,
   createStory,
@@ -148,9 +149,18 @@ export function StoriesView() {
 
 /** One activity as the website shows it: its picture, date, title and the partner's website. */
 function ActivityCard({ story }: { story: StoryDoc }) {
+  // The website shows a copy of this story written into its code until the CMS one is published.
+  const builtIn =
+    story.status !== "published"
+      ? BUILT_IN_STORIES.find(
+          (copy) =>
+            copy.slug === story.slug ||
+            copy.title.trim().toLowerCase() === story.title.trim().toLowerCase(),
+        )
+      : undefined;
   const cover = story.cover
     ? refsFrom(story._expanded)[story.cover]?.url ?? story.cover
-    : null;
+    : builtIn?.cover?.url ?? null;
   const site = story.links[0];
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#eceef2] bg-white transition-shadow hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)]">
@@ -176,6 +186,12 @@ function ActivityCard({ story }: { story: StoryDoc }) {
         >
           {story.title}
         </Link>
+        {builtIn && (
+          <p className="relative z-10 mt-2 rounded-lg bg-[#fffaeb] px-3 py-2 text-[13px] leading-snug text-[#93370d]">
+            The website shows a copy of this story kept in the website&apos;s code, with its photos. Add the
+            date, photos and text here and publish it, so the admin controls it.
+          </p>
+        )}
         {site && (
           <a
             href={site.url}

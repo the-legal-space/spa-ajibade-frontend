@@ -348,7 +348,7 @@ export function PeopleView() {
     "pages:person",
   );
   const [tab, setTab] = useState<"all" | "landing">("all");
-  const [group, setGroup] = useState<PersonGroup | "all">("all");
+  const [group, setGroup] = useState<PersonGroup | "all" | "off">("all");
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<"add" | "order" | null>(null);
   const [toast, showToast] = useToast();
@@ -358,11 +358,24 @@ export function PeopleView() {
   const people = (data ?? []).filter(
     (page) => everyone || !user?.person || page.id.endsWith(user.person),
   );
+  // The group chips count who the website shows under each tab; former staff have their own chip.
+  const onSite = (page: SitePage) => page.status !== "draft" && !page.badge;
+  const groupsOf = (page: SitePage) =>
+    (page.meta?.groups ?? page.meta?.group ?? "").split(", ");
+  const inChip = (page: SitePage, chip: typeof group) =>
+    chip === "all"
+      ? true
+      : chip === "off"
+        ? !onSite(page)
+        : onSite(page) && groupsOf(page).includes(chip);
   const rows = people.filter(
-    ({ title, meta }) =>
-      (group === "all" || meta?.group === group) &&
-      `${title} ${meta?.title} ${meta?.areas}`.toLowerCase().includes(needle),
+    (page) =>
+      inChip(page, group) &&
+      `${page.title} ${page.meta?.title} ${page.meta?.areas}`
+        .toLowerCase()
+        .includes(needle),
   );
+  const offCount = people.filter((page) => !onSite(page)).length;
   return (
     <div>
       <PageHeader
@@ -393,8 +406,14 @@ export function PeopleView() {
         <div className="mt-4">
           <Chips
             options={[
-              { value: "all" as const, label: "All" },
-              ...GROUPS.map((name) => ({ value: name, label: name })),
+              { value: "all" as const, label: `All (${people.length})` },
+              ...GROUPS.map((name) => ({
+                value: name,
+                label: `${name} (${people.filter((page) => inChip(page, name)).length})`,
+              })),
+              ...(offCount
+                ? [{ value: "off" as const, label: `Not on the website (${offCount})` }]
+                : []),
             ]}
             value={group}
             onChange={setGroup}
@@ -430,7 +449,7 @@ export function PeopleView() {
                       )}
                       {page.title}
                     </span>,
-                    page.meta?.group,
+                    page.meta?.groups ?? page.meta?.group,
                     page.meta?.title,
                     page.meta?.areas || "—",
                     <PageStatus key="status" page={page} />,
