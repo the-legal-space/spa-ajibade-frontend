@@ -183,10 +183,15 @@ export function AwardsView() {
       {adding && (
         <NewAwardDialog
           onClose={() => setAdding(false)}
-          onCreated={(award) => {
+          onCreated={(award, badgeSaved) => {
             setAdding(false);
             setEditing(award);
-            showToast("Award created. Add the details now.");
+            reload();
+            showToast(
+              badgeSaved
+                ? "Award created. Add the details now."
+                : "Award created, but the badge wasn't saved. Choose it again here.",
+            );
           }}
         />
       )}
@@ -246,7 +251,7 @@ function NewAwardDialog({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (award: AwardDoc) => void;
+  onCreated: (award: AwardDoc, badgeSaved: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
   const [year, setYear] = useState(String(new Date().getFullYear()));
@@ -270,13 +275,19 @@ function NewAwardDialog({
     setError(null);
     try {
       let award = await createAward(title.trim(), Number(year), directory);
+      let badgeSaved = true;
       if (badge[0]?.value) {
-        const copy = structuredClone(award);
-        writeFields(copy, badge);
-        const saved = await saveAward(copy);
-        award = DEMO ? saved : await getAward(award.id);
+        // The award exists by now. If only the badge fails, carry on with it: trying again here would make a second one.
+        try {
+          const copy = structuredClone(award);
+          writeFields(copy, badge);
+          const saved = await saveAward(copy);
+          award = DEMO ? saved : await getAward(award.id);
+        } catch {
+          badgeSaved = false;
+        }
       }
-      onCreated(award);
+      onCreated(award, badgeSaved);
     } catch (err) {
       setError(errorText(err));
       setBusy(false);

@@ -45,7 +45,7 @@ export function VersionsDialog({
 
   return (
     <Dialog title="Version history" onClose={onClose} wide>
-      {error || (!DEMO && !loading && data?.length === 0) ? (
+      {error ? (
         <div className="mt-6 rounded-2xl border border-[#eceef2] bg-white p-5 text-sm" role="alert">
           <p className="text-danger">Couldn&apos;t load version history.</p>
           <Button className="mt-2 h-9 text-sm" onClick={() => void reload()}>
@@ -55,8 +55,12 @@ export function VersionsDialog({
       ) : (
         <>
           <LoadState loading={loading} error={null} onRetry={reload} label="version history" />
-          {DEMO && data && !data.length && (
-            <p className="text-sm text-stone">Version history is not available in sample data.</p>
+          {data && !data.length && (
+            <p className="text-sm text-stone">
+              {DEMO
+                ? "Version history is not available in sample data."
+                : "No published versions yet."}
+            </p>
           )}
           {!!data?.length && (
         <ul className="divide-y divide-black/[0.06] rounded-xl border border-[#e4e7ec]">

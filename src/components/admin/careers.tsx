@@ -290,13 +290,12 @@ function RoleDialog({
   }
 
   async function remove() {
-    if (
-      !job ||
-      !window.confirm(
-        `Take “${job.title}” off the website? It stays in Trash for 30 days.`,
-      )
-    )
-      return;
+    if (!job) return;
+    const question =
+      status === "draft"
+        ? `Delete the draft “${job.title}”?`
+        : `Take “${job.title}” off the website?`;
+    if (!window.confirm(`${question} It stays in Trash for 30 days.`)) return;
     setBusy(true);
     try {
       await deleteJob(job.id);

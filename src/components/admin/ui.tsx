@@ -434,7 +434,11 @@ export function fmtAgo(iso: string | null) {
   const time = new Date(iso).getTime();
   // No real date (missing, or the 1970 stand-in for one): say nothing rather than "2973 weeks ago".
   if (!(time > 0)) return "—";
-  const days = Math.floor((Date.now() - time) / 86_400_000);
+  // Whole days on the Lagos calendar, so 11pm last night is "Yesterday" this morning.
+  const today = new Date(lagosDay(new Date())).getTime();
+  const days = Math.round(
+    (today - new Date(lagosDay(iso)).getTime()) / 86_400_000,
+  );
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
