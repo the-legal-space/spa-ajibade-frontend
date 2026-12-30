@@ -46,6 +46,30 @@ export const ROLES: [role: string, name: string, group: PersonGroup][] = [
   ["consultant", "Consultant", "Consultants"],
 ];
 
+// The website's tabs, by role. Someone can be in two: the Managing Partner and the Partners show under
+// both Management and Partners, as they do on spaajibade.com/people.
+const GROUP_ROLES: [PersonGroup, string[]][] = [
+  ["Management", ["managing_partner", "partner", "executive"]],
+  ["Partners", ["managing_partner", "partner", "associate_partner"]],
+  ["Associates", ["senior_associate", "associate", "trainee_associate"]],
+  ["Consultants", ["consultant"]],
+];
+
+/** The website's order: most senior first. */
+const SENIORITY = [
+  "managing_partner",
+  "partner",
+  "executive",
+  "associate_partner",
+  "senior_associate",
+  "associate",
+  "trainee_associate",
+  "consultant",
+];
+
+export const groupsOf = (role: string) =>
+  GROUP_ROLES.filter(([, roles]) => roles.includes(role)).map(([group]) => group);
+
 // --- What can be edited ------------------------------------------------------------------------------------
 
 type SectionDef = {
@@ -427,8 +451,10 @@ function toPage(kind: ContentKind, doc: LiveDoc): SitePage {
   if (isPerson) {
     const role = ROLES.find(([key]) => key === doc.role);
     const photo = typeof doc.photo === "string" ? refs[doc.photo]?.url : undefined;
+    const groups = groupsOf(String(doc.role ?? ""));
     page.meta = {
       group: role?.[2] ?? "Associates",
+      groups: (groups.length ? groups : [role?.[2] ?? "Associates"]).join(", "),
       title: String(doc.jobTitle || role?.[1] || ""),
       // The list shows the portrait, not initials, when there is one.
       ...(photo ? { photo } : {}),
@@ -479,7 +505,7 @@ export async function listLiveContent(kind: ContentKind) {
     // The list of practice areas doesn't carry the key contacts' names, so they're looked up here.
     kind === "practice-area" ? listAll<LiveDoc>(API_PATH.person).catch(() => []) : [],
   ]);
-  return docs.map((doc) => {
+  const pages = docs.map((doc) => {
     const page = toPage(kind, doc);
     if (kind === "person") {
       const names = ((doc.practiceAreas as string[]) ?? [])
@@ -493,8 +519,24 @@ export async function listLiveContent(kind: ContentKind) {
         .map(displayName);
       page.meta = { ...page.meta, contacts: names.join(", ") };
     }
-    return page;
+    return { page, doc };
   });
+  if (kind !== "person") return pages.map(({ page }) => page);
+  // People in the website's order: who is on the site first, most senior first, then the rest by name.
+  const onSite = (page: SitePage) => page.status !== "draft" && !page.badge;
+  const rank = (doc: LiveDoc) => {
+    const index = SENIORITY.indexOf(String(doc.role ?? ""));
+    return index < 0 ? SENIORITY.length : index;
+  };
+  return pages
+    .sort(
+      (a, b) =>
+        Number(onSite(b.page)) - Number(onSite(a.page)) ||
+        (onSite(a.page) ? rank(a.doc) - rank(b.doc) : 0) ||
+        (onSite(a.page) ? Number(a.doc.order ?? 0) - Number(b.doc.order ?? 0) : 0) ||
+        a.page.title.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.? /, "").localeCompare(b.page.title.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.? /, "")),
+    )
+    .map(({ page }) => page);
 }
 
 /** The order people or practice areas show in on the site. Changes it at once. */

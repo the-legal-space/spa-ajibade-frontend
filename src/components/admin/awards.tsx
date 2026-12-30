@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { ArrowDownUp, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { can } from "@/lib/admin/api";
+import { DEMO } from "@/lib/admin/demo";
 import {
   AWARD_FIELDS,
   awardProblem,
   createAward,
   deleteAward,
   discardAward,
+  getAward,
   listAwards,
   orderAwards,
   publishAward,
@@ -232,6 +234,13 @@ function AwardStatus({ award }: { award: AwardDoc }) {
   );
 }
 
+const BADGE_FIELD = AWARD_FIELDS.filter((field) => field.key === "badge");
+// Next year down to 1990: a list, so a slip of the keyboard can't make it 2062.
+const AWARD_YEARS = Array.from(
+  { length: new Date().getFullYear() + 2 - 1990 },
+  (_, index) => String(new Date().getFullYear() + 1 - index),
+);
+
 function NewAwardDialog({
   onClose,
   onCreated,
@@ -242,6 +251,10 @@ function NewAwardDialog({
   const [title, setTitle] = useState("");
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [directory, setDirectory] = useState("");
+  // The badge can be chosen here, so nobody has to find it after the award is made.
+  const [badge, setBadge] = useState<SectionField[]>(() =>
+    readFields(BADGE_FIELD, { badge: null }, {}),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const {
@@ -256,7 +269,14 @@ function NewAwardDialog({
     setBusy(true);
     setError(null);
     try {
-      onCreated(await createAward(title.trim(), Number(year), directory));
+      let award = await createAward(title.trim(), Number(year), directory);
+      if (badge[0]?.value) {
+        const copy = structuredClone(award);
+        writeFields(copy, badge);
+        const saved = await saveAward(copy);
+        award = DEMO ? saved : await getAward(award.id);
+      }
+      onCreated(award);
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -291,12 +311,17 @@ function NewAwardDialog({
         />
       </Field>
       <Field label="Year">
-        <input
+        <select
           value={year}
           onChange={(event) => setYear(event.target.value)}
           className={inputClass}
-          inputMode="numeric"
-        />
+        >
+          {AWARD_YEARS.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
       </Field>
       <LoadState
         loading={loading}
@@ -320,6 +345,9 @@ function NewAwardDialog({
           </select>
         </Field>
       )}
+      <div className="mt-4">
+        <FieldList fields={badge} onChange={setBadge} />
+      </div>
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Dialog>
   );

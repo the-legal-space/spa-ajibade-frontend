@@ -16,6 +16,7 @@ import {
   Plus,
 } from "lucide-react";
 import { listAddedPages } from "@/lib/admin/pages";
+import { SITE_URL } from "@/lib/env";
 import { PageStatus } from "@/components/admin/page-editor";
 import { NewCustomPage, editHref } from "@/components/admin/page-lists";
 import {
@@ -165,7 +166,8 @@ function BuiltInCard({ page }: { page: Built }) {
             <h2 className="text-[17px] font-semibold leading-tight">{page.title}</h2>
             {page.address ? (
               <a
-                href={`https://www.${page.address}/`}
+                // The same website as the other address links: the test site from the test admin, not spaajibade.com.
+                href={`${SITE_URL}${page.address.replace(/^spaajibade\.com/, "")}/`}
                 target="_blank"
                 rel="noreferrer"
                 className="mt-0.5 inline-flex items-center gap-1 text-[13px] text-stone hover:text-cobalt"

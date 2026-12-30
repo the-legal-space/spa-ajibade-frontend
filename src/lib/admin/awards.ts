@@ -51,6 +51,7 @@ export const AWARD_FIELDS: FieldDef[] = [
 export function awardProblem(award: AwardDoc) {
   if (!award.title.trim()) return "Give the award a title.";
   if (!award.year || award.year < 1900) return "Give the award a valid year.";
+  if (award.year > new Date().getFullYear() + 1) return "That year is still to come. Check the year.";
   if (!award.directory) return "Choose a recognition directory.";
   return null;
 }
