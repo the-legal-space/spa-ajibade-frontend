@@ -5,17 +5,20 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Building2,
   Eye,
   MessageSquare,
   Plus,
   Trash2,
 } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { demoId } from "@/lib/admin/demo";
 import {
   getAssistant,
   getFooterOffices,
   getMenu,
+  OFFICES_PAGE,
   saveAssistant,
   saveFooterOffices,
   saveMenu,
@@ -28,6 +31,7 @@ import { LinkInput } from "@/components/admin/link-picker";
 import {
   Button,
   Card,
+  PageHeader,
   CheckRow,
   ConfirmPublish,
   Dialog,
@@ -597,7 +601,9 @@ export function FooterEditor() {
           text="Every page that lists offices changes straight away."
           changes={[
             ...changes,
-            ["Our Offices", `Shows ${list.length} offices`],
+            ...(OFFICES_PAGE
+              ? [["Our Offices", `Shows ${list.length} offices`] as [string, string]]
+              : []),
             ["Privacy Policy", `Contact section lists ${list.length} offices`],
           ]}
           onClose={() => setConfirm(false)}
@@ -935,5 +941,28 @@ function TestPanel({
         Nothing here is saved or counted as a chat.
       </p>
     </Dialog>
+  );
+}
+
+/** Our Offices while the page is switched off (OFFICES_PAGE): where the office details are edited instead. */
+export function OfficesPageOff() {
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Our Offices" icon={Building2} />
+      <Card title="Not on the website">
+        <div className="space-y-3 px-4 py-4 text-[15px]">
+          <p>
+            The firm doesn&apos;t use a separate Offices page. Each office&apos;s address, phone and email
+            show in the footer of every page.
+          </p>
+          <Link
+            href="/admin/blocks/footer/"
+            className="inline-flex h-10 items-center rounded-xl bg-action px-4 font-medium text-white hover:bg-action-hover"
+          >
+            Edit the offices in Footer and offices
+          </Link>
+        </div>
+      </Card>
+    </div>
   );
 }

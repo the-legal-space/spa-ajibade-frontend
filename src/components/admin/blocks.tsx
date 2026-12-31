@@ -34,6 +34,7 @@ import {
   saveContactDirectory,
   saveSimpleBlock,
   saveSystemPages,
+  SHOWN_FAQ_PLACES,
   type Announcement,
   type ContactEntry,
   type Faq,
@@ -845,7 +846,7 @@ export function FaqsEditor() {
                   </button>
                 </td>
                 <td className="px-4 py-4 text-sm text-stone">
-                  {f.shownOn.join(" · ") || "SPAACO AI only"}
+                  {f.shownOn.filter((p) => SHOWN_FAQ_PLACES.includes(p)).join(" · ") || "SPAACO AI only"}
                 </td>
                 <td className="px-4 py-4">
                   <StatusPill tone="dot">Live</StatusPill>

@@ -247,6 +247,12 @@ export const dismissUnanswered = (id: string) =>
 
 // --- FAQs (a shared block; SPAACO AI answers from these) ---------------------------------------------------
 
+/**
+ * The firm doesn't want an Our Offices page: office details live in the footer. The editor, its FAQ
+ * place and its publish line are kept behind this switch, so turning it back on is one change.
+ */
+export const OFFICES_PAGE = false;
+
 export const FAQ_PLACES = [
   "Home",
   "About Us",
@@ -260,6 +266,8 @@ export const FAQ_PLACES = [
   "Privacy",
 ] as const;
 export type FaqPlace = (typeof FAQ_PLACES)[number];
+/** The places an editor can pick. Hidden ones stay on an FAQ that already has them. */
+export const SHOWN_FAQ_PLACES = FAQ_PLACES.filter((p) => OFFICES_PAGE || p !== "Our Offices");
 export type Faq = {
   id: string;
   question: string;
@@ -288,8 +296,8 @@ let FAQS: Faq[] = [
   {
     id: "f3",
     question: "Where are your offices?",
-    answer: "Lagos, Abuja and Ibadan. Addresses are on Our Offices.",
-    shownOn: ["Home", "Our Offices"],
+    answer: "Lagos, Abuja and Ibadan. Addresses are in the footer of every page.",
+    shownOn: ["Home", "Discuss a Mandate"],
     live: true,
   },
   {
@@ -677,7 +685,7 @@ let ASSISTANT: Assistant = {
   sources: [
     { label: "FAQs", on: true },
     { label: "Practice area pages", on: true },
-    { label: "Our Offices", on: true },
+    { label: "Footer and offices", on: true },
     { label: "Insights & News", on: false },
   ],
 };

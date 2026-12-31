@@ -2,6 +2,7 @@
 
 import { adminJson } from "@/lib/admin/api";
 import { DEMO } from "@/lib/admin/demo";
+import { OFFICES_PAGE } from "@/lib/admin/content";
 import { pageIdFor } from "@/lib/admin/pages-live";
 
 export type LinkTarget = {
@@ -98,7 +99,7 @@ const EDITORS: Record<string, (id: string) => string> = {
 function pageEditor(key: string) {
   if (key === "home" || key === "about") return `/admin/pages/${key}/`;
   if (key === "responsible-business") return "/admin/responsible-business/";
-  if (key === "offices") return "/admin/offices/";
+  if (key === "offices") return OFFICES_PAGE ? "/admin/offices/" : "/admin/blocks/footer/";
   return `/admin/pages/edit/?id=${pageIdFor(key)}`;
 }
 
