@@ -8,6 +8,8 @@ import {
   addMediaFolder,
   fileTitle,
   fixBrokenLink,
+  getMediaUses,
+  isUnused,
   listBrokenLinks,
   listMedia,
   listMediaFolders,
@@ -121,7 +123,7 @@ export function MediaView() {
   const [toast, showToast] = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const files = data ?? [];
-  const unused = files.filter((f) => !f.usedBy.length);
+  const unused = files.filter(isUnused);
   const inTab = tab === "unused" ? unused : files;
 
   const needle = q.trim().toLowerCase();
@@ -400,7 +402,10 @@ function MediaPanel({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const replacement = useRef<HTMLInputElement>(null);
-  const pages = `${item.usedBy.length} ${item.usedBy.length === 1 ? "place" : "places"}`;
+  // The library list doesn't say where each file is used, so the panel asks for this one.
+  const uses = useAsync(() => getMediaUses(item), [item]);
+  const usedBy = uses.data ?? [];
+  const pages = `${usedBy.length} ${usedBy.length === 1 ? "place" : "places"}`;
 
   async function run(change: () => Promise<MediaItem>, done: string) {
     setBusy(true);
@@ -471,9 +476,13 @@ function MediaPanel({
       </Field>
       <div className="mt-4">
         <p className="text-sm font-medium">Used on</p>
-        {item.usedBy.length ? (
+        {uses.loading ? (
+          <p className="mt-1.5 text-sm text-stone">Checking…</p>
+        ) : uses.error ? (
+          <p className="mt-1.5 text-sm text-danger">Couldn&apos;t check where it&apos;s used. {errorText(uses.error)}</p>
+        ) : usedBy.length ? (
           <ul className="mt-1.5 space-y-1 text-sm text-stone">
-            {item.usedBy.map((use, i) => (
+            {usedBy.map((use, i) => (
               <li key={i}>{use}</li>
             ))}
           </ul>
@@ -492,10 +501,10 @@ function MediaPanel({
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) void run(() => replaceMedia(item, file), item.usedBy.length ? `Replaced in ${pages}. The old file is in Trash.` : "Replaced. The old file is in Trash.");
+            if (file) void run(() => replaceMedia(item, file), usedBy.length ? `Replaced in ${pages}. The old file is in Trash.` : "Replaced. The old file is in Trash.");
           }}
         />
-        {item.usedBy.length ? (
+        {uses.loading || uses.error ? null : usedBy.length ? (
           <span className="self-center text-xs text-stone">To delete it, take it off the {pages} above first.</span>
         ) : confirmDelete ? (
           <Button variant="danger" className="h-9 text-sm" disabled={busy} onClick={onTrash}>

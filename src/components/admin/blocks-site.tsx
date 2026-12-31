@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
+  Sparkles,
   Eye,
   MessageSquare,
   Plus,
@@ -960,6 +961,29 @@ export function OfficesPageOff() {
             className="inline-flex h-10 items-center rounded-xl bg-action px-4 font-medium text-white hover:bg-action-hover"
           >
             Edit the offices in Footer and offices
+          </Link>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** SPAACO AI's screens while the server doesn't have it (AI_ASSISTANT is off). */
+export function AiOff({ title }: { title: string }) {
+  return (
+    <div className="space-y-4">
+      <PageHeader title={title} icon={Sparkles} />
+      <Card title="Not switched on yet">
+        <div className="space-y-3 px-4 py-4 text-[15px]">
+          <p>
+            SPAACO AI and its “Chat with us” box aren&apos;t on the website yet. This page comes back when they are.
+          </p>
+          <p className="text-stone">Your FAQs still show on the website as usual.</p>
+          <Link
+            href="/admin/blocks/faqs/"
+            className="inline-flex h-10 items-center rounded-xl bg-action px-4 font-medium text-white hover:bg-action-hover"
+          >
+            Go to FAQs
           </Link>
         </div>
       </Card>

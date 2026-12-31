@@ -56,7 +56,7 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   {
     key: "bookings_messages",
     label: "Messages",
-    hint: "Messages, AI chats and subscribers",
+    hint: "Messages and subscribers",
   },
   { key: "careers", label: "Careers", hint: "Roles on the Careers page" },
   { key: "media_library", label: "Media", hint: "Upload and change files" },
@@ -82,7 +82,7 @@ export const PAGE_ACCESS: {
   {
     key: "inbox",
     label: "Messages and Subscribers",
-    hint: "Also AI chats: the server keeps these together",
+    hint: "Messages from the website and the newsletter list",
     permissions: ["bookings_messages"],
   },
   {

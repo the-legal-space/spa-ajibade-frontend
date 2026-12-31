@@ -75,14 +75,27 @@ export async function saveLiveContactDirectory(list: ContactEntry[]) {
   return list;
 }
 
+/** Each system page text is its own field in the settings document. The public /site groups them as systemPages. */
+const SYSTEM_PAGE_FIELDS = {
+  notFound: "notFoundPage",
+  unsubscribe: "unsubscribePage",
+  search: "searchPage",
+  mandate: "mandatePage",
+} as const satisfies Record<keyof SystemPages, string>;
+const systemPageKeys = Object.keys(SYSTEM_PAGE_FIELDS) as (keyof SystemPages)[];
+
 export async function getLiveSystemPages(): Promise<SystemPages> {
   const doc = await getSettings();
-  return (doc.systemPages as SystemPages | undefined) ?? {};
+  return Object.fromEntries(
+    systemPageKeys.map((key) => [key, doc[SYSTEM_PAGE_FIELDS[key]] ?? null]),
+  ) as SystemPages;
 }
 
 export async function saveLiveSystemPages(pages: SystemPages) {
   await changeSettings((doc) => {
-    doc.systemPages = pages;
+    for (const key of systemPageKeys) {
+      if (pages[key] !== undefined) doc[SYSTEM_PAGE_FIELDS[key]] = pages[key];
+    }
   });
   return pages;
 }

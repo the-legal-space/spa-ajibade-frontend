@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { Permission } from "@/lib/admin/api";
-import { DESIGN_ONLY } from "@/lib/admin/features";
+import { AI_ASSISTANT, DESIGN_ONLY } from "@/lib/admin/features";
 
 export type AdminNavItem = {
   label: string;
@@ -137,8 +137,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         needs: ["bookings_messages"],
         badge: "messages",
       },
-      // The API has no chats yet, so they show with the sample data only.
-      ...(DESIGN_ONLY ? [AI_CHATS] : []),
+      // SPAACO AI isn't built on the server yet (ADR-074).
+      ...(AI_ASSISTANT && DESIGN_ONLY ? [AI_CHATS] : []),
       {
         label: "Subscribers",
         href: "/admin/subscribers/",
