@@ -38,7 +38,6 @@ To generate a random secret on a Mac: `openssl rand -hex 32`
 |---|---|
 | `MAIL_TEST_RECIPIENT` | Sends every attorney email to a test inbox instead |
 | `MAIL_DRY_RUN` | Sends no email at all |
-| `MOCK_CSR` | `on` shows placeholder CSR stories |
 | `EMAIL_USER`, `EMAIL_PASS` | Old Gmail login names; the code still accepts them, so leaving them could send from Gmail |
 
 ## Check

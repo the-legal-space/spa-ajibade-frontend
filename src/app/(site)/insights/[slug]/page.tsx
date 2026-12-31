@@ -22,7 +22,6 @@ import { VideoEmbed } from "@/components/sections/video-embed";
 import { PostGallery, PostTypeDetails } from "@/components/sections/post-type-details";
 import { insightCover } from "@/lib/figma-assets";
 import { getInsightChipHref } from "@/lib/insight-links";
-import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -43,7 +42,6 @@ async function load(slug: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) await notFoundUnlessRedirected("/insights/" + slug);
   if (await isCategory(slug)) return {};
   const i = await load(slug);
   // The post's own head metadata when the editor set it (A7), else its title, excerpt and cover.
@@ -74,7 +72,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** Article page, following the "READ MORE" frame (white header, full-width cover, body, author). */
 export default async function InsightPage({ params }: Props) {
   const { slug } = await params;
-  if (slug === RESPONSIBLE_BUSINESS_STORY_SLUG) await notFoundUnlessRedirected("/insights/" + slug);
   // The listing filtered to that category, which the menu and the filter tabs also open.
   if (await isCategory(slug)) redirect(`/insights?category=${slug}#listing`);
 

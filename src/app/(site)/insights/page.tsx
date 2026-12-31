@@ -15,7 +15,6 @@ import { Heading, Section } from "@/components/ui/primitives";
 import { FilterMenu, FilterTabs, ListingResults, Pagination } from "@/components/ui/listing-controls";
 import { MotionList, MotionListItem } from "@/components/ui/motion-primitives";
 import { Reveal } from "@/components/ui/reveal";
-import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -49,12 +48,8 @@ export default async function InsightsPage({ searchParams }: Props) {
     : await getInsights({ category, practiceArea, topic, sort, page, pageSize, author: author?.slug });
   const current = { category, practiceArea, topic, sort: sort === "newest" ? undefined : sort, author: author?.slug, q };
   const meta = list.meta ?? { page, totalPages: 1 };
-  const featuredInsights = content.featured.filter(
-    (insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG,
-  );
-  const listedInsights = list.data.filter(
-    (insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG,
-  );
+  const featuredInsights = content.featured;
+  const listedInsights = list.data;
 
   // An attorney's "View more" list shows only their publications: no hero, featured block or library sections.
   const top = author ? null : content.hero ? (

@@ -10,7 +10,6 @@ import { PageSections } from "@/components/library/page-sections";
 import { FeaturedInsights } from "@/components/sections/featured-insights";
 import { Section } from "@/components/ui/primitives";
 import { StaticInsightsListing, WhenParam } from "@/components/static/listings";
-import { RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 
 export const dynamic = "force-static";
 
@@ -23,8 +22,8 @@ export default async function InsightsPage() {
   const [content, topicFilters] = await Promise.all([getPage("insights"), getTopicFilters()]);
   const pageSize = content.listing?.pageSize ?? 15;
   const list = await getInsights({ sort: "newest", page: 1, pageSize });
-  const featured = content.featured.filter((i) => i.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG);
-  const items = list.data.filter((i) => i.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG);
+  const featured = content.featured;
+  const items = list.data;
   const spacer = <div className="-mt-[var(--header-h)] h-[var(--header-h)] bg-ink" aria-hidden />;
   const top = content.hero ? <PageHero hero={content.hero} /> : featured.length > 0 ? <FeaturedInsights items={featured} /> : null;
   const showsTop = top && (!content.layout?.length || content.layout.includes("hero"));
