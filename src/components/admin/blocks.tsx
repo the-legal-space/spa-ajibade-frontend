@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AI_ASSISTANT } from "@/lib/admin/features";
 import {
   BLOCKS,
   deleteFaq,
@@ -846,7 +847,7 @@ export function FaqsEditor() {
                   </button>
                 </td>
                 <td className="px-4 py-4 text-sm text-stone">
-                  {f.shownOn.filter((p) => SHOWN_FAQ_PLACES.includes(p)).join(" · ") || "SPAACO AI only"}
+                  {f.shownOn.filter((p) => SHOWN_FAQ_PLACES.includes(p)).join(" · ") || (AI_ASSISTANT ? "SPAACO AI only" : "Not shown")}
                 </td>
                 <td className="px-4 py-4">
                   <StatusPill tone="dot">Live</StatusPill>
@@ -887,9 +888,11 @@ export function FaqsEditor() {
             ))}
             {!faqs.length && <EmptyRow colSpan={4}>No FAQs yet.</EmptyRow>}
           </Table>
-          <p className="mt-4 text-center text-sm text-stone">
-            SPAACO AI answers from these FAQs.
-          </p>
+          {AI_ASSISTANT && (
+            <p className="mt-4 text-center text-sm text-stone">
+              SPAACO AI answers from these FAQs.
+            </p>
+          )}
         </div>
       )}
       {editing && (

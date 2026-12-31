@@ -10,6 +10,7 @@ import {
   addLiveMedia,
   addLiveMediaFolder,
   fixLiveBrokenLink,
+  getLiveMediaUses,
   listLiveBrokenLinks,
   listLiveMedia,
   listLiveMediaFolders,
@@ -139,9 +140,24 @@ export type MediaItem = {
   file?: string;
   alt: string;
   tags?: string[];
+  /** Where it's used. The library list leaves this empty on the real API; the file's own record fills it. */
   usedBy: string[];
+  /**
+   * The server's own answer to "is this used anywhere?". Null when it couldn't say, so the file isn't offered
+   * for deletion. Missing in demo mode, where usedBy is complete.
+   */
+  unused?: boolean | null;
   uploadedAt: string;
 };
+
+export const isUnused = (item: MediaItem) =>
+  item.unused === undefined ? !item.usedBy.length : item.unused === true;
+
+/** Every place a file is used, from its own record. */
+export async function getMediaUses(item: MediaItem): Promise<string[]> {
+  if (!DEMO) return getLiveMediaUses(item.id);
+  return demo("Media", () => [...item.usedBy]);
+}
 
 const mediaFolders = ["Events", "People portraits", "Insights covers", "Insights PDFs", "Newsletters", "Practice areas", "Recognition badges", "Responsible Business"];
 const media: MediaItem[] = [

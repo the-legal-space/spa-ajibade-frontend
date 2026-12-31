@@ -28,8 +28,25 @@ type ApiMedia = {
   folder: string | null;
   tags: string[];
   createdAt: string;
-  usedBy: { label: string }[];
+  /** Filled only by GET /admin/media/{id}; the list leaves it empty. */
+  usedBy?: { label: string }[];
 };
+
+/** Files nothing uses, from GET /admin/media?unused=true. Null until read, or if the server can't say. */
+let unusedIds: Set<string> | null = null;
+
+async function listUnusedIds() {
+  const ids = new Set<string>();
+  for (let page = 1; ; page++) {
+    const result = await adminJson<Page<{ id: string }>>("/admin/media", {
+      query: { unused: "true", page, pageSize: 50 },
+      fresh: true,
+    });
+    for (const m of result.data) ids.add(m.id);
+    if (page >= result.meta.totalPages) break;
+  }
+  return ids;
+}
 
 export async function listLiveMediaFolders() {
   const { data } = await adminJson<{ data: MediaFolder[] }>(
@@ -63,7 +80,8 @@ function toItem(m: ApiMedia, folders: MediaFolder[]): MediaItem {
     file: m.url,
     alt: m.alt ?? "",
     tags: m.tags,
-    usedBy: m.usedBy.map((use) => use.label),
+    usedBy: (m.usedBy ?? []).map((use) => use.label),
+    unused: unusedIds ? unusedIds.has(m.id) : null,
     uploadedAt: m.createdAt,
   };
 }
@@ -71,7 +89,11 @@ function toItem(m: ApiMedia, folders: MediaFolder[]): MediaItem {
 const itemFrom = async (m: ApiMedia) => toItem(m, await listLiveMediaFolders());
 
 export async function listLiveMedia() {
-  const folders = await listLiveMediaFolders();
+  const [folders, unused] = await Promise.all([
+    listLiveMediaFolders(),
+    listUnusedIds().catch(() => null),
+  ]);
+  unusedIds = unused;
   const all: ApiMedia[] = [];
   for (let page = 1; ; page++) {
     const result = await adminJson<Page<ApiMedia>>("/admin/media", {
@@ -106,6 +128,7 @@ export async function addLiveMedia(file: File, folder: string | null, name?: str
     if (!result?.media) {
       throw new Error(result?.error?.message ?? "It couldn't be added.");
     }
+    unusedIds?.add(result.media.id); // a new file isn't used anywhere yet
     return itemFrom(result.media);
   }
 
@@ -117,7 +140,19 @@ export async function addLiveMedia(file: File, folder: string | null, name?: str
     method: "POST",
     body: form,
   });
+  unusedIds?.add(data.id);
   return itemFrom(data);
+}
+
+/** Every place one file is used. Only the file's own record lists them. */
+export async function getLiveMediaUses(id: string) {
+  const { data } = await adminJson<{ data: ApiMedia }>(`/admin/media/${id}`, {
+    fresh: true,
+  });
+  const uses = (data.usedBy ?? []).map((use) => use.label);
+  if (uses.length) unusedIds?.delete(id);
+  else unusedIds?.add(id);
+  return uses;
 }
 
 const ifMatch = (item: MediaItem) => ({ "If-Match": String(item.revision) });

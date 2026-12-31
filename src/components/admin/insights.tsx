@@ -226,6 +226,7 @@ function PostList({
         <BulkBar
           ids={checked}
           areas={areas}
+          topics={topics}
           categories={categories.map((c) => [c.key, c.name])}
           onClear={() => setChecked([])}
           onDone={(message) => {
@@ -330,12 +331,14 @@ export function StagePill({ post }: { post: Post }) {
 function BulkBar({
   ids,
   areas,
+  topics,
   categories,
   onClear,
   onDone,
 }: {
   ids: string[];
   areas: { id: string; title: string }[];
+  topics: { id: string; name: string }[];
   categories: [key: string, name: string][];
   onClear: () => void;
   onDone: (message: string) => void;
@@ -348,13 +351,18 @@ function BulkBar({
   const titles: Record<BulkChange["action"], string> = {
     add_practice_area: `Add a practice area to ${posts}`,
     remove_practice_area: `Take a practice area off ${posts}`,
+    add_topic: `Add a topic to ${posts}`,
+    remove_topic: `Take a topic off ${posts}`,
     set_category: `Change the category of ${posts}`,
     unpublish: `Take ${posts} off the site?`,
   };
+  const isTopic = action === "add_topic" || action === "remove_topic";
   const choices =
     action === "set_category"
       ? categories
-      : areas.map((a): [string, string] => [a.id, a.title]);
+      : isTopic
+        ? topics.map((t): [string, string] => [t.id, t.name])
+        : areas.map((a): [string, string] => [a.id, a.title]);
 
   async function apply() {
     if (!action) return;
@@ -363,6 +371,7 @@ function BulkBar({
     let change: BulkChange;
     if (action === "unpublish") change = { action };
     else if (action === "set_category") change = { action, category: choice };
+    else if (action === "add_topic" || action === "remove_topic") change = { action, topic: choice };
     else change = { action, practiceArea: choice };
     try {
       const updated = await changePosts(ids, change);
@@ -397,6 +406,16 @@ function BulkBar({
       >
         Remove practice area
       </button>
+      {topics.length > 0 && (
+        <>
+          <button type="button" className={button} onClick={() => open("add_topic")}>
+            Add topic
+          </button>
+          <button type="button" className={button} onClick={() => open("remove_topic")}>
+            Remove topic
+          </button>
+        </>
+      )}
       <button
         type="button"
         className={button}
@@ -441,7 +460,7 @@ function BulkBar({
               </p>
             ) : (
               <Field
-                label={action === "set_category" ? "Category" : "Practice area"}
+                label={action === "set_category" ? "Category" : isTopic ? "Topic" : "Practice area"}
                 hint="The live posts change straight away."
               >
                 <select

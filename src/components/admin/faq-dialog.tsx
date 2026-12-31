@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SHOWN_FAQ_PLACES, saveFaq, type Faq, type FaqPlace } from "@/lib/admin/content";
+import { AI_ASSISTANT } from "@/lib/admin/features";
 import { Button, Card, CheckRow, ConfirmPublish, Dialog, errorText, textareaClass } from "@/components/admin/ui";
 
 /**
@@ -49,10 +50,10 @@ export function FaqDialog({
     return (
       <ConfirmPublish
         title={faq?.id ? "Publish the change?" : "Publish the new FAQ?"}
-        text="It shows on the site straight away, and SPAACO AI starts using it."
+        text={AI_ASSISTANT ? "It shows on the site straight away, and SPAACO AI starts using it." : "It shows on the site straight away."}
         changes={[
           ["FAQ", question],
-          ["Shown on", places.length ? places.join(", ") : "No pages (SPAACO AI can still use it)"],
+          ["Shown on", places.length ? places.join(", ") : AI_ASSISTANT ? "No pages (SPAACO AI can still use it)" : "No pages"],
           ...(answersUnanswered ? ([["Unanswered", "Comes off the Unanswered questions queue"]] as [string, string][]) : []),
         ]}
         busy={busy}
@@ -94,8 +95,8 @@ export function FaqDialog({
         Answer
       </label>
       <textarea id="faq-a" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className={`mt-1.5 ${textareaClass}`} placeholder="The firm's answer, in plain words" />
-      <p className="mt-1 text-xs text-stone">SPAACO AI will use this answer word for word.</p>
-      <Card title="Show it in" className="mt-4" note="FAQs are a shared block, so one answer can show in several places. Unticked pages won't show it; SPAACO AI can use it everywhere.">
+      {AI_ASSISTANT && <p className="mt-1 text-xs text-stone">SPAACO AI will use this answer word for word.</p>}
+      <Card title="Show it in" className="mt-4" note={`FAQs are a shared block, so one answer can show in several places. Unticked pages won't show it${AI_ASSISTANT ? "; SPAACO AI can use it everywhere" : ""}.`}>
         {SHOWN_FAQ_PLACES.map((p) => (
           <CheckRow key={p} label={p} checked={places.includes(p)} onChange={(on) => setPlaces(on ? [...places, p] : places.filter((x) => x !== p))} />
         ))}

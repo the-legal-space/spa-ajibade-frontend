@@ -61,7 +61,6 @@ function checkEnv(out) {
   for (const [name, why] of Object.entries(mustBeUnset)) {
     out.push(line(!process.env[name], `${name} not set`, process.env[name] ? `SET (${why}): remove it` : ""));
   }
-  out.push(line(process.env.MOCK_CSR !== "on", "MOCK_CSR not on", process.env.MOCK_CSR === "on" ? "ON (placeholder stories would show): remove it" : ""));
   out.push(line(process.env.NODE_ENV === "production", "NODE_ENV=production", process.env.NODE_ENV || "not set"));
 }
 

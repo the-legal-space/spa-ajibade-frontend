@@ -1,4 +1,5 @@
 ﻿import { DEMO, daysAgo, demoId } from "@/lib/admin/demo";
+import { AI_ASSISTANT } from "@/lib/admin/features";
 import {
   OFFICES,
   demo,
@@ -356,7 +357,7 @@ export type BlockSummary = {
   state: "live" | "hidden";
 };
 
-export const BLOCKS: BlockSummary[] = [
+export const BLOCKS: BlockSummary[] = ([
   {
     slug: "top-bar",
     title: "Top bar",
@@ -427,7 +428,7 @@ export const BLOCKS: BlockSummary[] = [
     meta: "“Chat with us” on every page",
     state: "live",
   },
-];
+] as BlockSummary[]).filter((b) => AI_ASSISTANT || b.slug !== "assistant");
 
 /** Simple blocks edited as a list of text fields. */
 export type SimpleBlock = {
@@ -536,8 +537,8 @@ export const saveContactDirectory = (list: ContactEntry[]) =>
       })
     : saveLiveContactDirectory(list);
 
-// What the live site shows today: none of these are set in the CMS yet, so the site uses its own wording.
-let SYSTEM_PAGES: SystemPages = {
+// The site's own wording, which it shows until the firm saves its own. The editor starts from it.
+const SITE_WORDING: Required<{ [K in keyof SystemPages]: NonNullable<SystemPages[K]> }> = {
   notFound: {
     heading: "We couldn't find that page.",
     text: "It may have been moved, or it isn't published yet. Try one of these instead.",
@@ -568,10 +569,18 @@ let SYSTEM_PAGES: SystemPages = {
       "Your request to meet with the lawyer has been sent. A confirmation email is on its way to you.",
   },
 };
+let SYSTEM_PAGES: SystemPages = structuredClone(SITE_WORDING);
+
+/** Fills each text the firm hasn't saved yet with what the site shows today, so nothing starts empty. */
+function withSiteWording(pages: SystemPages): SystemPages {
+  const keys = Object.keys(SITE_WORDING) as (keyof SystemPages)[];
+  return Object.fromEntries(keys.map((key) => [key, pages[key] ?? structuredClone(SITE_WORDING[key])]));
+}
+
 export const getSystemPages = () =>
   DEMO
     ? demo("System page texts", () => structuredClone(SYSTEM_PAGES))
-    : getLiveSystemPages();
+    : getLiveSystemPages().then(withSiteWording);
 export const saveSystemPages = (pages: SystemPages) =>
   DEMO
     ? demo("Saving system page texts", () => {
@@ -1153,6 +1162,7 @@ export async function searchAdmin(q: string): Promise<SearchHit[]> {
         href: `/admin/messages/view/?id=${m.id}`,
       })),
     ...chats
+      .filter(() => AI_ASSISTANT)
       .filter((c) => has(c.firstQuestion))
       .map((c) => ({
         group: "AI chats" as const,

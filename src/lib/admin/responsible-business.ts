@@ -8,7 +8,6 @@ import {
 } from "@/lib/admin/api";
 import { liveStories, publicData } from "@/lib/admin/demo-live";
 import type { StoryDetail } from "@/lib/api/schemas";
-import { BUILT_IN_STORIES } from "@/lib/mock/csr-stories";
 import { DEMO, demoDelay, demoId } from "@/lib/admin/demo";
 import {
   readFields,
@@ -339,23 +338,6 @@ function loadLiveStories() {
         };
       }),
     );
-    // The site also shows the Lagos Food Bank activity from its own code until it's entered in the CMS.
-    for (const built of BUILT_IN_STORIES) {
-      if (demoStories.some((story) => story.slug === built.slug)) continue;
-      const doc = demoStory(`site-${built.slug}`, built.title, built.slug, "", "");
-      demoStories.push({
-        ...doc,
-        startDate: built.startDate,
-        location: built.location,
-        summary: built.summary,
-        causes: [],
-        partners: [],
-        impact: [],
-        body: built.body?.trim() ?? "",
-        publishedAt: `${built.startDate}T09:00:00.000Z`,
-        ...mediaOf(built),
-      });
-    }
     demoStories.sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""));
   });
   return liveStoriesLoaded;

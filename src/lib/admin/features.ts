@@ -7,3 +7,10 @@ import { DEMO } from "@/lib/admin/demo";
  * one, drop its `DESIGN_ONLY` check.
  */
 export const DESIGN_ONLY = DEMO;
+
+/**
+ * SPAACO AI ("Chat with us"): its AI chats inbox and its settings block. The server doesn't have it yet (ADR-074),
+ * so it's hidden everywhere, demo included, and FAQs don't mention it. The screens stay in the code: set this to
+ * true when the server has it.
+ */
+export const AI_ASSISTANT = false;

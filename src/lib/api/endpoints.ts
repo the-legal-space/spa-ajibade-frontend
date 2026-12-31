@@ -5,7 +5,6 @@ import { unstable_cache } from "next/cache";
 import { ALL_CONTENT_TAG, apiGet, apiList, ApiNotFoundError, REVALIDATE_SECONDS } from "./client";
 import { CURATED_PUBLICATIONS } from "@/lib/curated-publications";
 import { matchesInsightSearch } from "@/lib/insights-index";
-import { BUILT_IN_STORIES, RESPONSIBLE_BUSINESS_STORY_SLUG } from "@/lib/mock/csr-stories";
 import { withAwardOverrides } from "@/lib/award-overrides";
 import {
   InsightCard,
@@ -132,11 +131,7 @@ export const getInsights = cache(
     author?: string;
   }) => {
     if (params.author) return byAuthor({ ...params, author: params.author });
-    const result = await apiList("/insights", InsightCard, { query: params, tags: ["insights"] });
-    return {
-      ...result,
-      data: result.data.filter((insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG),
-    };
+    return apiList("/insights", InsightCard, { query: params, tags: ["insights"] });
   },
 );
 
@@ -146,9 +141,7 @@ export const getAllInsights = cache(async (category?: z.infer<typeof InsightCate
     apiList("/insights", InsightCard, { query: { category, practiceArea, topic, sort, page, pageSize: 50 }, tags: ["insights"] });
   const first = await fetchPage(1);
   const rest = await Promise.all(Array.from({ length: Math.max(0, (first.meta?.totalPages ?? 1) - 1) }, (_, i) => fetchPage(i + 2)));
-  return [first, ...rest]
-    .flatMap((r) => r.data)
-    .filter((insight) => insight.slug !== RESPONSIBLE_BUSINESS_STORY_SLUG);
+  return [first, ...rest].flatMap((r) => r.data);
 });
 
 /** The Insights page's topic filter: the topics at least one post has. Empty when there are none, or on any failure. */
@@ -217,27 +210,19 @@ export const getRecognitionDirectory = cache((slug: string) =>
 );
 
 /**
- * Every Responsible Business story, newest first as the API sends them (A13), then the built-in ones the CMS
- * doesn't have yet. The page filters and pages this list itself, so it also works in the static export.
+ * Every Responsible Business story, newest first as the API sends them (A13). The page filters and pages this list itself, so it also works in the static export.
  */
 export const getStories = cache(async (): Promise<StoryCard[]> => {
   const fetchPage = (page: number) => apiList("/stories", StoryCard, { query: { page, pageSize: 50 }, tags: ["stories"] });
   const first = await fetchPage(1);
   const rest = await Promise.all(Array.from({ length: Math.max(0, (first.meta?.totalPages ?? 1) - 1) }, (_, i) => fetchPage(i + 2)));
-  const stories = [first, ...rest].flatMap((r) => r.data);
-  const builtIn = BUILT_IN_STORIES.filter((b) => !stories.some((s) => s.slug === b.slug)).map((b) => StoryCard.parse(b));
-  return [...stories, ...builtIn];
+  return [first, ...rest].flatMap((r) => r.data);
 });
 
-export const getStory = cache(async (slug: string): Promise<StoryDetail> => {
-  try {
-    return await apiGet(`/stories/${encodeURIComponent(slug)}`, StoryDetail, { tags: ["stories", `story:${slug}`] });
-  } catch (error) {
-    const builtIn = BUILT_IN_STORIES.find((story) => story.slug === slug);
-    if (builtIn) return builtIn;
-    throw error;
-  }
-});
+export const getStory = cache(
+  (slug: string): Promise<StoryDetail> =>
+    apiGet(`/stories/${encodeURIComponent(slug)}`, StoryDetail, { tags: ["stories", `story:${slug}`] }),
+);
 
 /**
  * Lookups that usually miss (most unknown paths have no custom page, legal page or redirect) are cached with

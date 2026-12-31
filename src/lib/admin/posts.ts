@@ -463,6 +463,7 @@ export type BulkChange =
       action: "add_practice_area" | "remove_practice_area";
       practiceArea: string;
     }
+  | { action: "add_topic" | "remove_topic"; topic: string }
   | { action: "set_category"; category: string }
   | { action: "unpublish" };
 
@@ -481,6 +482,12 @@ export async function changePosts(ids: string[], change: BulkChange) {
           post.practiceAreas = post.practiceAreas.filter(
             (area) => area !== change.practiceArea,
           );
+        }
+        if (change.action === "add_topic" && !post.topics.includes(change.topic)) {
+          post.topics = [...post.topics, change.topic];
+        }
+        if (change.action === "remove_topic") {
+          post.topics = post.topics.filter((topic) => topic !== change.topic);
         }
       });
     }

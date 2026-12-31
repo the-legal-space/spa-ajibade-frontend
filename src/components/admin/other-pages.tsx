@@ -16,6 +16,7 @@ import {
   Plus,
 } from "lucide-react";
 import { listAddedPages } from "@/lib/admin/pages";
+import { AI_ASSISTANT } from "@/lib/admin/features";
 import { SITE_URL } from "@/lib/env";
 import { PageStatus } from "@/components/admin/page-editor";
 import { NewCustomPage, editHref } from "@/components/admin/page-lists";
@@ -57,7 +58,7 @@ const BUILT_IN: Built[] = [
     title: "FAQs",
     address: null,
     icon: CircleHelp,
-    what: "Questions and answers. They show in a “Still have questions?” box near the bottom of pages, and the SPAACO AI chat answers from them.",
+    what: `Questions and answers. They show in a “Still have questions?” box near the bottom of pages${AI_ASSISTANT ? ", and the SPAACO AI chat answers from them" : ""}.`,
     found: "Near the bottom of most pages.",
     actions: [{ label: "Add or edit questions", href: "/admin/blocks/faqs/" }],
     warning:
