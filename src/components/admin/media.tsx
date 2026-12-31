@@ -124,6 +124,7 @@ export function MediaView() {
   const fileInput = useRef<HTMLInputElement>(null);
   const files = data ?? [];
   const unused = files.filter(isUnused);
+  const unusedUnknown = files.some((f) => f.unused === null);
   const inTab = tab === "unused" ? unused : files;
 
   const needle = q.trim().toLowerCase();
@@ -304,7 +305,11 @@ export function MediaView() {
                   </ul>
                 ) : (
                   <p className="rounded-xl border border-dashed border-[#d0d5dd] p-8 text-center text-sm text-stone">
-                    {tab === "unused" && !unused.length ? "Every file here is in use." : "No files match."}
+                    {tab === "unused" && unusedUnknown
+                      ? "Couldn't check which files are unused. Refresh the page to try again."
+                      : tab === "unused" && !unused.length
+                        ? "Every file here is in use."
+                        : "No files match."}
                   </p>
                 )}
               </div>

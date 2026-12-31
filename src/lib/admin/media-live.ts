@@ -81,7 +81,7 @@ function toItem(m: ApiMedia, folders: MediaFolder[]): MediaItem {
     alt: m.alt ?? "",
     tags: m.tags,
     usedBy: (m.usedBy ?? []).map((use) => use.label),
-    unused: unusedIds ? unusedIds.has(m.id) : undefined,
+    unused: unusedIds ? unusedIds.has(m.id) : null,
     uploadedAt: m.createdAt,
   };
 }
