@@ -14,6 +14,7 @@ import {
   listLiveBrokenLinks,
   listLiveMedia,
   listLiveMediaFolders,
+  listLiveUnusedIds,
   replaceLiveMedia,
   trashLiveMedia,
   updateLiveMedia,
@@ -142,16 +143,8 @@ export type MediaItem = {
   tags?: string[];
   /** Where it's used. The library list leaves this empty on the real API; the file's own record fills it. */
   usedBy: string[];
-  /**
-   * The server's own answer to "is this used anywhere?". Null when it couldn't say, so the file isn't offered
-   * for deletion. Missing in demo mode, where usedBy is complete.
-   */
-  unused?: boolean | null;
   uploadedAt: string;
 };
-
-export const isUnused = (item: MediaItem) =>
-  item.unused === undefined ? !item.usedBy.length : item.unused === true;
 
 /** Every place a file is used, from its own record. */
 export async function getMediaUses(item: MediaItem): Promise<string[]> {
@@ -262,6 +255,13 @@ export async function listMedia() {
   if (!DEMO) return listLiveMedia();
   await loadLiveMedia();
   return demo("Media", () => media);
+}
+
+/** The ids of the files nothing on the site uses. */
+export async function listUnusedMediaIds(): Promise<string[]> {
+  if (!DEMO) return listLiveUnusedIds();
+  await loadLiveMedia();
+  return demo("Media", () => media.filter((m) => !m.usedBy.length).map((m) => m.id));
 }
 
 export async function listMediaFolders(): Promise<MediaFolder[]> {
