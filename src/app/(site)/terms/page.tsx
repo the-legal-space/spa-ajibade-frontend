@@ -312,9 +312,9 @@ export default async function TermsPage() {
                 <p>Onikan, Lagos, Nigeria.</p>
               </address>
               <P>
-                Contact details for our other offices are available on our{" "}
-                <Link href="/offices" className={link}>
-                  Contact page
+                Contact details for our other offices are available in the{" "}
+                <Link href="#offices" className={link}>
+                  footer of this page
                 </Link>
                 .
               </P>

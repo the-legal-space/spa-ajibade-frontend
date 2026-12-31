@@ -21,7 +21,7 @@ const checks = [
   ["/practice-areas", 200],
   ["/practice-areas/dispute-resolution-arbitration", 200],
   ["/insights", 200],
-  ["/offices", 200],
+  ["/offices", 404],
   ["/careers", 200],
   ["/privacy", 200],
   ["/robots.txt", 200],

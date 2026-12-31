@@ -74,7 +74,7 @@ export function Footer({ site, offices }: { site: Site; offices: Office[] }) {
               ))}
             </FooterColumn>
 
-            <FooterColumn title="Offices" gap="gap-4" className="lg:max-w-[300px]">
+            <FooterColumn id="offices" title="Offices" gap="gap-4" className="lg:max-w-[300px]">
               {officeDetails.map((o) => (
                 <li key={o.id} className="flex flex-col gap-2 text-xs leading-5">
                   <p>
@@ -137,9 +137,9 @@ function legalHref(href: string) {
   return m ? `/${m[1]}` : href;
 }
 
-function FooterColumn({ title, children, gap = "gap-2", className = "" }: { title: string; children: React.ReactNode; gap?: string; className?: string }) {
+function FooterColumn({ id, title, children, gap = "gap-2", className = "" }: { id?: string; title: string; children: React.ReactNode; gap?: string; className?: string }) {
   return (
-    <div className={`flex flex-col gap-4 ${className}`}>
+    <div id={id} className={`flex scroll-mt-28 flex-col gap-4 ${className}`}>
       <h2 className="font-serif text-xl font-light leading-7 text-[#e2e2e2]">{title}</h2>
       <ul className={`flex flex-col ${gap}`}>{children}</ul>
     </div>
