@@ -32,20 +32,40 @@ type ApiMedia = {
   usedBy?: { label: string }[];
 };
 
-/** Files nothing uses, from GET /admin/media?unused=true. Null until read, or if the server can't say. */
-let unusedIds: Set<string> | null = null;
+const PAGES_AT_ONCE = 4;
 
-async function listUnusedIds() {
-  const ids = new Set<string>();
-  for (let page = 1; ; page++) {
-    const result = await adminJson<Page<{ id: string }>>("/admin/media", {
-      query: { unused: "true", page, pageSize: 50 },
-      fresh: true,
+/** Every page of a media list. The first page says how many there are; the rest come a few at a time. */
+async function listEveryPage<T>(
+  query: Record<string, string>,
+  fresh = false,
+): Promise<T[]> {
+  const getPage = (page: number) =>
+    adminJson<Page<T>>("/admin/media", {
+      query: { ...query, page, pageSize: 50 },
+      fresh,
     });
-    for (const m of result.data) ids.add(m.id);
-    if (page >= result.meta.totalPages) break;
+
+  const first = await getPage(1);
+  const all = [...first.data];
+  const last = first.meta.totalPages;
+  for (let start = 2; start <= last; start += PAGES_AT_ONCE) {
+    const batch: Promise<Page<T>>[] = [];
+    for (
+      let page = start;
+      page < start + PAGES_AT_ONCE && page <= last;
+      page++
+    ) {
+      batch.push(getPage(page));
+    }
+    for (const result of await Promise.all(batch)) all.push(...result.data);
   }
-  return ids;
+  return all;
+}
+
+/** The files nothing uses. The library list doesn't say, so this is asked separately. */
+export async function listLiveUnusedIds() {
+  const files = await listEveryPage<{ id: string }>({ unused: "true" }, true);
+  return files.map((file) => file.id);
 }
 
 export async function listLiveMediaFolders() {
@@ -81,7 +101,6 @@ function toItem(m: ApiMedia, folders: MediaFolder[]): MediaItem {
     alt: m.alt ?? "",
     tags: m.tags,
     usedBy: (m.usedBy ?? []).map((use) => use.label),
-    unused: unusedIds ? unusedIds.has(m.id) : null,
     uploadedAt: m.createdAt,
   };
 }
@@ -89,20 +108,11 @@ function toItem(m: ApiMedia, folders: MediaFolder[]): MediaItem {
 const itemFrom = async (m: ApiMedia) => toItem(m, await listLiveMediaFolders());
 
 export async function listLiveMedia() {
-  const [folders, unused] = await Promise.all([
+  const [folders, files] = await Promise.all([
     listLiveMediaFolders(),
-    listUnusedIds().catch(() => null),
+    listEveryPage<ApiMedia>({}),
   ]);
-  unusedIds = unused;
-  const all: ApiMedia[] = [];
-  for (let page = 1; ; page++) {
-    const result = await adminJson<Page<ApiMedia>>("/admin/media", {
-      query: { page, pageSize: 50 },
-    });
-    all.push(...result.data);
-    if (page >= result.meta.totalPages) break;
-  }
-  return all.map((m) => toItem(m, folders));
+  return files.map((file) => toItem(file, folders));
 }
 
 type BulkResult = { media: ApiMedia | null; error: { message: string } | null };
@@ -111,7 +121,11 @@ type BulkResult = { media: ApiMedia | null; error: { message: string } | null };
  * Uploads one file. The bulk endpoint gives every picture in a batch the same alt text, so images and PDFs go
  * one at a time with their own; videos are only taken by the bulk one.
  */
-export async function addLiveMedia(file: File, folder: string | null, name?: string) {
+export async function addLiveMedia(
+  file: File,
+  folder: string | null,
+  name?: string,
+) {
   const form = new FormData();
   const id = await folderId(folder);
   if (id) form.append("folder", id);
@@ -128,7 +142,6 @@ export async function addLiveMedia(file: File, folder: string | null, name?: str
     if (!result?.media) {
       throw new Error(result?.error?.message ?? "It couldn't be added.");
     }
-    unusedIds?.add(result.media.id); // a new file isn't used anywhere yet
     return itemFrom(result.media);
   }
 
@@ -140,7 +153,6 @@ export async function addLiveMedia(file: File, folder: string | null, name?: str
     method: "POST",
     body: form,
   });
-  unusedIds?.add(data.id);
   return itemFrom(data);
 }
 
@@ -149,10 +161,7 @@ export async function getLiveMediaUses(id: string) {
   const { data } = await adminJson<{ data: ApiMedia }>(`/admin/media/${id}`, {
     fresh: true,
   });
-  const uses = (data.usedBy ?? []).map((use) => use.label);
-  if (uses.length) unusedIds?.delete(id);
-  else unusedIds?.add(id);
-  return uses;
+  return (data.usedBy ?? []).map((use) => use.label);
 }
 
 const ifMatch = (item: MediaItem) => ({ "If-Match": String(item.revision) });
@@ -224,7 +233,8 @@ export async function listLiveBrokenLinks() {
 function isOwnSiteLink(value: string) {
   if (value.startsWith("/")) return true;
   try {
-    const cleanHost = (host: string) => host.replace(/^www\./i, "").toLowerCase();
+    const cleanHost = (host: string) =>
+      host.replace(/^www\./i, "").toLowerCase();
     const host = cleanHost(new URL(value).hostname);
     const configuredHost = cleanHost(new URL(SITE_URL).hostname);
     return host === configuredHost || host === "spaajibade.com";

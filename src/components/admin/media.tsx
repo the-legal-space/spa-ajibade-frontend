@@ -9,10 +9,10 @@ import {
   fileTitle,
   fixBrokenLink,
   getMediaUses,
-  isUnused,
   listBrokenLinks,
   listMedia,
   listMediaFolders,
+  listUnusedMediaIds,
   replaceMedia,
   trashMedia,
   updateMedia,
@@ -109,6 +109,8 @@ function matches(file: MediaItem, filter: Filter) {
 export function MediaView() {
   const { data, setData, error, loading, reload } = useAsync(listMedia, [], "media");
   const folders = useAsync(listMediaFolders, []);
+  // Asked for separately, so the library doesn't wait for it.
+  const unusedIds = useAsync(listUnusedMediaIds, []);
   const broken = useAsync(listBrokenLinks, []);
   const [tab, setTab] = useState<Tab>("library");
   const [q, setQ] = useState("");
@@ -123,8 +125,7 @@ export function MediaView() {
   const [toast, showToast] = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
   const files = data ?? [];
-  const unused = files.filter(isUnused);
-  const unusedUnknown = files.some((f) => f.unused === null);
+  const unused = files.filter((f) => unusedIds.data?.includes(f.id));
   const inTab = tab === "unused" ? unused : files;
 
   const needle = q.trim().toLowerCase();
@@ -132,6 +133,13 @@ export function MediaView() {
     .filter((f) => folder === "all" || f.folder === folder)
     .filter((f) => matches(f, filter))
     .filter((f) => !needle || [f.name, f.alt, ...(f.tags ?? [])].some((text) => text.toLowerCase().includes(needle)));
+
+  let emptyText = "No files match.";
+  if (tab === "unused") {
+    if (unusedIds.loading) emptyText = "Checking which files are unused...";
+    else if (unusedIds.error) emptyText = "Couldn't check which files are unused. Refresh the page to try again.";
+    else if (!unused.length) emptyText = "Every file here is in use.";
+  }
 
   function choose(list: FileList | null) {
     if (!list?.length) return;
@@ -158,6 +166,8 @@ export function MediaView() {
     setFailed(problems);
     if (!added.length) return;
     setData([...added, ...files]);
+    // A new file isn't used anywhere yet.
+    if (unusedIds.data) unusedIds.setData([...added.map((f) => f.id), ...unusedIds.data]);
     void folders.reload();
     showToast(`Added ${added.length} ${added.length === 1 ? "file" : "files"}${folder === "all" ? "" : ` to ${folder}`}.`);
   }
@@ -227,7 +237,7 @@ export function MediaView() {
           }}
           options={[
             { value: "library", label: "Library" },
-            { value: "unused", label: `Unused${data ? ` (${unused.length})` : ""}` },
+            { value: "unused", label: `Unused${data && unusedIds.data ? ` (${unused.length})` : ""}` },
             { value: "broken", label: `Broken links${broken.data ? ` (${broken.data.links.length})` : ""}` },
           ]}
         />
@@ -305,11 +315,7 @@ export function MediaView() {
                   </ul>
                 ) : (
                   <p className="rounded-xl border border-dashed border-[#d0d5dd] p-8 text-center text-sm text-stone">
-                    {tab === "unused" && unusedUnknown
-                      ? "Couldn't check which files are unused. Refresh the page to try again."
-                      : tab === "unused" && !unused.length
-                        ? "Every file here is in use."
-                        : "No files match."}
+                    {emptyText}
                   </p>
                 )}
               </div>
