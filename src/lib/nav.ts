@@ -1,7 +1,10 @@
 import type { NavItem } from "@/lib/api/schemas";
 
-/** The FAQ has no page of its own (it is a block on the other pages), so a menu item for it is left out. */
-const HIDDEN = new Set(["/faq"]);
+/**
+ * Menu items left out: the FAQ is a block on the other pages, and the firm's office details are in the
+ * footer, so neither has a page of its own.
+ */
+const HIDDEN = new Set(["/faq", "/offices"]);
 
 /**
  * The header menu as the CMS sends it (A3): editors control the items and both dropdowns. About Us lists the

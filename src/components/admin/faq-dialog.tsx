@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FAQ_PLACES, saveFaq, type Faq, type FaqPlace } from "@/lib/admin/content";
+import { SHOWN_FAQ_PLACES, saveFaq, type Faq, type FaqPlace } from "@/lib/admin/content";
 import { Button, Card, CheckRow, ConfirmPublish, Dialog, errorText, textareaClass } from "@/components/admin/ui";
 
 /**
@@ -96,7 +96,7 @@ export function FaqDialog({
       <textarea id="faq-a" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className={`mt-1.5 ${textareaClass}`} placeholder="The firm's answer, in plain words" />
       <p className="mt-1 text-xs text-stone">SPAACO AI will use this answer word for word.</p>
       <Card title="Show it in" className="mt-4" note="FAQs are a shared block, so one answer can show in several places. Unticked pages won't show it; SPAACO AI can use it everywhere.">
-        {FAQ_PLACES.map((p) => (
+        {SHOWN_FAQ_PLACES.map((p) => (
           <CheckRow key={p} label={p} checked={places.includes(p)} onChange={(on) => setPlaces(on ? [...places, p] : places.filter((x) => x !== p))} />
         ))}
       </Card>
